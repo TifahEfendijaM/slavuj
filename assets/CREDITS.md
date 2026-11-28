@@ -48,6 +48,7 @@ Only CC0 or commercially usable assets are allowed in this game. Every downloade
 | `audio/sfx/brcko/sava-river.mp3`, `church-bell.mp3`, `geese.mp3`, `chestnut-crackle.mp3`, `rooster.mp3` | Brčko: the Sava, the church bell, the wild geese, roasting chestnuts, the farm rooster (copies of the Banja Luka, Jajce, Sarajevo and Travnik clips above) | As for those clips | As for those clips |
 | `audio/sfx/visoko/bosna-river.mp3`, `blackbird.mp3`, `frog.mp3`, `monastery-bell.mp3` | Visoko: the Bosna, a blackbird, a frog, the monastery bell (copies of the Banja Luka and Jajce clips above) | As for those clips | As for those clips |
 | `audio/sfx/stolac/bregava-falls.mp3`, `mill-stream.mp3`, `cicadas.mp3`, `sheep-bell.mp3` | Stolac: the cascades, the mill, summer cicadas, the sheep bells (copies of the Jajce and Travnik clips above) | As for those clips | As for those clips |
+| `audio/sfx/trebevic/winter-wind.mp3`, `hearth-fire.mp3`, `owl-hoot.mp3`, `cable-hum.mp3` | Trebević: the wind, the hut's stove, an owl, the cable car (copies of the Jahorina and Sarajevo clips above) | As for those clips | As for those clips |
 
 Everything else is generated in code and belongs to the project: the bird, the town, all textures, the journal drawing, the music and the other sound effects.
 
