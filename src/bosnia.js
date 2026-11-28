@@ -12,7 +12,7 @@ const { W0, N1, kx, sc } = GEO.proj;
 const at = (lon, lat) => [(lon - W0) * kx * sc, (N1 - lat) * sc];
 // a pin that would overlap its neighbour (Jahorina is right next to Sarajevo, Travnik right next to Jajce) or the coast (Neum)
 // is drawn a little way off, with a line to its real place; the route joins the real places
-const NUDGE = { jahorina: [42, 74], neum: [-96, 40], travnik: [52, -32], visegrad: [28, -58], blagaj: [112, 76], konjic: [40, 0], brcko: [30, -40], visoko: [46, -6], stolac: [60, 60], trebevic: [-54, 66], trebinje: [16, 10] };
+const NUDGE = { jahorina: [50, 90], neum: [-96, 40], travnik: [20, -13], visegrad: [28, -90], blagaj: [117, 13], konjic: [-91, -4], brcko: [30, -40], visoko: [-11, -80], stolac: [28, 56], trebevic: [-70, 45], trebinje: [50, 10] };
 const SEASON_COL = { summer: '#f2b02a', autumn: '#d9612e', winter: '#5f9fd6', spring: '#6cb46a' };
 
 // little drawings for each town's pin, in a 40 x 40 box
@@ -90,10 +90,10 @@ export function showBosnia() {
   hug(); addEventListener('resize', hug); visualViewport?.addEventListener('resize', hug);
   for (const g of el.querySelectorAll('.pin')) {
     const q = pins[+g.dataset.i];
-    if (q.m.id === 'sarajevo' || q.m.id === 'travnik') { g.querySelector('.pname').setAttribute('y', -66); g.querySelector('.pseason').setAttribute('y', -48); }      // (above its pin, clear of the neighbour/route below)
+    if (q.m.id === 'sarajevo' || q.m.id === 'travnik' || q.m.id === 'konjic') { g.querySelector('.pname').setAttribute('y', -66); g.querySelector('.pseason').setAttribute('y', -48); }      // (above its pin, clear of the neighbour/route below)
     if (q.m.id === 'banjaluka') { for (const [sel, y] of [['.pname', 0], ['.pseason', 24]]) { const t = g.querySelector(sel); t.setAttribute('x', -52); t.setAttribute('y', y); t.style.textAnchor = 'end'; } }      // (to the left of its pin, clear of Jajce below and the country title above)
     if (q.m.id === 'bihac') { for (const sel of ['.pname', '.pseason']) { const t = g.querySelector(sel); t.setAttribute('x', -36); t.style.textAnchor = 'start'; } }      // (aligned rightwards from the pin's left edge so it never clips the frame)
-    if (q.m.id === 'blagaj' || q.m.id === 'trebinje') { for (const [sel, y] of [['.pname', 4], ['.pseason', 28]]) { const t = g.querySelector(sel); t.setAttribute('x', 50); t.setAttribute('y', y); t.style.textAnchor = 'start'; } }      // (to the right of its pin, clear of the neighbour above and the bottom edge)
+    if (['blagaj', 'trebinje', 'visoko', 'trebevic', 'jahorina', 'tuzla'].includes(q.m.id)) { for (const [sel, y] of [['.pname', 4], ['.pseason', 28]]) { const t = g.querySelector(sel); t.setAttribute('x', 50); t.setAttribute('y', y); t.style.textAnchor = 'start'; } }      // (to the right of its pin, clear of the neighbour above and the bottom edge)
     if (q.m.id === 'visegrad') { for (const sel of ['.pname', '.pseason']) { const t = g.querySelector(sel); t.setAttribute('x', 36); t.style.textAnchor = 'end'; } }      // (aligned leftwards from the pin's right edge so it stays cleanly inside the eastern border)
     g.addEventListener('click', () => {
       if (q.state === 'open' || q.state === 'done') { location.href = mapUrl(q.m.id); return; }
