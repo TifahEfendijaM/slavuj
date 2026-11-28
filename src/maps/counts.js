@@ -15,5 +15,7 @@ import { ORDER as stolac } from './stolac-words.js';
 import { ORDER as visoko } from './visoko-words.js';
 import { ORDER as brcko } from './brcko-words.js';
 import { ORDER as konjic } from './konjic-words.js';
+import { ORDER as trebinje } from './trebinje-words.js';
+import { ORDER as livno } from './livno-words.js';
 
-export const WORD_COUNTS = { mostar: mostar.length, sarajevo: sarajevo.length, jahorina: jahorina.length, jajce: jajce.length, travnik: travnik.length, neum: neum.length, banjaluka: banjaluka.length, tuzla: tuzla.length, bihac: bihac.length, visegrad: visegrad.length, blagaj: blagaj.length, konjic: konjic.length, brcko: brcko.length, visoko: visoko.length, stolac: stolac.length, trebevic: trebevic.length };
+export const WORD_COUNTS = { mostar: mostar.length, sarajevo: sarajevo.length, jahorina: jahorina.length, jajce: jajce.length, travnik: travnik.length, neum: neum.length, banjaluka: banjaluka.length, tuzla: tuzla.length, bihac: bihac.length, visegrad: visegrad.length, blagaj: blagaj.length, konjic: konjic.length, brcko: brcko.length, visoko: visoko.length, stolac: stolac.length, trebevic: trebevic.length, trebinje: trebinje.length, livno: livno.length };
