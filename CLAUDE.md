@@ -5,7 +5,7 @@ A free mini game that promotes easybosnian.com (a site for learning Bosnian). Yo
 Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.github.io/slavuj/ (repo `TifahEfendijaM/slavuj`).
 
 ## Where it stands (2026-11-28)
-- **Fifteen finished towns**, all open from the Bosnia map (no unlocking order for finished maps). Mostar, Blagaj, Konjic, Brčko, Visoko and Stolac were built here; the other nine were built by Fahrudin (GitHub `fahro`, owner of easybosnian, now a collaborator on this repo) and merged from his PR #1 on 2026-11-28. Built from zero, replacing the earlier rejected drafts.
+- **Sixteen finished towns**, all open from the Bosnia map (no unlocking order for finished maps). Mostar, Blagaj, Konjic, Brčko, Visoko, Stolac and Trebević were built here; the other nine were built by Fahrudin (GitHub `fahro`, owner of easybosnian, now a collaborator on this repo) and merged from his PR #1 on 2026-11-28. Built from zero, replacing the earlier rejected drafts.
 
   | Town | Season | Words | What it is |
   |---|---|---|---|
@@ -16,6 +16,7 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
   | Brčko | autumn | 53 | the Sava with its bridge and river port, the promenade and fishermen, the striped City Hall, the White Mosque, the market, a Posavina farm with a čardak and plum jam boiling (added 2026-11-28) |
   | Visoko | spring | 49 | Visočica, the "pyramid" hill (steps, lookout, summit, a dig at its foot), the Ravne tunnels you can fly into, the leather tannery and shops, the monastery, cherry blossom and a rainbow (added 2026-11-28) |
   | Stolac | summer | 45 | the Bregava's cascades, mill and pool, the stone old town and čaršija, the Begovina, Vidoški grad on the hill, Daorson's giant walls, the stećci of Radimlja, painters by the river (added 2026-11-28) |
+  | Trebević | winter | 43 | the snowy mountain above Sarajevo: the cable car up from the city far below in the valley, the Olympic bobsleigh track of 1984 on its pillars with graffiti, the observatory ruins, a hut, a snowman, forest animals (added 2026-11-28) |
   | Sarajevo | autumn | 79 | Baščaršija, the Sebilj, Vijećnica, trams, cable car, falling leaves |
   | Jahorina | winter | 76 | the Olympic ski mountain: slopes, chairlift, snow groomer, chalets, snowfall |
   | Višegrad | autumn | 68 | the Mehmed Paša Sokolović Bridge on the Drina, the old railway, autumn leaves |
@@ -59,6 +60,7 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
 - **The other towns**, each in `src/maps/`: `<id>.js` (the module: finale, moving things, ambient sounds, hooks like `onWake`), `<id>-world.js` (the town), `<id>-words.js` (words, order, culture notes). Their particles are separate files in `src/` (`autumn-leaves.js`, `winter-snow.js`, `spring-petals.js`, `summer-sparkles.js`, `summer-motes.js`, `bl-blossoms.js`, `tuzla-sparkles.js`, `una-spray.js`, `drina-leaves.js`); photos in `assets/photos/<id>/`, journal art `assets/journal-<id>.webp`, sounds `assets/audio/sfx/<id>/`. `src/kit.js` is left over from the old drafts and no longer used.
 - **Enterable spaces** (Visoko's tunnels): a solid block cut into boxes around open corridors and chambers (see `OPEN` in `visoko-world.js`); a dome or hill sits on top, never across a corridor. Colliders face outwards only, so nothing may cross the open space.
 - **Hills you place things on** (Stolac's): use a fine dome (`HEMI_HI`, not `G.HEMI`) so the height formula matches the surface, and take the higher of the hill and the plain (`gy()`) where the hill flattens out.
+- **Below y 0** (Trebević's valley at y -60): flying and landing work there; `checkShots()` still calls any camera under y 0.6 "under water", which is harmless where there is no water. Long sessions of reloads can exhaust the browser pane's WebGL context (black frames): open a fresh tab.
 - **Newer towns (Konjic on) share building pieces:** `src/maps/townkit.js` (sky, houses, trees, roofs, arches, portals, orbs, the world object) and `src/maps/townmod.js` (the module from a short description: moving things, sounds, particles). `src/devcheck.js` (dev only, from the console) checks a town's cameras, landing spots, triggers and clipping, and renders its journal photos and painting.
 - `src/main.js`: the game flow (orbs, quiz, colouring scenes and their cameras, journal, finale, saving, pause menu, HUD) and the test hooks. Maps can override it through their module (ground height, camera sides, water drift, shots).
 - `src/flight.js`: flying, landing (perching), walking, hopping, swimming, and feeling for walls. `Builder.block()` adds invisible obstacles and perches; `twoSided` makes open rings solid from inside too.
