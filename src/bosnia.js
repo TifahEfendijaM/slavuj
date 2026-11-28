@@ -12,7 +12,7 @@ const { W0, N1, kx, sc } = GEO.proj;
 const at = (lon, lat) => [(lon - W0) * kx * sc, (N1 - lat) * sc];
 // a pin that would overlap its neighbour (Jahorina is right next to Sarajevo, Travnik right next to Jajce) or the coast (Neum)
 // is drawn a little way off, with a line to its real place; the route joins the real places
-const NUDGE = { jahorina: [42, 74], neum: [-96, 40], travnik: [52, -32], visegrad: [28, -58], blagaj: [112, 76], konjic: [40, 0], brcko: [30, -40], visoko: [46, -6] };
+const NUDGE = { jahorina: [42, 74], neum: [-96, 40], travnik: [52, -32], visegrad: [28, -58], blagaj: [112, 76], konjic: [40, 0], brcko: [30, -40], visoko: [46, -6], stolac: [60, 60] };
 const SEASON_COL = { summer: '#f2b02a', autumn: '#d9612e', winter: '#5f9fd6', spring: '#6cb46a' };
 
 // little drawings for each town's pin, in a 40 x 40 box
@@ -31,6 +31,7 @@ const ICON = {
   konjic: '<path d="M2 26 V18 H38 V26 H34 a3 5 0 0 0 -5 0 H27 a3 5 0 0 0 -5 0 H20 a3 5 0 0 0 -5 0 H13 a3 5 0 0 0 -5 0 H6 a3 5 0 0 0 -4 0 Z" fill="#e8dcc0" stroke="#3b352f" stroke-width="1.6"/><path d="M2 32 q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#1f9c88" stroke-width="2.2"/><ellipse cx="24" cy="35" rx="7" ry="2.6" fill="#e0662a" stroke="#3b352f" stroke-width="1.4"/><path d="M28 6 L34 14 L22 14 Z M14 8 L19 14 L9 14 Z" fill="#f4f6fa" stroke="#3b352f" stroke-width="1.3"/>',
   brcko: '<rect x="6" y="12" width="28" height="18" fill="#f0d9a8" stroke="#3b352f" stroke-width="1.6"/><path d="M6 16 H34 M6 20 H34 M6 24 H34" stroke="#c2563a" stroke-width="1.6"/><path d="M4 12 h6 v-4 a3 3 0 0 1 -6 0 Z M30 12 h6 v-4 a3 3 0 0 1 -6 0 Z" fill="#6f9a8a" stroke="#3b352f" stroke-width="1.3"/><path d="M14 12 a6 6 0 0 1 12 0 Z" fill="#6f9a8a" stroke="#3b352f" stroke-width="1.4"/><path d="M2 36 q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#5f8f84" stroke-width="2.2"/>',
   visoko: '<path d="M2 32 L20 6 L38 32 Z" fill="#8fae58" stroke="#3b352f" stroke-width="1.8"/><path d="M20 6 L26 32" stroke="#3b352f" stroke-width="1.2" opacity=".6"/><rect x="18.6" y="4" width="2.8" height="3" fill="#e3dac6" stroke="#3b352f" stroke-width="1"/><path d="M2 36 q5 -3 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#3f9c8a" stroke-width="2"/><circle cx="33" cy="12" r="3" fill="#f6d4e0" stroke="#3b352f" stroke-width="1"/>',
+  stolac: '<path d="M2 26 L8 26 L8 18 L13 18 L13 26 L20 26" fill="none" stroke="#3b352f" stroke-width="1.4"/><rect x="22" y="14" width="13" height="12" fill="#d6cfbc" stroke="#3b352f" stroke-width="1.6"/><path d="M20 14 L28.5 6 L37 14 Z" fill="#d6cfbc" stroke="#3b352f" stroke-width="1.5"/><path d="M27 17 v6 M26 19 l2 -2" stroke="#3b352f" stroke-width="1.2"/><path d="M2 32 q4 -3 8 0 l3 3 q4 -3 8 0 l3 3 q4 -3 8 0" fill="none" stroke="#3fa894" stroke-width="2"/><rect x="4" y="12" width="6" height="6" fill="#d8d0bd" stroke="#3b352f" stroke-width="1.2"/>',
   visegrad: '<path d="M2 28 V18 H38 V28 H32 a4 6 0 0 0 -8 0 H16 a4 6 0 0 0 -8 0 Z" fill="#e8dcc0" stroke="#3b352f" stroke-width="1.8"/><rect x="17" y="8" width="6" height="10" fill="#f2e8d0" stroke="#3b352f" stroke-width="1.6"/><path d="M2 33 q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#1f9982" stroke-width="2.2"/>',
 };
 

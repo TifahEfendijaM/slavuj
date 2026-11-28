@@ -11,9 +11,10 @@ import tuzla from './tuzla.js';
 import bihac from './bihac.js';
 import visegrad from './visegrad.js';
 import blagaj from './blagaj.js';
+import stolac from './stolac.js';
 import visoko from './visoko.js';
 import brcko from './brcko.js';
 import konjic from './konjic.js';
 
-const ALL = { mostar, sarajevo, jahorina, jajce, travnik, neum, banjaluka, tuzla, bihac, visegrad, blagaj, konjic, brcko, visoko };
+const ALL = { mostar, sarajevo, jahorina, jajce, travnik, neum, banjaluka, tuzla, bihac, visegrad, blagaj, konjic, brcko, visoko, stolac };
 export default ALL[MAP_ID] || mostar;
