@@ -1,0 +1,433 @@
+// Visoko (spring): the Bosna along the valley (flowing east, +x) and the Fojnica joining it from the south (flowing
+// north); north of the Bosna, Visočica, the hill shaped like a pyramid, with steps up its face, a lookout, the summit
+// and a dig at its foot; south-west, the Ravne park on a raised terrace with real tunnels running into it (corridors,
+// timber supports, lamps, a megalith chamber); in town the leather tannery and shops, a ćevapi grill, the mosque, the
+// Franciscan monastery and its tower; cherry blossom, flowers and a rainbow.
+import { town, THREE, PAT, V, G, PAL, dynMesh, hipRoofGeo, gableRoofGeo } from './townkit.js';
+
+export const TOWN_Y = 2.0;
+const B0 = 20, B1 = 44;                 // the Bosna between these z
+const F0 = 22, F1 = 38;                 // the Fojnica between these x (south of the Bosna)
+const PZ = -120, PH = 70, PTOP = 5, PY0 = -2, PHT = 76;      // the pyramid: centre z, half-side at the base and top, base y, height
+export const pyrY = (x, z) => { const d = Math.max(Math.abs(x), Math.abs(z - PZ)); return d >= PH ? PY0 : PY0 + PHT * Math.min(1, (PH - d) / (PH - PTOP)); };
+const TT = TOWN_Y + 5;                  // the Ravne terrace's top
+const CEIL = TOWN_Y + 3, CEIL_K = TOWN_Y + 4;      // tunnel and chamber ceilings
+
+export function buildVisokoWorld(scene) {
+  const k = town(scene, {
+    seed: 1355, sun: [-0.4, 0.6, 0.7], water: [1, 0],
+    light: { glow: [1.0, 0.92, 0.74], tint: [1.04, 1.0, 0.94] }, sky: ['#b4dcef', '#78b6dc'],
+  });
+  const { A, box, rr, R, orb, people, smoke, house, tree, b } = k;
+  const { WHITE, STONE, WOOD_D, WOOD_W, TILE, SLAB } = PAL;
+  const BANK_M = { tag: 'riverbank', col: '#94b85a', bleed: '#6a9036', pat: PAT.grass };
+  const EMB_M = { tag: 'riverbank', col: STONE[0], bleed: STONE[1], pat: PAT.blocks, ps: 0.65 };
+  const BLOSSOM = ['#f6d4e0', '#d8a0b4'];
+  k.bigTags('piramida', 'suma', 'usce', 'tunel', 'samostan', 'duga');
+  k.lateTags('podgrada', 'lampa', 'tresnja', 'maslacak', 'tratincica', 'jaglac');
+  const petalEmitters = [];
+
+  // ==================== TERRAIN, THE BOSNA AND THE FOJNICA ====================
+  box(520, 4, 520, 0, -4.2, 0, { tag: 'hills', col: '#98b45e', bleed: '#6e8a3a', pat: PAT.grass, ink: false });
+  box(440, 6, 244, 0, TOWN_Y - 3, B0 - 122, BANK_M);
+  box(F0 + 220, 6, 180, (F0 - 220) / 2, TOWN_Y - 3, B1 + 90, BANK_M);
+  box(220 - F1, 6, 180, (F1 + 220) / 2, TOWN_Y - 3, B1 + 90, BANK_M);
+  box(440, 2, 30, 0, -2.2, (B0 + B1) / 2, { tag: 'riverbank', col: '#3f6a5c', bleed: '#2a4a3e', ink: false });
+  box(F1 - F0 + 4, 2, 182, (F0 + F1) / 2, -2.2, B1 + 90, { tag: 'riverbank', col: '#3f6a5c', bleed: '#2a4a3e', ink: false });
+  b.object(() => {
+    box(440, TOWN_Y + 1.6, 0.9, 0, TOWN_Y / 2 - 0.8, B0 - 0.45, EMB_M);
+    box(F0 + 220, TOWN_Y + 1.6, 0.9, (F0 - 220) / 2, TOWN_Y / 2 - 0.8, B1 + 0.45, EMB_M);
+    box(220 - F1, TOWN_Y + 1.6, 0.9, (F1 + 220) / 2, TOWN_Y / 2 - 0.8, B1 + 0.45, EMB_M);
+    for (const x of [F0 - 0.45, F1 + 0.45]) box(0.9, TOWN_Y + 1.6, 180, x, TOWN_Y / 2 - 0.8, B1 + 90, EMB_M);
+  });
+  box(440, 0.12, B1 - B0 + 0.4, 0, -0.06, (B0 + B1) / 2, { tag: 'riverbank', col: '#3f9c8a', bleed: '#25705f', pat: PAT.water, hatch: 0, water: true, ink: false });
+  box(F1 - F0 + 0.4, 0.12, 180, (F0 + F1) / 2, -0.06, B1 + 90, { tag: 'riverbank', col: '#4aa894', bleed: '#2c7a66', pat: PAT.water, hatch: 0, water: true, ink: false });
+  // the meeting of the waters ('usce'): a swirl of lighter water where the Fojnica runs into the Bosna
+  b.object(() => {
+    for (let i = 0; i < 7; i++) A(G.ICO, F0 + 3 + i * 1.6, 0.03, B1 - 3 - (i % 3) * 2.2, { tag: 'usce', col: '#8ed2c2', bleed: '#5aa898', hatch: 0, solid: false, ink: false, sway: 10.06 }, rr(0, 3), 0, 0, [rr(1.6, 2.6), 0.08, rr(0.8, 1.4)]);
+  });
+
+  // ==================== VISOČICA, THE "PYRAMID" ====================
+  const pyrGeo = new THREE.CylinderGeometry(PTOP * Math.SQRT2, PH * Math.SQRT2, PHT, 4, 1); pyrGeo.rotateY(Math.PI / 4);
+  A(pyrGeo, 0, PY0 + PHT / 2, PZ, { tag: 'piramida', col: '#8fae58', bleed: '#668636', pat: PAT.grass, orb: 'piramida' });
+  // the forest ('suma') on its faces
+  b.object(() => {
+    for (let i = 0; i < 260; i++) {
+      const x = rr(-64, 64), z = PZ + rr(-64, 64), d = Math.max(Math.abs(x), Math.abs(z - PZ));
+      if (d < 12 || d > 64) continue;
+      if (x > -36 && x < 30 && z > -118 && z < -48 && Math.abs(z - PZ) > Math.abs(x)) continue;      // (the south face's path, lookout and dig stay clear)
+      const y = pyrY(x, z), s = rr(0.7, 1.0);
+      A(G.CYL, x, y + 1.0 * s, z, { tag: 'suma', col: PAL.WOOD_D[0], bleed: PAL.WOOD_D[1], solid: false }, 0, 0, 0, [0.2 * s, 2.4 * s, 0.2 * s]);
+      A(G.ICO, x, y + 2.8 * s, z, { tag: 'suma', col: i % 3 ? '#5f9a46' : '#7aae50', bleed: '#3f6e2c', hull: true, sway: 0.1, solid: false }, 0, 0, 0, [1.8 * s, 1.6 * s, 1.8 * s]);
+    }
+  });
+  // the path ('staza'): steps up the south face
+  b.object(() => {
+    const SZ = { tag: 'staza', col: '#ddd5c3', bleed: '#b4aa95', pat: PAT.cobble, ps: 0.8, orb: 'staza' };
+    const pts = [[-25, -52], [20, -64], [-15, -78], [12, -92], [-6, -104], [0, -114]];
+    for (let s = 0; s < pts.length - 1; s++) {
+      const [x0, z0] = pts[s], [x1, z1] = pts[s + 1], n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / 2.0);
+      for (let i = 0; i < n; i++) { const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; box(2.6, 1.8, 2.2, x, pyrY(x, z) - 0.75, z, SZ, Math.atan2(x1 - x0, z1 - z0)); }
+    }
+  });
+  // the lookout ('vidikovac') halfway up
+  const VK = [-30, pyrY(-30, -78) + 0.6, -78];
+  b.object(() => {
+    const W = { tag: 'vidikovac', col: '#9a6c3e', bleed: '#6b4826', orb: 'vidikovac' };
+    box(5, 0.3, 4, VK[0], VK[1], VK[2], { ...W, pat: PAT.planks, ps: 3 });
+    for (const [ox, oz] of [[-2.3, 1.8], [2.3, 1.8]]) box(0.2, 4, 0.2, VK[0] + ox, VK[1] - 2, VK[2] + oz, W);
+    box(5, 0.1, 0.1, VK[0], VK[1] + 1.0, VK[2] + 1.95, { ...W, wall: true });
+    for (const ox of [-2.4, 0, 2.4]) box(0.1, 1.0, 0.1, VK[0] + ox, VK[1] + 0.5, VK[2] + 1.95, { ...W, wall: true });
+  });
+  // the summit ('vrh'): a little stone pillar
+  b.object(() => {
+    const VR = { tag: 'vrh', col: '#e3dac6', bleed: '#bcb09a', pat: PAT.blocks, ps: 1.4 };
+    box(1.2, 1.6, 1.2, 1.6, PY0 + PHT + 0.8, PZ - 1.6, VR);
+    A(G.CONE4, 1.6, PY0 + PHT + 1.9, PZ - 1.6, VR, Math.PI / 4, 0, 0, [0.9, 0.6, 0.9]);
+  });
+  // the dig at its foot: stepped stone blocks ('blok'), the archaeologist ('arheolog'), shovel ('lopata'), wheelbarrow ('kolica'), brush ('cetka')
+  b.object(() => {
+    const BL = { tag: 'blok', col: '#c9bfa4', bleed: '#9d9278', pat: PAT.blocks, ps: 0.35 };
+    for (const [z, top] of [[-52, 1.6], [-54.2, 3.9], [-56.4, 6.2]]) box(18, top + 2, 2.2, 24, (top - 2) / 2, z, BL);
+    box(20, 0.1, 7, 24, TOWN_Y + 0.05, -47, { tag: 'town', col: '#b89a72', bleed: '#8c7048', solid: false });
+  });
+  people.push({ kind: 'chat', x: 22, y: TOWN_Y + 0.04, z: -49.6, ry: Math.PI, tag: 'arheolog', top: '#c8a060' });
+  b.object(() => {
+    box(0.08, 1.5, 0.08, 28.4, TOWN_Y + 0.8, -50.8, { tag: 'lopata', col: '#9a6c3e', bleed: '#6b4826' }, 0, 0.2, 0.1);
+    box(0.4, 0.5, 0.06, 28.3, TOWN_Y + 0.15, -50.75, { tag: 'lopata', col: '#5a5e64', bleed: '#383b40' }, 0, 0.2, 0.1);
+  });
+  b.object(() => {
+    const KO = { tag: 'kolica', col: '#3f7a9a', bleed: '#28526a' };
+    box(1.0, 0.45, 1.4, 16.6, TOWN_Y + 0.62, -46, KO, 0, -0.08, 0);
+    A(new THREE.TorusGeometry(0.28, 0.07, 6, 12), 16.6, TOWN_Y + 0.3, -45.0, { tag: 'kolica', col: '#2b2e32', bleed: '#16181a' }, Math.PI / 2);
+    for (const s of [-1, 1]) box(0.06, 0.06, 1.6, 16.6 + s * 0.42, TOWN_Y + 0.7, -46.9, { tag: 'kolica', col: '#9a6c3e', bleed: '#6b4826' }, 0, 0.25, 0);
+    for (const s of [-1, 1]) box(0.06, 0.4, 0.06, 16.6 + s * 0.4, TOWN_Y + 0.2, -46.4, KO);
+  });
+  b.object(() => {
+    box(0.3, 0.06, 0.12, 20.2, 1.6 + 0.03, -52, { tag: 'cetka', col: '#9a6c3e', bleed: '#6b4826' }, 0.4);
+    box(0.24, 0.1, 0.16, 20.45, 1.6 + 0.05, -51.9, { tag: 'cetka', col: '#e8d8a0', bleed: '#c4b070' }, 0.4);
+  });
+
+  // ==================== THE RAVNE TERRACE AND ITS TUNNELS ====================
+  // open spaces under the terrace: corridors (to CEIL) and chambers (to CEIL_K)
+  const OPEN = [
+    { x: [-158, -82], z: [88.5, 91.5], c: CEIL },          // the main tunnel, in from the entrance at x -82
+    { x: [-158, -150], z: [85, 95], c: CEIL_K },           // its end chamber
+    { x: [-111.5, -108.5], z: [91.5, 106], c: CEIL },      // the side tunnel south
+    { x: [-116, -104], z: [106, 114], c: CEIL_K },         // the megalith chamber
+    { x: [-133.5, -130.5], z: [74, 88.5], c: CEIL },       // the side tunnel north
+    { x: [-138, -126], z: [66, 74], c: CEIL_K },           // the guide's chamber
+  ];
+  // the solid terrace around them, band by band in z
+  const TER = { tag: 'hills', col: '#a8956e', bleed: '#7c6c4c', pat: PAT.blocks, ps: 0.45 };
+  b.object(() => {
+    const zs = [56, 66, 74, 85, 88.5, 91.5, 95, 106, 114, 124];
+    for (let i = 0; i < zs.length - 1; i++) {
+      const z0 = zs[i], z1 = zs[i + 1], zm = (z0 + z1) / 2;
+      const holes = OPEN.filter((o) => zm > o.z[0] && zm < o.z[1]).map((o) => o.x).sort((a, c) => a[0] - c[0]);
+      let x = -180;
+      for (const [hx0, hx1] of [...holes, [-82, -82]]) { if (hx0 > x + 0.01) box(hx0 - x, TT + 2, z1 - z0, (x + hx0) / 2, (TT - 2) / 2, zm, TER); x = Math.max(x, hx1); }
+    }
+    for (const o of OPEN) box(o.x[1] - o.x[0], TT - o.c, o.z[1] - o.z[0], (o.x[0] + o.x[1]) / 2, (o.c + TT) / 2, (o.z[0] + o.z[1]) / 2, TER);
+    box(98, 0.2, 68, -131, TT + 0.1, 90, { tag: 'hills', col: '#94b85a', bleed: '#6a9036', pat: PAT.grass });
+  });
+  A(G.HEMI, -135, TT, 90, { tag: 'hills', col: '#8fb056', bleed: '#668a34', pat: PAT.grass, hull: true }, 0, 0, 0, [38, 20, 28]);
+  // the tunnel's own walls of dry stone ('tunel'), its timber supports ('podgrada') and lamps ('lampa')
+  b.object(() => {
+    const TU = { tag: 'tunel', col: '#b8a684', bleed: '#8a785a', pat: PAT.blocks, ps: 1.2, solid: false };
+    for (const o of OPEN) {
+      const cx = (o.x[0] + o.x[1]) / 2, cz = (o.z[0] + o.z[1]) / 2, w = o.x[1] - o.x[0], d = o.z[1] - o.z[0], h = o.c - TOWN_Y;
+      box(w, 0.06, d, cx, TOWN_Y + 0.03, cz, { ...TU, col: '#9c8a6a', bleed: '#74644a', pat: PAT.cobble });
+      box(w, 0.06, d, cx, o.c - 0.03, cz, TU);
+      if (w > d) for (const z of [o.z[0] + 0.03, o.z[1] - 0.03]) box(w, h, 0.06, cx, TOWN_Y + h / 2, z, TU);
+      else for (const x of [o.x[0] + 0.03, o.x[1] - 0.03]) box(0.06, h, d, x, TOWN_Y + h / 2, cz, TU);
+    }
+  });
+  const frames = [];
+  for (let x = -88; x >= -146; x -= 6) if (Math.abs(x + 110) > 3 && Math.abs(x + 132) > 3) frames.push(['x', x, 90]);
+  for (const z of [96, 102]) frames.push(['z', -110, z]);
+  for (const z of [84, 79]) frames.push(['z', -132, z]);
+  b.object(() => {
+    const PG = { tag: 'podgrada', col: '#8a6238', bleed: '#5e4020', solid: false };
+    for (const [axis, x, z] of frames) {
+      if (axis === 'x') { for (const oz of [-1.32, 1.32]) box(0.2, 2.9, 0.2, x, TOWN_Y + 1.45, z + oz, PG); box(0.22, 0.22, 2.9, x, CEIL - 0.14, z, PG); }
+      else { for (const ox of [-1.32, 1.32]) box(0.2, 2.9, 0.2, x + ox, TOWN_Y + 1.45, z, PG); box(2.9, 0.22, 0.22, x, CEIL - 0.14, z, PG); }
+    }
+  });
+  b.object(() => {
+    for (const [axis, x, z] of frames.filter((f, i) => i % 2 === 0)) A(G.SPHERE, x + (axis === 'z' ? 0 : 0.3), CEIL - 0.4, z + (axis === 'z' ? 0.3 : 0), { tag: 'lampa', col: '#fff0b0', bleed: '#e8c860', solid: false, hull: true }, 0, 0, 0, [0.16, 0.2, 0.16]);
+  });
+  // the megalith ('megalit') in its chamber, the guide ('vodic') in his
+  b.object(() => {
+    box(3.2, 1.6, 2.0, -110, TOWN_Y + 0.8, 111, { tag: 'megalit', col: '#b4a88c', bleed: '#887c62', pat: PAT.blocks, ps: 0.3 });
+    box(1.4, 0.7, 1.0, -112.6, TOWN_Y + 0.35, 108.2, { tag: 'megalit', col: '#a89c80', bleed: '#7c7056' });
+  });
+  people.push({ kind: 'chat', x: -132, y: TOWN_Y + 0.04, z: 69.4, ry: 0, tag: 'vodic', top: '#e0a030' });
+  // the entrance ('ulaz'): a little roofed wooden porch at the tunnel mouth
+  b.object(() => {
+    const UL = { tag: 'ulaz', col: '#9a6c3e', bleed: '#6b4826' };
+    for (const oz of [-1.6, 1.6]) box(0.3, 3.4, 0.3, -79, TOWN_Y + 1.7, 90 + oz, UL);
+    for (const oz of [-1.6, 1.6]) box(0.3, 3.2, 0.3, -81.85, TOWN_Y + 1.6, 90 + oz, UL);
+    box(3.6, 0.3, 0.3, -80.4, TOWN_Y + 3.3, 88.4, UL); box(3.6, 0.3, 0.3, -80.4, TOWN_Y + 3.3, 91.6, UL);
+    A(gableRoofGeo(4.4, 4.6, 1.4), -80.4, TOWN_Y + 3.45, 90, { tag: 'ulaz', col: SLAB[0], bleed: SLAB[1], pat: PAT.roof }, Math.PI / 2);
+    box(0.1, 0.6, 2.2, -78.8, TOWN_Y + 4.2, 90, { tag: 'ulaz', col: '#f2e6c4', bleed: '#cbbd98', solid: false });
+  });
+  // the labyrinth ('labirint') of stones on the grass, the wooden sculpture ('skulptura')
+  b.object(() => {
+    for (const [r, gap] of [[2, 0.6], [4, 2.2], [6, 4.4], [8, 0.6]]) {
+      const n = Math.round(r * 5);
+      for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; if (Math.abs(((a + gap) % (Math.PI * 2)) - Math.PI) < 0.35) continue; A(G.ICO0, -64 + Math.cos(a) * r, TOWN_Y + 0.12, 74 + Math.sin(a) * r, { tag: 'labirint', col: '#d6cfbf', bleed: '#aea795', solid: i % 2 === 0 }, a, 0, 0, [0.4, 0.22, 0.3]); }
+    }
+  });
+  b.object(() => {
+    const SK = { tag: 'skulptura', col: '#9a6c3e', bleed: '#6b4826', pat: PAT.planks, ps: 4 };
+    A(G.CYL12, -64, TOWN_Y + 2.2, 100, SK, 0, 0, 0, [0.6, 4.4, 0.6]);
+    A(G.SPHERE, -64, TOWN_Y + 4.9, 100, { ...SK, hull: true }, 0, 0, 0, [0.7, 0.9, 0.7]);
+    for (const s of [-1, 1]) box(1.2, 0.3, 0.3, -64 + s * 0.8, TOWN_Y + 3.4, 100, SK, 0, 0, s * 0.5);
+  });
+
+  // ==================== THE TOWN (SOUTH OF THE BOSNA) ====================
+  // the tannery ('kozara') by the river, hides ('koza') drying on racks, the tanner ('kozar')
+  house({ x: -40, y: TOWN_Y, z: 62, w: 16, d: 7, h: 3.4, ry: Math.PI, tag: 'kozara', roof: 'tile', walls: ['#e8dcc4', '#c4b496'] });
+  b.object(() => {
+    for (const x of [-48, -42, -36]) {
+      for (const s of [-1, 1]) box(0.16, 2.4, 0.16, x + s * 2, TOWN_Y + 1.2, 52, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+      box(4.2, 0.14, 0.14, x, TOWN_Y + 2.35, 52, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+      for (const ox of [-1.0, 0.9]) box(1.4, 1.6, 0.06, x + ox, TOWN_Y + 1.5, 52, { tag: 'koza', col: ox < 0 ? '#9a6238' : '#b07a48', bleed: '#6e4220' }, 0, 0, rr(-0.1, 0.1));
+    }
+  });
+  people.push({ kind: 'chat', x: -33.4, y: TOWN_Y + 0.04, z: 54.2, ry: -2.6, tag: 'kozar', top: '#6a5a4a' });
+  // the leather shops along the street: bags ('torba'), jackets ('jakna'), opanci, belts ('kais')
+  const stall = (x, z) => {
+    for (const ox of [-1.4, 1.4]) for (const oz of [-0.6, 0.6]) box(0.12, 2.6, 0.12, x + ox, TOWN_Y + 1.3, z + oz, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+    box(3.4, 0.14, 1.8, x, TOWN_Y + 2.65, z, { tag: 'props', col: '#b8452c', bleed: '#86301c', pat: PAT.roof });
+    box(3.0, 0.1, 0.1, x, TOWN_Y + 2.2, z - 0.55, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+    box(3.0, 0.8, 1.0, x, TOWN_Y + 0.4, z + 0.2, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3 });
+  };
+  b.object(() => { stall(-30, 76); for (const ox of [-0.9, 0, 0.9]) { box(0.6, 0.5, 0.2, -30 + ox, TOWN_Y + 1.7, 75.45, { tag: 'torba', col: '#8a5228', bleed: '#5e3416' }); box(0.04, 0.4, 0.04, -30 + ox, TOWN_Y + 2.05, 75.45, { tag: 'torba', col: '#5e3416', solid: false }); } });
+  b.object(() => { stall(-22, 76); for (const ox of [-0.8, 0.8]) { box(0.9, 1.0, 0.16, -22 + ox, TOWN_Y + 1.55, 75.45, { tag: 'jakna', col: '#3a2a22', bleed: '#201610' }); for (const s of [-1, 1]) box(0.22, 0.8, 0.14, -22 + ox + s * 0.55, TOWN_Y + 1.6, 75.45, { tag: 'jakna', col: '#3a2a22', bleed: '#201610' }, 0, 0, s * 0.15); } });
+  b.object(() => { stall(-14, 76); for (const ox of [-1.0, -0.35, 0.35, 1.0]) { A(G.SPHERE, -14 + ox, TOWN_Y + 0.88, 76.0, { tag: 'opanci', col: '#a0683a', bleed: '#70441e', hull: true }, 0, 0, 0, [0.12, 0.08, 0.26]); A(G.CONE4, -14 + ox, TOWN_Y + 0.9, 75.7, { tag: 'opanci', col: '#a0683a', bleed: '#70441e' }, 0, -1.3, 0, [0.06, 0.16, 0.05]); } });
+  b.object(() => { stall(-6, 76); for (let i = 0; i < 6; i++) { box(0.07, 1.2, 0.03, -7.2 + i * 0.48, TOWN_Y + 1.6, 75.45, { tag: 'kais', col: i % 2 ? '#5e3416' : '#2a1c14', bleed: '#1a100a' }); box(0.14, 0.12, 0.04, -7.2 + i * 0.48, TOWN_Y + 1.06, 75.43, { tag: 'kais', col: '#c8a040', bleed: '#94761e', solid: false }); } });
+  // the ćevapi grill: a table with a plate of ćevapi ('cevapi') in somun ('somun')
+  house({ x: 4, y: TOWN_Y, z: 62, w: 7, d: 5.6, h: 3.1, ry: Math.PI, tag: 'town', roof: 'tile' });
+  b.object(() => {
+    A(G.CYL12, 4, TOWN_Y + 0.4, 53.4, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.12, 0.8, 0.12]);
+    A(G.CYL16, 4, TOWN_Y + 0.82, 53.4, { tag: 'props', col: '#f2eee4', bleed: '#d2ccbd' }, 0, 0, 0, [0.75, 0.05, 0.75]);
+    A(G.CYL16, 4, TOWN_Y + 0.87, 53.4, { tag: 'props', col: '#fbfaf5', bleed: '#dad6cc' }, 0, 0, 0, [0.4, 0.03, 0.4]);
+    A(G.CYL16, 3.92, TOWN_Y + 0.92, 53.4, { tag: 'somun', col: '#e0b878', bleed: '#b08848' }, 0, 0, 0, [0.32, 0.07, 0.32]);
+    for (let i = 0; i < 5; i++) A(G.SPHERE, 3.7 + i * 0.12, TOWN_Y + 1.0, 53.4 + (i % 2) * 0.05, { tag: 'cevapi', col: '#7a4a2a', bleed: '#523018' }, 0.1, 0, 0, [0.05, 0.05, 0.16]);
+    for (const oz of [-1.1, 1.1]) box(0.5, 0.5, 0.5, 4, TOWN_Y + 0.25, 53.4 + oz, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1] });
+  });
+  smoke.push(V(6.4, TOWN_Y + 6.2, 63));
+  // the footbridge ('most') over the Fojnica
+  b.object(() => {
+    const MO = { tag: 'most', col: '#9a6c3e', bleed: '#6b4826' };
+    box(F1 - F0 + 3, 0.3, 3, (F0 + F1) / 2, TOWN_Y + 0.6, 80, { ...MO, pat: PAT.planks, ps: 3 });
+    for (const oz of [-1.4, 1.4]) { box(F1 - F0 + 3, 0.1, 0.1, (F0 + F1) / 2, TOWN_Y + 1.7, 80 + oz, { ...MO, wall: true }); for (let x = F0 - 1; x <= F1 + 1.01; x += 2.25) box(0.1, 1.1, 0.1, x, TOWN_Y + 1.2, 80 + oz, { ...MO, wall: true }); }
+    for (const x of [F0 + 4, F1 - 4]) box(0.5, TOWN_Y + 1.2, 0.5, x, (TOWN_Y + 0.45) / 2 - 0.4, 80, { tag: 'most', col: STONE[0], bleed: STONE[1] });
+  });
+  // the mosque ('dzamija') with its minaret
+  b.object(() => {
+    const DZ = { tag: 'dzamija', col: WHITE[0], bleed: WHITE[1] };
+    box(9, 6, 9, -12, TOWN_Y + 3, 98, DZ);
+    A(hipRoofGeo(10.4, 10.4, 3.4), -12, TOWN_Y + 6, 98, { tag: 'dzamija', col: TILE[0], bleed: TILE[1], pat: PAT.roof });
+    A(G.CYL12, -6.2, TOWN_Y + 8, 103.4, DZ, 0, 0, 0, [0.9, 16, 0.9]);
+    A(G.CYL12, -6.2, TOWN_Y + 12.6, 103.4, DZ, 0, 0, 0, [1.35, 0.3, 1.35]);
+    A(G.CONE8, -6.2, TOWN_Y + 17.8, 103.4, { tag: 'dzamija', col: '#7d8790', bleed: '#58616a' }, 0, 0, 0, [0.95, 3.6, 0.95]);
+    box(0.2, 2.8, 1.6, -7.45, TOWN_Y + 1.4, 98, { tag: 'dzamija', col: '#4a3120', solid: false });
+  });
+  // the Franciscan monastery ('samostan') and its church tower ('toranj')
+  b.object(() => {
+    const SA = { tag: 'samostan', col: '#f0e2c4', bleed: '#c8b896' };
+    box(26, 10, 12, 74, TOWN_Y + 5, 104, SA);
+    A(hipRoofGeo(27.4, 13.4, 3.4), 74, TOWN_Y + 10, 104, { tag: 'samostan', col: TILE[0], bleed: TILE[1], pat: PAT.roof });
+    for (let f = 0; f < 3; f++) for (let i = 0; i < 9; i++) box(1.0, 1.4, 0.2, 63 + i * 2.75, TOWN_Y + 1.6 + f * 3.2, 97.9, { tag: 'samostan', col: '#4a3525', solid: false });
+    box(9, 8, 14, 56, TOWN_Y + 4, 106, SA);
+    A(gableRoofGeo(15, 10, 3.4), 56, TOWN_Y + 8, 106, { tag: 'samostan', col: TILE[0], bleed: TILE[1], pat: PAT.roof }, Math.PI / 2);
+  });
+  b.object(() => {
+    const TO = { tag: 'toranj', col: '#f0e2c4', bleed: '#c8b896' };
+    box(4.4, 20, 4.4, 56, TOWN_Y + 10, 97, TO);
+    for (const [ox, oz, w, d] of [[0, -2.22, 1.4, 0.08], [0, 2.22, 1.4, 0.08], [-2.22, 0, 0.08, 1.4], [2.22, 0, 0.08, 1.4]]) box(w, 2.2, d, 56 + ox, TOWN_Y + 17.4, 97 + oz, { tag: 'toranj', col: '#2a2420', bleed: '#16120f', solid: false });
+    A(G.CONE4, 56, TOWN_Y + 23.2, 97, { tag: 'toranj', col: '#7a8a84', bleed: '#55645e' }, Math.PI / 4, 0, 0, [3.4, 6.4, 3.4]);
+    A(G.CYL, 56, TOWN_Y + 27.0, 97, { tag: 'toranj', col: '#d5b043', bleed: '#9e7f22', solid: false }, 0, 0, 0, [0.06, 1.4, 0.06]);
+    box(5.2, 0.3, 5.2, 56, TOWN_Y + 15.9, 97, { tag: 'toranj', col: '#d8ccaa', bleed: '#ae9f7c' });
+  });
+
+  // ==================== VISITORS AT THE FOOT OF THE HILL (NORTH OF THE BOSNA) ====================
+  box(44, 0.1, 18, -40, TOWN_Y + 0.05, -31, { tag: 'town', col: '#8a8a88', bleed: '#646462', solid: false });
+  b.object(() => {      // the tour bus ('autobus')
+    const AU = { tag: 'autobus', col: '#f2f0ea', bleed: '#c8c4b8' };
+    box(11, 3.0, 2.6, -40, TOWN_Y + 1.9, -30, AU);
+    box(11.04, 0.5, 2.64, -40, TOWN_Y + 1.2, -30, { tag: 'autobus', col: '#2f6fa8', bleed: '#1c4a74', solid: false });
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) box(1.3, 1.0, 0.06, -44.6 + i * 1.7, TOWN_Y + 2.6, -30 + s * 1.32, { tag: 'autobus', col: '#bfe0f0', bleed: '#8ab8d0', solid: false });
+    box(0.06, 1.2, 2.2, -45.52, TOWN_Y + 2.5, -30, { tag: 'autobus', col: '#bfe0f0', bleed: '#8ab8d0', solid: false });
+    for (const x of [-43.5, -36.5]) for (const s of [-1, 1]) A(G.CYL16, x, TOWN_Y + 0.5, -30 + s * 1.25, { tag: 'autobus', col: '#2b2e32', bleed: '#16181a', solid: false }, 0, Math.PI / 2, 0, [0.5, 0.3, 0.5]);
+  });
+  b.object(() => {      // the souvenir stall ('suvenir') and its postcards ('razglednica')
+    box(3.2, 0.9, 1.2, -14, TOWN_Y + 0.45, -30, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3 });
+    for (const [ox, s] of [[-1.0, 0.34], [-0.3, 0.26], [0.4, 0.3], [1.0, 0.22]]) A(G.CONE4, -14 + ox, TOWN_Y + 0.9 + s / 2, -30, { tag: 'suvenir', col: '#c8b48e', bleed: '#9c8862' }, Math.PI / 4, 0, 0, [s, s, s]);
+    box(0.1, 1.6, 0.1, -11.6, TOWN_Y + 0.8, -30, { tag: 'props', col: '#5a5e64', bleed: '#383b40' });
+    for (let i = 0; i < 6; i++) box(0.5, 0.36, 0.04, -11.6 + (i % 2 ? 0.28 : -0.28), TOWN_Y + 0.7 + Math.floor(i / 2) * 0.42, -29.9, { tag: 'razglednica', col: ['#7ab0d8', '#e8b86a', '#8fc06a'][i % 3], bleed: '#5a6a7a' });
+  });
+  b.object(() => {      // the trail map ('karta') on its board
+    for (const ox of [-1.2, 1.2]) box(0.16, 2.4, 0.16, -30 + ox, TOWN_Y + 1.2, -46, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+    box(2.6, 1.6, 0.12, -30, TOWN_Y + 1.9, -46, { tag: 'karta', col: '#e8dfc4', bleed: '#c4b896' });
+    A(G.CONE4, -30, TOWN_Y + 2.0, -45.9, { tag: 'karta', col: '#8fae58', bleed: '#668636', solid: false }, Math.PI / 4, 0, 0, [0.6, 0.8, 0.04]);
+    box(1.6, 0.04, 0.06, -30, TOWN_Y + 1.45, -45.92, { tag: 'karta', col: '#c8302a', solid: false }, 0, 0, 0.3);
+  });
+  people.push({ kind: 'photo', x: -22, y: TOWN_Y + 0.04, z: -40, ry: Math.PI, tag: 'turista', woman: true, scarfChoice: 'no' });
+  b.object(() => {      // a bench, a backpack ('ruksak') left on it
+    box(2.2, 0.1, 0.6, -26, TOWN_Y + 0.5, -22, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3 });
+    for (const ox of [-0.9, 0.9]) box(0.1, 0.5, 0.55, -26 + ox, TOWN_Y + 0.25, -22, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+    box(0.5, 0.6, 0.32, -25.4, TOWN_Y + 0.85, -22, { tag: 'ruksak', col: '#c8452c', bleed: '#8e2a1a' });
+    box(0.36, 0.24, 0.1, -25.4, TOWN_Y + 0.75, -22.2, { tag: 'ruksak', col: '#a8341e', bleed: '#7a2010' });
+  });
+  people.push({ kind: 'walk', x: -36, y: TOWN_Y + 0.04, z: -42, to: [-8, -42], speed: 0.8, tag: 'passerby' });
+  // a road bridge over the Bosna to the hill
+  b.object(() => {
+    const RB = { tag: 'town', col: '#c8c4b8', bleed: '#9c988c' };
+    box(6, 0.6, B1 - B0 + 6, -100, TOWN_Y + 1.0, (B0 + B1) / 2, { ...RB, pat: PAT.cobble, ps: 0.6 });
+    for (const sx of [-2.9, 2.9]) box(0.2, 0.7, B1 - B0 + 6, -100 + sx, TOWN_Y + 1.6, (B0 + B1) / 2, { ...RB, wall: true });
+    for (const z of [26, 38]) box(2, TOWN_Y + 1, 2, -100, (TOWN_Y - 0.4) / 2, z, RB);
+  });
+
+  // ==================== SPRING ====================
+  // cherry trees in blossom ('tresnja'); a nest with eggs ('jaje') in one; bees ('pcela')
+  for (const [x, z] of [[-60, 102], [-28, 112], [20, 112], [48, 70], [92, 74], [-70, 40]]) {
+    tree(x, TOWN_Y, z, 1.05, 'round', 'tresnja', BLOSSOM[0], BLOSSOM[1]);
+    petalEmitters.push({ x, y: TOWN_Y + 4.8, z, r: 2.2 });
+  }
+  b.object(() => {
+    box(2.3, 0.18, 0.18, 21.2, TOWN_Y + 2.35, 113.3, { tag: 'tresnja', col: PAL.WOOD_D[0], bleed: PAL.WOOD_D[1] }, 0, 0, 0.1);
+    A(G.CYL16, 22.4, TOWN_Y + 2.5, 113.3, { tag: 'jaje', col: '#8a6a44', bleed: '#5e4628', pat: PAT.planks, ps: 6 }, 0, 0, 0, [0.42, 0.18, 0.42]);
+    for (const [ox, oz] of [[-0.1, 0.05], [0.12, 0.02], [0, -0.12]]) A(G.SPHERE, 22.4 + ox, TOWN_Y + 2.66, 113.3 + oz, { tag: 'jaje', col: '#9ad0e0', bleed: '#6aa0b0', hull: true }, 0, 0, 0, [0.08, 0.07, 0.1]);
+  });
+  for (let i = 0; i < 4; i++) {
+    const g = new THREE.Group(); scene.add(g);
+    dynMesh(G.SPHERE, 'pcela', '#e8b830', '#2b2622', g, 0, 0, 0, [0.07, 0.06, 0.12], 0);
+    dynMesh(G.SPHERE, 'pcela', '#2b2622', '#16130f', g, 0, 0, -0.08, [0.05, 0.05, 0.06], 0);
+    const wings = [-1, 1].map((s) => { const w = new THREE.Group(); g.add(w); dynMesh(G.BOX, 'pcela', '#eef6fa', '#c8d4dc', w, s * 0.08, 0.05, 0, [0.14, 0.01, 0.08], 0); return w; });
+    k.flyers.push({ g, wings, c: V(48 + (i % 2) * 1.2, TOWN_Y + 3.4 + (i % 3) * 0.6, 70 + (i > 1 ? 1 : -1)), rx: 2.4, rz: 2.0, ry: 0.5, speed: 1.4 + i * 0.2, phase: i * 1.6, flap: 40 });
+  }
+  // flowers: primroses ('jaglac'), dandelions ('maslacak'), daisies ('tratincica')
+  b.object(() => { for (let i = 0; i < 24; i++) { const x = -54 + rr(-3, 3), z = 122 + rr(-3, 3); A(G.SPHERE, x, TOWN_Y + 0.1, z, { tag: 'jaglac', col: '#f4e48a', bleed: '#c8b44a', solid: false }, 0, 0, 0, [0.16, 0.07, 0.16]); } A(G.ICO, -54, TOWN_Y + 0.08, 122, { tag: 'jaglac', col: '#6a9a40', bleed: '#4a7028' }, 0, 0, 0, [3.2, 0.12, 3.2]); });
+  b.object(() => { for (let i = 0; i < 50; i++) A(G.SPHERE, rr(80, 110), TOWN_Y + 0.12, rr(130, 150), { tag: 'maslacak', col: '#f4c42a', bleed: '#c8960e', solid: false, ink: i % 4 === 0 }, 0, 0, 0, [0.18, 0.08, 0.18]); box(32, 0.1, 22, 95, TOWN_Y + 0.05, 140, { tag: 'maslacak', col: '#94b85a', bleed: '#6a9036', pat: PAT.grass }); });
+  b.object(() => { for (let i = 0; i < 40; i++) A(G.SPHERE, rr(58, 76), TOWN_Y + 0.12, rr(128, 146), { tag: 'tratincica', col: '#fbfbf4', bleed: '#e8d860', solid: false, ink: i % 4 === 0 }, 0, 0, 0, [0.16, 0.06, 0.16]); box(20, 0.1, 20, 67, TOWN_Y + 0.05, 137, { tag: 'tratincica', col: '#9cbe5e', bleed: '#70943a', pat: PAT.grass }); });
+  // the frog ('zaba') on a lily pad by the bank, ducks ('patka') on the Bosna, a blackbird ('kos'), a snail ('puz')
+  b.object(() => {
+    A(G.CYL16, -60, 0.04, 41.6, { tag: 'riverbank', col: '#6a9a40', bleed: '#4a7028' }, 0, 0, 0, [0.9, 0.04, 0.9]);
+    A(G.SPHERE, -60, 0.22, 41.6, { tag: 'zaba', col: '#6aa040', bleed: '#467028', hull: true }, 0.4, 0, 0, [0.22, 0.16, 0.26]);
+    for (const s of [-1, 1]) A(G.SPHERE, -60 + s * 0.09, 0.36, 41.76, { tag: 'zaba', col: '#e8e070', bleed: '#a8a040' }, 0, 0, 0, 0.05);
+  });
+  for (const [hx, hz, ph] of [[-12, 32, 0], [-8, 34, 1.3], [-14, 35, 2.6]]) {
+    const g = new THREE.Group(); g.position.set(hx, 0.05, hz); scene.add(g);
+    dynMesh(G.SPHERE, 'patka', '#8f7254', '#6a5b48', g, 0, 0.13, 0, [0.16, 0.12, 0.26], 1.0);
+    dynMesh(G.SPHERE, 'patka', '#2b6b4c', '#1c4a34', g, 0, 0.3, 0.2, 0.09, 1.0);
+    dynMesh(G.CONE4, 'patka', '#e8b830', '#b08418', g, 0, 0.29, 0.31, [0.03, 0.1, 0.025], 0).rotation.x = Math.PI / 2;
+    k.fish.push({ g, home: V(hx, 0.05, hz), rx: 2.2, rz: 1.2, speed: 0.25, phase: ph });
+  }
+  b.object(() => { A(G.CYL, -20, TOWN_Y + 0.7, 124, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.14, 1.4, 0.14]); });
+  {
+    const g = new THREE.Group(); g.position.set(-20, TOWN_Y + 1.4, 124); scene.add(g);
+    dynMesh(G.SPHERE, 'kos', '#24221f', '#121110', g, 0, 0.16, 0, [0.12, 0.13, 0.2], 1.0);
+    dynMesh(G.SPHERE, 'kos', '#24221f', '#121110', g, 0, 0.32, 0.1, 0.09, 1.0);
+    dynMesh(G.CONE4, 'kos', '#f2a12a', '#b87212', g, 0, 0.31, 0.22, [0.025, 0.1, 0.025], 0).rotation.x = Math.PI / 2;
+    dynMesh(G.BOX, 'kos', '#24221f', '#121110', g, 0, 0.14, -0.22, [0.08, 0.03, 0.22], 0);
+    k.birds.push({ g, ry: 0.4, phase: 0.8 });
+  }
+  b.object(() => {
+    A(G.ICO0, -56, TOWN_Y + 0.25, 48, { tag: 'props', col: STONE[0], bleed: STONE[1] }, 0.3, 0, 0, [0.7, 0.4, 0.6]);
+    A(new THREE.TorusGeometry(0.09, 0.05, 6, 10), -56, TOWN_Y + 0.75, 48, { tag: 'puz', col: '#b88a4a', bleed: '#86602a' }, 0.6);
+    A(G.SPHERE, -55.86, TOWN_Y + 0.67, 48.1, { tag: 'puz', col: '#c8b890', bleed: '#9a8a60' }, 0.6, 0, 0, [0.04, 0.03, 0.12]);
+  });
+  // the rainbow ('duga') over the valley after a shower
+  b.object(() => {
+    for (const [i, c] of ['#e84a3a', '#f29a2a', '#f2dc3a', '#6ab84a', '#3a8ad8', '#7a5ac8'].entries()) A(new THREE.TorusGeometry(90 - i * 1.6, 0.8, 6, 64, Math.PI), 90, -8, -70, { tag: 'duga', col: c, bleed: c, hatch: 0, solid: false, ink: false });
+  });
+
+  // ==================== HOUSES, TREES, PEOPLE ====================
+  {
+    const keep = [[-50, -30, 48, 70], [-34, 0, 72, 80], [-2, 10, 50, 68], [-18, -4, 92, 108], [44, 90, 88, 112], [-182, -56, 54, 126], [-76, -52, 62, 106], [50, 112, 126, 152], [-60, -48, 116, 128], [-24, -16, 120, 128], [F0 - 6, F1 + 6, 40, 230]];
+    const placed = [[-60, 102], [-28, 112], [20, 112], [48, 70], [92, 74], [-70, 40], [-56, 48]];
+    const free = (x, z) => !keep.some(([x0, x1, z0, z1]) => x > x0 - 5 && x < x1 + 5 && z > z0 - 5 && z < z1 + 5) && placed.every(([px, pz]) => Math.hypot(px - x, pz - z) > 10);
+    for (let x = -120; x <= 130; x += 12) for (let z = 54; z <= 190; z += 11.5) {
+      const hx = x + rr(-2, 2), hz = z + rr(-2, 2);
+      if (!free(hx, hz) || R() < 0.25) continue;
+      placed.push([hx, hz]);
+      house({ x: hx, y: TOWN_Y, z: hz, w: rr(6.4, 8), d: rr(5.2, 6.4), h: rr(2.9, 3.2), ry: Math.PI + rr(-0.1, 0.1), floors: R() < 0.5 ? 2 : 1, roof: 'tile' });
+    }
+  }
+  k.hills([[-200, -40, 70, 40, 90], [200, -60, 70, 44, 90], [0, 240, 160, 30, 50], [-220, 160, 60, 30, 80], [220, 160, 60, 30, 80]], ['#8fae58', '#668636']);
+  for (const [x, z, kind] of [[-90, 10, 'willow'], [-50, 12, 'willow'], [40, 12, 'willow'], [80, 52, 'willow'], [-110, 52, 'poplar'], [110, 10, 'poplar'], [-60, -10, 'round'], [10, -16, 'round'], [60, -30, 'round']]) tree(x, TOWN_Y, z, 1.1, kind, 'riverbank', '#86b04e', '#5d8634');
+  people.push({ kind: 'walk', x: -36, y: TOWN_Y + 0.04, z: 72.6, to: [0, 72.6], speed: 0.85, tag: 'passerby', woman: true, scarfChoice: 'yes' });
+  people.push({ kind: 'walk', x: 20.4, y: TOWN_Y + 0.94, z: 80.4, to: [39.6, 80.4], speed: 0.8, tag: 'passerby' });
+  people.push({ kind: 'chat', x: -24.6, y: TOWN_Y + 0.04, z: 72.0, ry: 0.6, tag: 'passerby' });
+  people.push({ kind: 'chat', x: -23.6, y: TOWN_Y + 0.04, z: 72.8, ry: -2.4, tag: 'passerby', woman: true, scarfChoice: 'no' });
+
+  // ==================== THE ORBS ====================
+  orb('most', [(F0 + F1) / 2, TOWN_Y + 1, 80], 18, 'combo', TOWN_Y + 1.4, {
+    stage: 0, at: V((F0 + F1) / 2, TOWN_Y + 3.0, 80), near: { p: [(F0 + F1) / 2, TOWN_Y + 0.75, 80], r: 2.2 },
+    view: { from: [18, 6, 96], to: [42, 6, 96], look: [30, TOWN_Y + 1, 80] },
+    wideView: { from: [10, 16, 104], to: [50, 16, 104], look: [30, 2, 70], lookTo: [30, 2, 70] },
+  });
+  orb('usce', [30, 0, 36], 14, 'combo', 0.5, { at: V(30, 2.4, 34), swim: { p: [30, 0, 34], r: 4.5 }, view: { from: [16, 8, 58], to: [44, 8, 58], look: [30, 0, 36] } });
+  orb('suma', [-40, 20, -96], 40, 'combo', 30, { at: V(-25, pyrY(-25, -52) + 2.4, -52), near: { p: [-25, pyrY(-25, -52) + 0.25, -52], r: 1.4 }, view: { from: [-70, 26, -20], to: [-40, 30, -10], look: [-40, 22, -100] }, wideView: { from: [-90, 40, 10], to: [40, 40, 10], look: [0, 30, -120], lookTo: [0, 30, -120] } });
+  orb('staza', [0, 30, -84], 30, 'combo', 30, { at: V(20, pyrY(20, -64) + 2.4, -64), near: { p: [20, pyrY(20, -64) + 0.25, -64], r: 1.4 }, view: { from: [-10, 34, -20], to: [20, 38, -20], look: [0, 30, -86] } });
+  orb('vidikovac', [VK[0], VK[1], VK[2]], 5, 'close', VK[1] + 1.4, { at: V(VK[0] - 1.4, VK[1] + 2.2, VK[2] - 0.8), near: { p: [VK[0] - 1.4, VK[1] + 0.15, VK[2] - 0.8], r: 1.2 } });
+  orb('vrh', [1.6, PY0 + PHT + 1.2, PZ - 1.6], 2.4, 'close', PY0 + PHT + 2.4);
+  orb('blok', [24, 3, -54], 18, 'close', 7.2, { at: V(24, 9.0, -56.4), view: { from: [12, 8, -36], to: [36, 8, -36], look: [24, 3, -54] } });
+  orb('arheolog', [22, TOWN_Y + 1, -49.6], 2.4, 'close', TOWN_Y + 2.2, { at: V(20.0, TOWN_Y + 2.2, -47.6), near: { p: [20.0, TOWN_Y, -47.6], r: 0.9 } });
+  orb('lopata', [28.4, TOWN_Y + 0.8, -50.8], 2, 'close', TOWN_Y + 1.8, { at: V(28.6, TOWN_Y + 2.0, -48.6), near: { p: [28.6, TOWN_Y, -48.6], r: 0.9 } });
+  orb('kolica', [16.6, TOWN_Y + 0.6, -46], 2.4, 'close', TOWN_Y + 1.4, { at: V(14.4, TOWN_Y + 2.0, -46), near: { p: [14.4, TOWN_Y, -46], r: 0.9 } });
+  orb('cetka', [20.3, 1.66, -52], 1.2, 'close', 2.2, { at: V(20.3, 3.6, -52.4), near: { p: [20.3, 1.6, -52.4], r: 0.6 } });
+
+  orb('ulaz', [-80.4, TOWN_Y + 2.4, 90], 5, 'close', TOWN_Y + 5.4);
+  orb('tunel', [-100, TOWN_Y + 1.5, 90], 20, 'combo', TOWN_Y + 1.6, { at: V(-92, TOWN_Y + 1.6, 90), near: { p: [-92, TOWN_Y, 90], r: 1.2 }, view: { from: [-84.4, TOWN_Y + 1.8, 90], to: [-88, TOWN_Y + 1.8, 90], look: [-104, TOWN_Y + 1.4, 90] }, wideView: { from: [-86, TOWN_Y + 2.0, 89.4], to: [-90, TOWN_Y + 2.0, 90.6], look: [-120, TOWN_Y + 1.2, 90], lookTo: [-120, TOWN_Y + 1.2, 90] } });
+  orb('podgrada', [-118, TOWN_Y + 1.5, 90], 4, 'close', TOWN_Y + 1.8, { at: V(-121, TOWN_Y + 1.6, 90), near: { p: [-121, TOWN_Y, 90], r: 1.0 }, view: { from: [-113.4, TOWN_Y + 1.8, 90], to: [-115.0, TOWN_Y + 1.8, 89.6], look: [-122, TOWN_Y + 1.6, 90] } });
+  orb('lampa', [-139.7, CEIL - 0.4, 90], 1.6, 'close', CEIL - 0.6, { at: V(-142, TOWN_Y + 1.6, 90), near: { p: [-142, TOWN_Y, 90], r: 1.0 }, view: { from: [-135.4, TOWN_Y + 2.0, 90], to: [-136.4, TOWN_Y + 2.0, 89.4], look: [-140, CEIL - 0.4, 90] } });
+  orb('megalit', [-110, TOWN_Y + 0.9, 111], 4, 'close', TOWN_Y + 1.6, { at: V(-110, TOWN_Y + 2.8, 111), view: { from: [-110, TOWN_Y + 2.4, 106.8], to: [-107.6, TOWN_Y + 2.4, 107.4], look: [-110.6, TOWN_Y + 0.9, 111] } });
+  orb('vodic', [-132, TOWN_Y + 1.0, 69.4], 2.4, 'close', TOWN_Y + 2.2, { at: V(-129.4, TOWN_Y + 1.8, 70.6), near: { p: [-129.4, TOWN_Y, 70.6], r: 0.9 }, view: { from: [-128.4, TOWN_Y + 2.0, 72.6], to: [-135.6, TOWN_Y + 2.0, 72.6], look: [-132, TOWN_Y + 1.1, 69.4] } });
+  orb('labirint', [-64, TOWN_Y + 0.2, 74], 10, 'close', TOWN_Y + 0.6, { at: V(-64, TOWN_Y + 2.2, 74), near: { p: [-64, TOWN_Y, 74], r: 1.2 }, view: { from: [-52, 9, 64], to: [-52, 9, 84], look: [-64, TOWN_Y, 74] } });
+  orb('skulptura', [-64, TOWN_Y + 2.6, 100], 4, 'close', TOWN_Y + 5.8);
+
+  orb('kozara', [-40, TOWN_Y + 3, 62], 14, 'close', TOWN_Y + 7.4);
+  orb('koza', [-42, TOWN_Y + 1.5, 52], 10, 'close', TOWN_Y + 2.6, { at: V(-42, TOWN_Y + 2.2, 49.6), near: { p: [-42, TOWN_Y, 49.6], r: 0.9 }, view: { from: [-50, 4, 46], to: [-34, 4, 46], look: [-42, TOWN_Y + 1.4, 52] } });
+  orb('kozar', [-33.4, TOWN_Y + 1, 54.2], 2.4, 'close', TOWN_Y + 2.2, { at: V(-32.0, TOWN_Y + 2.2, 52.0), near: { p: [-32.0, TOWN_Y, 52.0], r: 0.9 } });
+  orb('torba', [-30, TOWN_Y + 1.7, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-30, TOWN_Y + 2.2, 73.6), near: { p: [-30, TOWN_Y, 73.6], r: 0.9 } });
+  orb('jakna', [-22, TOWN_Y + 1.55, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-21.2, TOWN_Y + 2.2, 73.6), near: { p: [-21.2, TOWN_Y, 73.6], r: 0.9 } });
+  orb('opanci', [-14, TOWN_Y + 0.9, 75.9], 2.4, 'close', TOWN_Y + 3.2, { at: V(-14, TOWN_Y + 2.2, 73.6), near: { p: [-14, TOWN_Y, 73.6], r: 0.9 } });
+  orb('kais', [-6, TOWN_Y + 1.6, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-6, TOWN_Y + 2.2, 73.6), near: { p: [-6, TOWN_Y, 73.6], r: 0.9 } });
+  orb('cevapi', [3.95, TOWN_Y + 1.0, 53.4], 1.2, 'close', TOWN_Y + 1.6, { at: V(5.6, TOWN_Y + 2.0, 53.4), near: { p: [5.6, TOWN_Y, 53.4], r: 0.6 } });
+  orb('somun', [3.9, TOWN_Y + 0.94, 53.4], 1.2, 'close', TOWN_Y + 1.6, { at: V(2.4, TOWN_Y + 2.0, 53.4), near: { p: [2.4, TOWN_Y, 53.4], r: 0.6 } });
+  orb('dzamija', [-12, TOWN_Y + 4, 98], 12, 'close', TOWN_Y + 9.8);
+  orb('samostan', [70, TOWN_Y + 5, 104], 28, 'combo', TOWN_Y + 13.6, { view: { from: [60, 16, 76], to: [90, 16, 76], look: [70, TOWN_Y + 5, 104] }, wideView: { from: [44, 24, 70], to: [100, 24, 70], look: [70, 8, 104], lookTo: [70, 8, 104] } });
+  orb('toranj', [56, TOWN_Y + 14, 97], 8, 'close', TOWN_Y + 16, { at: V(53.2, TOWN_Y + 17.8, 97), near: { p: [53.4, TOWN_Y + 16.05, 97], r: 0.6 } });
+
+  orb('turista', [-22, TOWN_Y + 1, -40], 2.4, 'close', TOWN_Y + 2.2, { at: V(-20.0, TOWN_Y + 2.2, -38.6), near: { p: [-20.0, TOWN_Y, -38.6], r: 0.9 } });
+  orb('autobus', [-40, TOWN_Y + 2, -30], 12, 'close', TOWN_Y + 3.4);
+  orb('suvenir', [-14.2, TOWN_Y + 1.1, -30], 2.6, 'close', TOWN_Y + 1.8, { at: V(-14.2, TOWN_Y + 2.0, -28.2), near: { p: [-14.2, TOWN_Y, -28.2], r: 0.9 } });
+  orb('razglednica', [-11.6, TOWN_Y + 1.1, -29.9], 1.6, 'close', TOWN_Y + 2.0, { at: V(-11.4, TOWN_Y + 2.0, -27.8), near: { p: [-11.0, TOWN_Y, -27.8], r: 0.8 } });
+  orb('karta', [-30, TOWN_Y + 1.9, -46], 3, 'close', TOWN_Y + 3.2, { at: V(-30, TOWN_Y + 2.2, -43.6), near: { p: [-30, TOWN_Y, -43.6], r: 0.9 } });
+  orb('ruksak', [-25.4, TOWN_Y + 0.9, -22], 1.4, 'close', TOWN_Y + 1.6, { at: V(-27.0, TOWN_Y + 1.9, -22), near: { p: [-27.0, TOWN_Y + 0.55, -22], r: 0.5 } });
+
+  orb('tresnja', [48, TOWN_Y + 4.6, 70], 7, 'close', TOWN_Y + 7.0);
+  orb('jaje', [22.4, TOWN_Y + 2.65, 113.3], 1.2, 'close', TOWN_Y + 3.0, { at: V(23.0, TOWN_Y + 3.6, 113.3), near: { p: [22.5, TOWN_Y + 2.59, 113.3], r: 0.4 }, view: { from: [20.6, TOWN_Y + 3.2, 116.4], to: [25.4, TOWN_Y + 3.2, 116.0], look: [22.4, TOWN_Y + 2.6, 113.3] } });
+  orb('pcela', [48.6, TOWN_Y + 3.8, 70], 4, 'close', TOWN_Y + 4.2, { at: V(48.6, TOWN_Y + 2.2, 66.2), near: { p: [48.6, TOWN_Y, 66.2], r: 0.9 }, view: { from: [44, TOWN_Y + 3.6, 64], to: [53, TOWN_Y + 3.6, 64], look: [48.6, TOWN_Y + 3.8, 70] } });
+  orb('jaglac', [-54, TOWN_Y + 0.12, 122], 6, 'close', TOWN_Y + 0.6, { at: V(-54, TOWN_Y + 2.0, 122), near: { p: [-54, TOWN_Y + 0.12, 122], r: 1.4 } });
+  orb('maslacak', [95, TOWN_Y + 0.12, 140], 22, 'combo', TOWN_Y + 0.6, { at: V(95, TOWN_Y + 2.2, 140), near: { p: [95, TOWN_Y + 0.1, 140], r: 1.6 }, view: { from: [80, 9, 120], to: [110, 9, 120], look: [95, TOWN_Y, 140] }, wideView: { from: [70, 20, 110], to: [120, 20, 110], look: [95, 2, 140], lookTo: [95, 2, 140] } });
+  orb('tratincica', [67, TOWN_Y + 0.12, 137], 14, 'combo', TOWN_Y + 0.6, { at: V(67, TOWN_Y + 2.2, 137), near: { p: [67, TOWN_Y + 0.1, 137], r: 1.4 }, view: { from: [56, 7, 122], to: [78, 7, 122], look: [67, TOWN_Y, 137] }, wideView: { from: [50, 14, 115], to: [84, 14, 115], look: [67, 2, 137], lookTo: [67, 2, 137] } });
+  orb('zaba', [-60, 0.3, 41.6], 1.4, 'close', 0.8, { at: V(-60, 2.2, 38.8), swim: { p: [-60, 0, 38.8], r: 1.4 } });
+  orb('patka', [-11, 0.2, 33.6], 4, 'close', 0.8, { at: V(-11, 2.2, 28.8), swim: { p: [-11, 0, 28.8], r: 2.0 } });
+  orb('kos', [-20, TOWN_Y + 1.7, 124], 1.4, 'close', TOWN_Y + 2.2, { at: V(-21.4, TOWN_Y + 2.0, 124), near: { p: [-21.4, TOWN_Y, 124], r: 0.8 } });
+  orb('puz', [-55.9, TOWN_Y + 0.72, 48], 1.0, 'close', TOWN_Y + 1.2, { at: V(-57.4, TOWN_Y + 1.8, 48), near: { p: [-57.4, TOWN_Y, 48], r: 0.7 } });
+  orb('duga', [90, 40, -70], 120, 'wide', 30, { at: V(60, TOWN_Y + 2.4, -6), near: { p: [60, TOWN_Y, -6], r: 1.6 }, wideView: { from: [20, 14, 70], to: [60, 18, 80], look: [90, 40, -70], lookTo: [90, 40, -70] } });
+  // the last: the pyramid itself, from its summit
+  orb('piramida', [0, 36, PZ], 80, 'combo', PY0 + PHT + 0.4, {
+    stage: 2, at: V(-2.6, PY0 + PHT + 2.2, PZ + 2.4), near: { p: [-2.6, PY0 + PHT, PZ + 2.4], r: 1.4 },
+    view: { from: [-60, 50, -10], to: [60, 50, -10], look: [0, 36, PZ] },
+    wideView: { from: [-120, 70, 40], to: [120, 70, 40], look: [0, 30, PZ], lookTo: [0, 30, PZ] },
+  });
+
+  return k.finish({ start: V(18, TOWN_Y + 0.02, 90), fleur: V(0, PY0 + PHT + 16, PZ), petalEmitters });
+}
