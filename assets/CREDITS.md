@@ -54,6 +54,7 @@ Only CC0 or commercially usable assets are allowed in this game. Every downloade
 | `audio/sfx/trebinje/dolap-wheel.mp3`, `karst-cicadas.mp3`, `apiary-hum.mp3`, `scops-owl.mp3`, `crkvina-bell.mp3` | Trebinje wooden dolap waterwheel on the Trebišnjica, warm autumn karst cicadas, sunlit Herzegovinian apiary bees, evening scops owl whistle and Crkvina bronze monastery bell | Original, synthesised in code for the project | Owned by the project |
 | `audio/sfx/livno/duman-spring.mp3`, `bura-wind.mp3`, `horse-gallop.mp3`, `dairy-hearth.mp3`, `mountain-vulture.mp3` | Livno turquoise Duman karst spring cascade, crisp Dinaric bura mountain wind, wild horses galloping across the Krug plateau, winter hearth crackle and griffon vulture cry | Original, synthesised in code for the project | Owned by the project |
 | `audio/sfx/bijambare/brook.mp3`, `spring-bird.mp3`, `blackbird.mp3`, `horse-neigh.mp3` | Bijambare: the brook, spring birdsong, a blackbird, the horses (copies of the Jajce, Visoko and shared clips above) | As for those clips | As for those clips |
+| `audio/sfx/perucica/skakavac.mp3`, `sutjeska.mp3`, `eagle-cry.mp3`, `campfire.mp3` | Peručica: the waterfall, the river, an eagle, the campfire (copies of the Jajce, Visoko, Bihać and Trebević clips above) | As for those clips | As for those clips |
 
 Everything else is generated in code and belongs to the project: the bird, the town, all textures, the journal drawing, the music and the other sound effects.
 
