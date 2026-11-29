@@ -213,7 +213,7 @@ if (byId.sat && byId.pola) {
 let state = 'play';           // play | words | cutscene | journal | finale
 let started = false, locked = false, noLock = false, paused = false, singing = false, time = 0, cut = null, fin = null, current = null;
 let toast = '', toastT = 0, freeSingT = 0, fleurGrow = 1, singTok = 0, nextCheer = 0;
-const inp = { dx: 0, dy: 0, turn: 0, tilt: 0, flap: false, dive: false, takeoff: false, pointer: null };
+const inp = { dx: 0, dy: 0, turn: 0, tilt: 0, walk: 0, flap: false, dive: false, takeoff: false, pointer: null };
 const keys = new Set(), mouse = { x: innerWidth / 2, y: innerHeight / 2 };
 const fx = [];
 
@@ -833,10 +833,11 @@ function updateHint() {
   if (toastT > 0) return hint(toast);
   const [OPEN, UP] = touch ? ['tap <b>Open</b> for the word list', 'tap <b>flap</b> to take off'] : ['<kbd>E</kbd> open the word list', '<kbd>Space</kbd> take off'];
   const HOLD = (verb) => (touch ? `hold <b>${verb}</b>` : `hold the mouse button to ${verb}`);      // (on a phone the button is named after what it does)
+  const WALK = touch ? HOLD('walk') : '<kbd>↑</kbd><kbd>↓</kbd> or hold click to walk';
   if (flight.mode === 'swim') return hint((orbHere() ? OPEN + ' · ' : '') + HOLD('paddle') + ' · ' + UP);
   if (flight.mode === 'perched') {
-    if (orbHere()) return hint(OPEN + ' · ' + HOLD('walk'));
-    return hint(UP + (!FIRST.done ? ' · ' + TEXT.firstHint : ' · ' + HOLD('walk')));
+    if (orbHere()) return hint(OPEN + ' · ' + WALK);
+    return hint(UP + (!FIRST.done ? ' · ' + TEXT.firstHint : ' · ' + WALK));
   }
   hint('');
 }
@@ -850,6 +851,7 @@ function tick(dt) {
   for (const n in tags) { const t = tags[n]; if (t.fadeLine) { const op = clamp(1 - (t.uT.value - 2.5) / 3, 0, 1); t.fadeLine.visible = op > 0.01; t.fadeLine.material.opacity = op; } }
   inp.turn = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   inp.tilt = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
+  inp.walk = touch ? 0 : (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0) - (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0);      // (only used while standing)
   inp.flap = keys.has('Space') || !!touch?.flap; inp.dive = mouseDown || !!touch?.dive;
   touch?.update(started && state === 'play' && !paused, flight.mode);
   // without mouse capture the cursor can run out of room: resting it on the very edge of the window keeps turning
