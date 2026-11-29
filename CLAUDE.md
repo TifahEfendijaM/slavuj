@@ -5,7 +5,7 @@ A free mini game that promotes easybosnian.com (a site for learning Bosnian). Yo
 Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.github.io/slavuj/ (repo `TifahEfendijaM/slavuj`).
 
 ## Where it stands (2026-11-28)
-- **Sixteen finished towns**, all open from the Bosnia map (no unlocking order for finished maps). Mostar, Blagaj, Konjic, Brčko, Visoko, Stolac and Trebević were built here; the other nine were built by Fahrudin (GitHub `fahro`, owner of easybosnian, now a collaborator on this repo) and merged from his PR #1 on 2026-11-28. Built from zero, replacing the earlier rejected drafts.
+- **Eighteen finished towns**, all open from the Bosnia map (no unlocking order for finished maps). Mostar, Blagaj, Konjic, Brčko, Visoko, Stolac and Trebević were built here; the other eleven were built by Fahrudin (GitHub `fahro`, owner of easybosnian, now a collaborator on this repo) and merged from his PRs #1 and #2 (Trebinje, Livno) on 2026-11-28. Bijambare (spring) and Peručica (autumn) are being built (Bijambare's words file exists; its world doesn't yet). Built from zero, replacing the earlier rejected drafts.
 
   | Town | Season | Words | What it is |
   |---|---|---|---|
@@ -25,6 +25,8 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
   | Jajce | spring | 73 | the Pliva waterfall, the little watermills, the fortress, blossom |
   | Banja Luka | spring | 76 | the green city on the Vrbas: dajak boats, Kastel, parks and a concert |
   | Bihać | spring | 67 | the emerald Una: cascades, river islands, the lađa boat, Kapetanova kula |
+  | Trebinje | autumn | (Fahrudin) | the Trebišnjica, plane trees, vineyards, a monastery, karst |
+  | Livno | winter | (Fahrudin) | the Duman spring, wild horses, cheese dairy, the plateau in snow |
 
 - **Art style trials (on `dev` and the public `main`, since 2026-11-28):** coloured pencil, crayon, gouache, spray paint, pixel art, cel shading and comic book (the last two added 2026-11-28), beside the original watercolour (the default), switchable from the pause menu. See "Art style" below. Tried and dropped: oil paint and risograph print. The user hasn't chosen one yet.
 - **Word audio:** words without the user's own recording have Azure Bosnian TTS placeholders (`.wav` in `assets/audio/words/`, listed in `assets/audio/words/_tts.json`; `record.html` marks them "TTS"). The user's own 11 recordings (casa, dvorac, hrid, jezero, kisobran, mahala, peskir, rak, suncobran, trg, vijecnica) are in the local folder only, over the committed placeholders (they show as modified). A backup is in `../slavuj-my-recordings/`. Never commit them until the user says they are done; then also take those words out of `_tts.json`.
@@ -102,8 +104,8 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
   - The nightingale mascot opens the game (PR #17, 2026-11-27): in the app's Practice tab (the app, or a phone browser signed in) and on a Slavuj card on the website dashboard. It glows (with a slight grow and shrink in step), and now and then flaps in place or winks. `frontend/src/components/SlavujMascot.jsx`, CSS in `frontend/src/index.css`, texts in `frontend/src/utils/slavujText.js`.
   - The game is free (no energy). XP is 2 per word learned and 20 per map finished, each once ever; skipping to the finale earns none. Guests save in the browser; signed-in players also on their account.
 - **How it's built there:** the build lives in `frontend/public/games/slavuj/`, made with `npm run build:platform` from a clean copy of `dev` (so uncommitted recordings stay out). Also there: `pages/Slavuj.jsx`, `backend/app/routes/slavuj.py`. Local copy: `~/Documents/bosanski-jezik` (partial checkout; big checkouts are slow).
-- **Updating it (only when the user says so):** branch from the latest `develop`, open a PR into `develop` and merge it. **Never touch their `main`** (it deploys easybosnian.com). Railway deploys `develop` to the test site; deploys of the user's own commits may wait until Fahrudin's next deploy or his approval.
+- **Updating it (only when the user says so):** first check `git log origin/develop -- frontend/public/games/slavuj` for commits since our last build (PR #18, 2026-11-29): Fahrudin sometimes commits a change there as a build only, and it must be ported into this repo's source first or the rebuild deletes it. Every town id must be in `MAPS` in `backend/app/routes/slavuj.py`, or signed-in players' progress for it is dropped. Then branch from the latest `develop`, replace the game folder with the new build, open a PR into `develop` and merge it. **Never touch their `main`** (it deploys easybosnian.com). Railway deploys `develop` to the test site; deploys of the user's own commits may wait until Fahrudin's next deploy or his approval.
 
 ## Controls
-- **Desktop:** mouse steers, Space flaps or takes off, holding the mouse button dives (on the ground it walks, on water it paddles). E opens an orb, J the journal, F sings, Esc pauses. The pause menu has Sound on/off (on by default), Bosnia map, Restart and Skip to the finale.
+- **Desktop:** mouse steers, Space flaps or takes off, holding the mouse button dives (on the ground it walks, on water it paddles). Standing, ↑/↓ (or W/S) walk forward and back (Fahrudin's idea). E opens an orb, J the journal, F sings, Esc pauses. The pause menu has Sound on/off (on by default), Bosnia map, Restart and Skip to the finale.
 - **Phone** (touch-only devices, landscape only): a floating joystick, flap and dive buttons, Open at an orb, pause and sing buttons. Known issue: Brave on iPhone leaves the notch areas empty in landscape; Safari is fine.
