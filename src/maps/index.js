@@ -16,6 +16,7 @@ export const MAPS = [
   { id: 'brcko', name: 'Brčko', season: 'Jesen', en: 'autumn', lat: 44.872, lon: 18.810 },
   { id: 'travnik', name: 'Travnik', season: 'Ljeto', en: 'summer', lat: 44.226, lon: 17.666 },
   { id: 'visoko', name: 'Visoko', season: 'Proljeće', en: 'spring', lat: 43.989, lon: 18.178 },
+  { id: 'bijambare', name: 'Bijambare', season: 'Proljeće', en: 'spring', lat: 44.060, lon: 18.490 },
   { id: 'jajce', name: 'Jajce', season: 'Proljeće', en: 'spring', lat: 44.342, lon: 17.270 },
   { id: 'banjaluka', name: 'Banja Luka', season: 'Proljeće', en: 'spring', lat: 44.772, lon: 17.191 },
   { id: 'bihac', name: 'Bihać', season: 'Proljeće', en: 'spring', lat: 44.817, lon: 15.871 },
