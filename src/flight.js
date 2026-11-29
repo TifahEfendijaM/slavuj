@@ -134,10 +134,12 @@ export class Flight {
       if (u >= 1) { this.hop = null; this.landedOn = h.obj; this.settle(h.point); }
       return;
     }
-    if (!inp.dive) { this.walk = 0; return; }
-    this.yaw += angDiff(this.camYaw, this.yaw) * k(7, dt);
+    const dir = inp.walk || +!!inp.dive;      // the arrow keys (or W/S) walk forward and back on a desktop; holding the button walks forward
+    if (!dir) { this.walk = 0; return; }
+    const head = dir < 0 ? this.camYaw + Math.PI : this.camYaw;      // (walking back turns the bird round to face where it goes)
+    this.yaw += angDiff(head, this.yaw) * k(dir < 0 ? 12 : 7, dt);
     this.walk = this.walk ? Math.min(f.runSpeed, this.walk + f.walkAccel * dt) : f.walkStart;
-    const fw = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), step = this.walk * dt, gy = this.groundY, reach = 0.3 * sc + 0.08;
+    const fw = new THREE.Vector3(Math.sin(head), 0, Math.cos(head)), step = this.walk * dt, gy = this.groundY, reach = 0.3 * sc + 0.08;
     // a hop needs a clear way: straight up to just above where it lands, then across (never into a wall or a chimney)
     const clearTo = (to) => {
       const top = Math.max(this.pos.y, to.y) + 0.1, mid = new THREE.Vector3(this.pos.x, top, this.pos.z), end = new THREE.Vector3(to.x, top, to.z);
@@ -219,12 +221,12 @@ export class Flight {
     this.bumpCool -= dt;
 
     if (this.mode === 'perched') {
-      if (this.landEase && (inp.dive || inp.takeoff)) { this.pos.copy(this.landEase.base); this.landEase = null; }      // walking or taking off: from where it stands
+      if (this.landEase && (inp.dive || inp.walk || inp.takeoff)) { this.pos.copy(this.landEase.base); this.landEase = null; }      // walking or taking off: from where it stands
       if (this.landEase) {
         const e = this.landEase; e.t += dt; const u = Math.min(1, e.t / 0.16), w = 1 - u * u * u * (u * (6 * u - 15) + 10);      // a soft ease, about a sixth of a second
         this.pos.copy(e.base).addScaledVector(e.off, w); if (u >= 1) this.landEase = null;
       }
-      this.camElev = clamp(this.camElev + inp.dy * f.mouseSens - (inp.tilt - (ptr ? ptr.y : 0)) * f.keyPitchRate * dt, -0.25, 1.1);
+      this.camElev = clamp(this.camElev + inp.dy * f.mouseSens - ((inp.walk ? 0 : inp.tilt) - (ptr ? ptr.y : 0)) * f.keyPitchRate * dt, -0.25, 1.1);
       this.pitch += (this.perchPitch - this.pitch) * k(10, dt); this.roll += (this.perchRoll - this.roll) * k(10, dt);
       if (!inp.takeoff && this.walkStep(dt, inp) === 'left') return;      // walked off a height, or into the water
       if (inp.takeoff) {
