@@ -45,7 +45,7 @@ renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const canvas = renderer.domElement;
 const brush = createDraw(renderer);      // (the pixel art trial draws small and scales up; every other look renders straight)
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(S.camera.fov, 1, 0.1, 2000);
+const camera = new THREE.PerspectiveCamera(S.camera.fov, 1, 0.2, 2000);
 if (M.bounds) Object.assign(S.world, M.bounds);      // how far out and up this map lets the bird fly
 const world = M.build(scene);
 const bird = createBird(); scene.add(bird.root);
@@ -266,8 +266,16 @@ $('reset').addEventListener('click', restartLevel);
   b.addEventListener('click', (e) => { e.stopPropagation(); audio.setMuted(!audio.isMuted()); show(); }); }
 // the art style trials: each click moves to the next look (remembered in this browser)
 { const NAMES = { watercolor: 'watercolour', pencil: 'coloured pencil', crayon: 'crayon', gouache: 'gouache', spray: 'spray paint', pixel: 'pixel art', cel: 'cel shading', comic: 'comic book' };
-  const b = $('style'), show = () => { b.querySelector('.lb').textContent = 'Style: ' + NAMES[artLook.style]; }; show();
-  b.addEventListener('click', (e) => { e.stopPropagation(); setStyle(STYLES[(STYLES.indexOf(artLook.style) + 1) % STYLES.length]); show(); }); }
+  // the Style button opens a scrollable list of every look; choosing one switches to it at once
+  const b = $('style'), list = $('stylelist'), wrap = b.parentElement;
+  const open = (on) => { wrap.classList.toggle('open', on); b.setAttribute('aria-expanded', on); if (on) list.querySelector('.on')?.scrollIntoView({ block: 'nearest' }); };
+  const show = () => { b.querySelector('.lb').textContent = 'Style: ' + NAMES[artLook.style]; for (const o of list.children) o.classList.toggle('on', o.dataset.s === artLook.style); };
+  for (const st of STYLES) { const o = document.createElement('button'); o.type = 'button'; o.dataset.s = st; o.role = 'option'; o.textContent = NAMES[st] || st; list.append(o); }
+  show();
+  b.addEventListener('click', (e) => { e.stopPropagation(); open(!wrap.classList.contains('open')); });
+  list.addEventListener('click', (e) => { e.stopPropagation(); const o = e.target.closest('button'); if (!o) return; if (o.dataset.s !== artLook.style) setStyle(o.dataset.s); show(); open(false); });
+  list.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+  $('pause').addEventListener('click', (e) => { if (!wrap.contains(e.target)) open(false); }, true); }
 for (const [id, fn] of [['restart', restartLevel], ['toFinale', skipToFinale]]) {
   const b = $(id), lb = b.querySelector('.lb'), label = lb.textContent; let armed = 0;
   b.addEventListener('click', (e) => {
@@ -502,7 +510,7 @@ function setShots(o) {      // (framed for the window's shape: worked out again 
 const splits = new Map();
 function visibleSplit(o, bird) {
   const d = o.def, C = S.cutscene, key = o.id + '|' + aspect().toFixed(2); if (splits.has(key)) return splits.get(key);
-  const t = tag(d.tags[0]), s1 = closeShot(o, bird, 4), cam = new THREE.PerspectiveCamera(C.fov, aspect(), 0.1, 3000);
+  const t = tag(d.tags[0]), s1 = closeShot(o, bird, 4), cam = new THREE.PerspectiveCamera(C.fov, aspect(), 0.2, 3000);
   cam.position.lerpVectors(s1.from, s1.to, 0.75); cam.lookAt(s1.lookFrom.clone().lerp(s1.lookTo, 0.75)); cam.updateMatrixWorld();
   const seen = (c) => { const q = c.clone().project(cam); return q.z < 1 && Math.abs(q.x) < 0.92 && Math.abs(q.y) < 0.85 && !blocked(cam.position, c, 0.35); };
   const vis = [], rest = [];

@@ -97,10 +97,10 @@ const SWAY = /* glsl */`
     w.y += (sin(q + w.x * 5.1 + w.z * 3.7) * 0.6 + sin(q * 1.7 - w.z * 6.3) * 0.4) * a;
     w.x += sin(q * 1.3 + w.z * 4.4 + w.y * 7.0) * a * 0.55;
     w.z += cos(q * 1.1 + w.x * 4.9) * a * 0.55;
-  } else if (aAni.w > 0.0) {
-    float ph = aSeed.x * 0.37 + aSeed.z * 0.51;
-    w.x += sin(uTime * 1.4 + ph) * aAni.w * uLife;
-    w.z += cos(uTime * 1.1 + ph * 1.3) * aAni.w * 0.6 * uLife;
+  } else if (aAni.w > 0.0) {             // a breeze in leaves, hanging things: at most 20 cm, and never sliding as one block
+    float a = (aAni.w >= 1.0 ? 0.1 : min(aAni.w, 0.2)) * uLife, ph = aSeed.x * 0.37 + aSeed.z * 0.51;      // (1 and up: older towns' "sway" settings, read as a gentle default)
+    w.x += (sin(uTime * 1.3 + ph + w.y * 0.7) * 0.75 + sin(uTime * 2.3 + ph * 1.7 + w.z * 0.9) * 0.25) * a * 0.6;
+    w.z += cos(uTime * 1.05 + ph * 1.3 + w.y * 0.6 + w.x * 0.4) * a * 0.35;
   } else if (aAni.w < 0.0) {              // negative: a slow drift (clouds)
     w.x += sin(uFlow * 0.11 - aAni.w) * -aAni.w * 1.3;
     w.z += sin(uFlow * 0.067 - aAni.w * 1.7) * -aAni.w * 0.6;
@@ -450,10 +450,13 @@ export function paintGeo(geo, o = {}) {
 const COLLIDE = new THREE.MeshBasicMaterial(), COLLIDE2 = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });      // (two-sided: an open ring, solid from inside too)
 const edgeCache = new Map();
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
-const _nm = new THREE.Matrix3(), _c = new THREE.Color();
+const _nm = new THREE.Matrix3(), _c = new THREE.Color(), _jm = new THREE.Matrix4();
+// no two drawn pieces ever share a plane: each is shifted by its own hair's breadth (at most 1 cm, its collider stays put),
+// so overlapping or touching faces (two boxes with the same top, a wall on a wall) never flicker as they fight for the same depth
+const JIT = 0.01, frac = (x) => x - Math.floor(x);
 
 export class Builder {
-  constructor() { this.M = new THREE.Matrix4(); this.stack = []; this.ink = []; this.colliders = []; this.cur = null; this.r = rng(99); this.id = 0; }
+  constructor() { this.M = new THREE.Matrix4(); this.stack = []; this.ink = []; this.colliders = []; this.cur = null; this.r = rng(99); this.id = 0; this.nAdd = 0; }
   push(m) { this.stack.push(this.M); this.M = this.M.clone().multiply(m); }
   pop() { this.M = this.stack.pop(); }
   // everything added inside fn belongs to one object (one house, one tree ...)
@@ -461,7 +464,8 @@ export class Builder {
 
   add(geo, m, o) {
     if (!this.cur) return this.object(() => this.add(geo, m, o));
-    const t = tag(o.tag), W = this.M.clone().multiply(m);
+    const t = tag(o.tag), W = this.M.clone().multiply(m), q = ++this.nAdd;
+    const Wd = _jm.makeTranslation((frac(q * 0.7548776662) - 0.5) * 2 * JIT, (frac(q * 0.6180339887) - 0.5) * 2 * JIT, (frac(q * 0.5698402910) - 0.5) * 2 * JIT).multiply(W);
     const sub = this.cur.subs[o.tag] ||= (() => { const s = { ranges: [], hranges: [], box: new THREE.Box3() }; t.subs.push(s); return s; })();
     const g = geo.index ? (geo.userData.flat ||= geo.toNonIndexed()) : geo;
     const P = g.attributes.position, Nn = g.attributes.normal, U = g.attributes.uv, n = P.count;
@@ -472,7 +476,7 @@ export class Builder {
     // round shapes (given a high edge angle) have no edges to ink along their sides, so they get an outline as well
     const hull = o.hull ?? ((o.edge ?? 0) >= 40 && o.ink !== false);
     for (let i = 0; i < n; i++) {
-      _v.fromBufferAttribute(P, i).applyMatrix4(W); _n.fromBufferAttribute(Nn, i).applyMatrix3(_nm).normalize();
+      _v.fromBufferAttribute(P, i).applyMatrix4(Wd); _n.fromBufferAttribute(Nn, i).applyMatrix3(_nm).normalize();
       t.pos.push(_v.x, _v.y, _v.z); t.nor.push(_n.x, _n.y, _n.z);
       t.uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
       t.col.push(cr, cg, cb); t.bleed.push(br, bg, bb);
@@ -489,7 +493,7 @@ export class Builder {
       if (!e) edgeCache.set(key, e = new THREE.EdgesGeometry(geo, o.edge ?? 30).attributes.position);
       const r = this.r, jit = o.jitter ?? 0.03, j = () => (r() - 0.5) * 2 * jit, ink = o.inkFade ? (t.fink ||= []) : this.ink;
       for (let i = 0; i < e.count; i += 2) {
-        _a.fromBufferAttribute(e, i).applyMatrix4(W); _b.fromBufferAttribute(e, i + 1).applyMatrix4(W);
+        _a.fromBufferAttribute(e, i).applyMatrix4(Wd); _b.fromBufferAttribute(e, i + 1).applyMatrix4(Wd);
         _d.subVectors(_b, _a); const len = _d.length(); if (len < 1e-3) continue;
         const k = len > 0.6 && r() < 0.5 ? 2 : 1;
         for (let s = 0; s < k; s++) {
@@ -500,7 +504,7 @@ export class Builder {
     }
     if (o.solid !== false) {
       const c = new THREE.Mesh(geo, o.twoSided ? COLLIDE2 : COLLIDE); c.matrixAutoUpdate = false; c.matrix.copy(W); c.matrixWorld.copy(W);
-      c.userData = { orb: o.orb, water: o.water, wall: o.wall, tag: o.tag };
+      c.userData = { orb: o.orb, water: o.water, wall: o.wall, tag: o.tag, obj: this.cur.id };
       this.colliders.push(c); return c;
     }
     return null;

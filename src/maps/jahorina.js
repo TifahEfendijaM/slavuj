@@ -36,15 +36,13 @@ function updateMountain(dt, time, life, ctx) {
   world.movers.length = 0;
 
   // Chairlift seats gliding smoothly up & down Ogorjelica once awake
+  // (round the whole loop: up one side, round the top wheel, down the other, round the bottom wheel; the skiers ride it, see jahorina-world.js)
   if (alive && world.lift) {
-    const { chairs, A, B } = world.lift;
-    const span = A.distanceTo(B);
-    const dir = B.clone().sub(A).normalize();
-    for (const c of chairs) {
-      c.u = (c.u + c.sd * (dt * 3.4) / span + 1) % 1;
-      const p = A.clone().lerp(B, c.u);
-      c.g.position.set(p.x + c.sd * 1.8, p.y - 1.8, p.z);
-      world.movers.push({ x: c.g.position.x, y: c.g.position.y - 0.5, z: c.g.position.z, fx: dir.x * c.sd, fz: dir.z * c.sd, r: 1.0, h: 2.0, v: 3.4 });
+    const lf = world.lift; lf.clock += dt;
+    for (const c of lf.chairs) {
+      const a = lf.liftAt(c.d0 + lf.v * lf.clock);
+      c.g.position.set(a.p.x, a.p.y - 1.8, a.p.z); c.g.rotation.y = a.ry;
+      world.movers.push({ x: a.p.x, y: a.p.y - 2.3, z: a.p.z, fx: Math.sin(a.ry), fz: Math.cos(a.ry), r: 1.0, h: 2.0, v: lf.v });
     }
   }
 

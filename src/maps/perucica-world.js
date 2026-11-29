@@ -199,7 +199,7 @@ export function buildPerucicaWorld(scene) {
     A(G.CYL, -54 - Math.sin(0.7) * 0.86, TOWN_Y + 0.56, -30 - Math.cos(0.7) * 0.86, VU, 0.7, -0.8, 0, [0.08, 0.6, 0.08]);
   });
   // the giants of the primeval forest ('prasuma'), and the forest floor under them
-  const giants = [[-30, -50], [6, -48], [30, -34], [-36, -14], [40, -60], [-6, -70], [24, -78], [-50, -66]];
+  const giants = [[-30, -50], [6, -48], [30, -34], [-36, -14], [40, -60], [-6, -70], [24, -78], [-42, -58]];
   for (const [x, z] of giants) tree(x, TOWN_Y, z, rr(2.8, 3.4), 'spruce', 'prasuma', '#2c5638', '#1a3624');
   b.object(() => { A(G.CYL16, 0, TOWN_Y + 0.03, -46, { tag: 'prasuma', col: '#8a8a48', bleed: '#5e5e2c', pat: PAT.grass, solid: false, ink: false }, 0, 0, 0, [56, 0.04, 38]); });
 
@@ -275,7 +275,7 @@ export function buildPerucicaWorld(scene) {
 
   // ==================== THE FOREST AND THE HILLS AROUND ====================
   {
-    const keep = [[CL.x0 - 4, CL.x1 + 4, CL.z0 - 4, CL.z1 + 10], [STREAM.x - 8, STREAM.x + 8, -60, R0], [-34, -24, -10, R0], [44, 92, -30, 34], [GF[0] - 7, GF[0] + 9, GF[1] - 6, GF[1] + 7], [OB[0] - 6, OB[0] + 6, OB[1] - 6, OB[1] + 6],
+    const keep = [[CL.x0 - 4, CL.x1 + 4, CL.z0 - 4, CL.z1 + 10], [STREAM.x - 8, STREAM.x + 8, -60, R0], [STREAM.x - 13, STREAM.x + 13, -60, -16], [-34, -24, -10, R0], [44, 92, -30, 34], [GF[0] - 7, GF[0] + 9, GF[1] - 6, GF[1] + 7], [OB[0] - 6, OB[0] + 6, OB[1] - 6, OB[1] + 6],
       [-12, 12, 18, 34], [18, 34, 0, 16], [LF[0] - 5, LF[0] + 7, LF[1] - 4, LF[1] + 7], [-24, 0, -44, -28], [-58, -50, -34, -26], [-38, -26, 20, 50], [-6, 6, -32, -20]];
     const free = (x, z) => !keep.some(([x0, x1, z0, z1]) => x > x0 - 2 && x < x1 + 2 && z > z0 - 2 && z < z1 + 2) && giants.every(([gx, gz]) => Math.hypot(gx - x, gz - z) > 9);
     for (let i = 0; i < 420; i++) {

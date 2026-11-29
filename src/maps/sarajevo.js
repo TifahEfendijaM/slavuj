@@ -1,6 +1,6 @@
 // Sarajevo (autumn): map module, finale, moving tram/cable-car, falling leaves, and local sounds.
-import { Vector3 } from 'three';
-import { buildSarajevoWorld, sarajevoGroundY, TOWN_Y } from './sarajevo-world.js';
+import { Vector3, Mesh, MeshBasicMaterial, IcosahedronGeometry, SphereGeometry } from 'three';
+import { buildSarajevoWorld, sarajevoGroundY, TOWN_Y, CANNON } from './sarajevo-world.js';
 import { WORDS, ORDER, CULTURE } from './sarajevo-words.js';
 import { tag } from '../paper.js';
 import { createAutumnLeaves } from '../autumn-leaves.js';
@@ -58,26 +58,35 @@ function updateTramAndCabins(dt, time, life, ctx) {
     cp.g.position.y = cp.a.y + Math.sin(u * Math.PI) * 0.45;
   }
 
-  // Tram moves smoothly around the anticlockwise loop once awake
+  // The tram shuttles along the quay once awake: it slows into each terminus, waits, and drives back from its other cab
   const tr = world.tram;
   if (alive && tr.active) {
-    const speed = 5.4; // m/s
-    const loopLen = tr.curve.getLength();
-    tr.u = (tr.u + (dt * speed) / loopLen) % 1;
-    const p = tr.curve.getPointAt(tr.u);
-    const tan = tr.curve.getTangentAt(tr.u);
-    const ry = Math.atan2(tan.x, tan.z);
+    const top = 5.4, len = tr.curve.getLength();      // m/s on the open stretch
+    tr.dir ??= 1; tr.wait ??= 0;
+    let speed = 0;
+    if (tr.wait > 0) { tr.wait -= dt; if (tr.wait <= 0) tr.dir = -tr.dir; }
+    else {
+      const left = (tr.dir > 0 ? 1 - tr.u : tr.u) * len;      // metres to the terminus ahead
+      speed = Math.max(0.6, Math.min(top, Math.sqrt(2 * 0.9 * left)));
+      tr.u += (tr.dir * dt * speed) / len;
+      if (tr.u >= 1 || tr.u <= 0) { tr.u = Math.min(1, Math.max(0, tr.u)); tr.wait = 7; }
+    }
+    const p = tr.curve.getPointAt(tr.u), tan = tr.curve.getTangentAt(tr.u), ry = Math.atan2(tan.x, tan.z);
     tr.group.position.copy(p);
     tr.group.rotation.y = ry;
-    // Move the seated tram driver with the front cab
+    // its collider travels with it (the bird bumps into it but doesn't perch on a moving tram)
+    const sc = tr.staticCollider;
+    if (sc) { sc.matrix.makeRotationY(ry).scale(V(2.5, 3.3, 18.2)).setPosition(p.x, p.y + 1.66, p.z); sc.matrixWorld.copy(sc.matrix); delete sc.userData._ws; }
+    // the seated driver in the cab at the front, facing the way it goes
     if (!tramDriver) tramDriver = people.list.find((x) => x.o.kind === 'sarDriver') || null;
     if (tramDriver) {
-      tramDriver.root.position.set(p.x + Math.sin(ry) * 8.1, p.y + 0.82, p.z + Math.cos(ry) * 8.1);
-      tramDriver.root.rotation.y = ry;
+      const f = tr.dir > 0 ? 1 : -1;
+      tramDriver.root.position.set(p.x + Math.sin(ry) * 8.1 * f, p.y + 0.82, p.z + Math.cos(ry) * 8.1 * f);
+      tramDriver.root.rotation.y = f > 0 ? ry : ry + Math.PI;
     }
     // Notify flight/inWay so a perched bird hops up if the tram approaches
-    for (const off of [-6, 0, 6]) {
-      world.movers.push({ x: p.x + Math.sin(ry) * off, y: p.y, z: p.z + Math.cos(ry) * off, fx: tan.x, fz: tan.z, r: 1.6, h: 3.4, v: speed });
+    if (speed > 0) for (const off of [-6, 0, 6]) {
+      world.movers.push({ x: p.x + Math.sin(ry) * off, y: p.y, z: p.z + Math.cos(ry) * off, fx: tan.x * tr.dir, fz: tan.z * tr.dir, r: 1.6, h: 3.4, v: speed });
     }
     // Tram rumble & soft bell near the Baščaršija stop (4, -15)
     if (running) {
@@ -130,13 +139,38 @@ function updateTramAndCabins(dt, time, life, ctx) {
   leaves?.update(dt);
 }
 
+// The iftar cannon on Žuta tabija fires at sunset as the finale begins: a flash, a rolling cloud of smoke out over the town, the boom
+let cannonFired = false;
+const FIRE_AT = 1.9, ZT_Y = 30.0;
+function fireCannon(ctx) {
+  const { yaw, el } = CANNON, dir = V(Math.cos(el) * Math.sin(yaw), Math.sin(el), Math.cos(el) * Math.cos(yaw));
+  const mz = V(CANNON.x + Math.sin(yaw) * 0.25, ZT_Y + 0.8, CANNON.z + Math.cos(yaw) * 0.25).addScaledVector(dir, 1.0);
+  ctx.audio.boom(1.4);
+  const sphere = new SphereGeometry(1, 14, 10), ico = new IcosahedronGeometry(1, 1);
+  for (const [col, size, life] of [['#fff3c4', 1.9, 0.32], ['#f6a23a', 1.3, 0.22]]) {
+    const m = new Mesh(sphere, new MeshBasicMaterial({ color: col, transparent: true, depthWrite: false })); m.position.copy(mz).addScaledVector(dir, 0.5); ctx.scene.add(m);
+    ctx.fx.push({ t: 0, life, step() { const q = this.t / this.life; m.scale.setScalar(0.3 + q * size); m.material.opacity = 1 - q; }, end() { ctx.scene.remove(m); } });
+  }
+  for (let i = 0; i < 16; i++) {
+    const m = new Mesh(ico, new MeshBasicMaterial({ color: i % 3 ? '#efebe2' : '#d9d3c6', transparent: true, opacity: 0, depthWrite: false }));
+    m.position.copy(mz); m.rotation.set(Math.random() * 6, Math.random() * 6, 0); ctx.scene.add(m);
+    const v = dir.clone().multiplyScalar(5 + Math.random() * 7).add(V((Math.random() - 0.5) * 2.4, Math.random() * 1.2, (Math.random() - 0.5) * 2.4));
+    const s0 = 0.25 + Math.random() * 0.2, s1 = 1.1 + Math.random() * 1.5;
+    ctx.fx.push({ t: -i * 0.03, life: 6.5 + Math.random() * 2, step(dt) {
+      if (this.t < 0) return;
+      v.multiplyScalar(Math.exp(-1.7 * dt)); m.position.addScaledVector(v, dt); m.position.y += 0.3 * dt; m.position.x -= 0.25 * dt;      // slows, rises, drifts west on the evening breeze
+      m.scale.setScalar(s0 + (s1 - s0) * (1 - Math.exp(-this.t * 1.2)));
+      m.material.opacity = Math.min(1, this.t * 9) * 0.92 * Math.pow(Math.max(0, 1 - this.t / this.life), 1.3);
+    }, end() { ctx.scene.remove(m); } });
+  }
+}
+
 function wakeTram(ctx) {
   const tr = ctx.world.tram;
   if (!tr || tr.active) return;
   tr.active = true;
-  // Drop the frozen tram static collider so the bird never hits an invisible ghost tram
-  const idx = ctx.world.colliders.indexOf(tr.staticCollider);
-  if (idx >= 0) ctx.world.colliders.splice(idx, 1);
+  // its collider now moves with it (see animate); a moving tram is a wall, not a perch
+  if (tr.staticCollider) tr.staticCollider.userData.wall = true;
   leaves?.show();
 }
 
@@ -203,8 +237,10 @@ export default {
       [28.0, -48, 22, 56],
     ],
     shots: [
-      // 0 to 7.5 s: from above Žuta tabija, sky & low autumn sun colour over the valley
-      { t0: 0, t1: 7.5, from: V(106, 44, -62), to: V(94, 40, -56), lookFrom: V(-10, 14, 14), lookTo: V(-56, 20, 26) },
+      // 0 to 4.4 s: on Žuta tabija beside the iftar cannon as it fires into the sunset (at FIRE_AT)
+      { t0: 0, t1: 4.4, from: V(81.1, 31.3, -55.7), to: V(80.5, 31.6, -54.6), lookFrom: V(76.6, 30.9, -55.1), lookTo: V(71, 31.9, -51.5) },
+      // 4.4 to 7.5 s: from above Žuta tabija, the smoke drifting, sky & low autumn sun colour over the valley
+      { t0: 4.4, t1: 7.5, from: V(102, 43, -60), to: V(94, 40, -56), lookFrom: V(-10, 14, 14), lookTo: V(-56, 20, 26) },
       // 7.5 to 13.4 s: high over the mahala roofs looking down on Baščaršija as golden light sweeps the town
       { t0: 7.5, t1: 13.4, from: V(46, 44, -44), to: V(24, 30, -22), lookFrom: V(0, 8, 8), lookTo: V(2, 7, 2) },
       // 13.4 to 22.8 s: Pigeon Square; at 15 s pigeons burst up & golden poplar leaves swirl together
@@ -212,6 +248,12 @@ export default {
       // 22.8 to 26 s: out over the Miljacka with the rolling tram & sunset down the valley
       { t0: 22.8, t1: 26, from: V(38, 18, 72), to: V(14, 24, 82), lookFrom: V(12, 8, 34), lookTo: V(-36, 12, 22) },
     ],
+    step(t, dt, ctx) {
+      if (t < 0.5) cannonFired = false;
+      if (t >= FIRE_AT && !cannonFired) { cannonFired = true; fireCannon(ctx); }
+      const k = (FIRE_AT + 0.55 - t) / 0.55;      // a short kick of the camera with the shot
+      if (k > 0 && k < 1) { ctx.camera.position.x += (Math.random() - 0.5) * 0.18 * k; ctx.camera.position.y += (Math.random() - 0.5) * 0.14 * k; }
+    },
     climax(ctx) {
       // At t = 15 s: pigeons burst up round the Sebilj & poplar while a gust shakes autumn leaves loose!
       ctx.people.launchPigeons(10);

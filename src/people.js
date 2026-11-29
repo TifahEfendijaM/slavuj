@@ -496,6 +496,7 @@ export function createPeople(scene, world, R) {
         rod(KP, sl, [s, 0.05, 0.56], [s, 0.2, 0.68], 0.02, '#7a5230');
       }
       const seat = KP(G.box, '#9c6b3e', sl, 0, 0.20, -0.04, '#754e2b'); seat.scale.set(0.46, 0.05, 0.95);
+      p.sled = sl;
       if (o.path) p.pathPts = o.path.map(([x, y, z]) => new THREE.Vector3(x, y, z));
     }
     if (o.kind === 'jahSledPull') {
@@ -1514,12 +1515,18 @@ export function createPeople(scene, world, R) {
           a1.sh.rotation.set(-0.55 - 1.1 * beat, 0, 0.05); a1.el.rotation.x = -0.6 - 0.5 * beat;
           p.head.rotation.x = 0.35; p.torso.rotation.x = 0.18; p.head.rotation.y = alive && c > 2.2 ? Math.sin(c * 3) * 0.2 : 0;
         } else if (o.kind === 'sled' || o.kind === 'ski') {      // down the slope (the skier in long turns), a pause at the bottom, then from the top again
-          const run = o.run, total = run.dur + 2.5, u = alive ? Math.min(1, ((time * 1 + p.phase * 3) % total) / run.dur) : o.still ?? 0.5;
-          const e = u * u * (3 - 2 * u) * 0.25 + u * 0.75, side = o.kind === 'ski' ? Math.sin(e * Math.PI * 5) * 3.2 : 0;
+          // there in long turns, a pause, then back again along the side in a straight glide (never jumping back to the start)
+          const run = o.run, back = run.dur * 1.3, total = run.dur + 1.5 + back + 1.0, c = alive ? (time * 1 + p.phase * 3) % total : null;
+          let e, side, turn, rev = false;
+          if (c === null) { const u = o.still ?? 0.5; e = u * u * (3 - 2 * u) * 0.25 + u * 0.75; side = o.kind === 'ski' ? Math.sin(e * Math.PI * 5) * 3.2 : 0; turn = o.kind === 'ski' ? Math.cos(e * Math.PI * 5) * 0.55 : 0; }
+          else if (c < run.dur) { const u = c / run.dur; e = u * u * (3 - 2 * u) * 0.25 + u * 0.75; side = o.kind === 'ski' ? Math.sin(e * Math.PI * 5) * 3.2 : 0; turn = o.kind === 'ski' ? Math.cos(e * Math.PI * 5) * 0.55 : 0; }
+          else if (c < run.dur + 1.5) { e = 1; side = 0; turn = 0; }
+          else if (c < run.dur + 1.5 + back) { const u = (c - run.dur - 1.5) / back; e = 1 - u; side = -4.5 * Math.min(1, u * 6, (1 - u) * 6); turn = 0; rev = true; }
+          else { e = 0; side = 0; turn = 0; }
           tmpA.set(run.from[0] + (run.to[0] - run.from[0]) * e + side, run.from[1] + (run.to[1] - run.from[1]) * e, run.from[2] + (run.to[2] - run.from[2]) * e);
           p.root.position.copy(tmpA); p.root.position.y += (o.lift ?? 0.05);
-          const dir = Math.atan2(run.to[0] - run.from[0], run.to[2] - run.from[2]), turn = o.kind === 'ski' ? Math.cos(e * Math.PI * 5) * 0.55 : 0;
-          p.root.rotation.y = dir + turn; p.root.rotation.z = -turn * 0.35;
+          const dir = Math.atan2(run.to[0] - run.from[0], run.to[2] - run.from[2]);
+          p.root.rotation.y = dir + turn + (rev ? Math.PI : 0); p.root.rotation.z = -turn * 0.35;
           p.block.matrixWorld.setPosition(tmpA.x, tmpA.y + p.sc, tmpA.z);
           if (o.kind === 'sled') { a0.sh.rotation.x = alive ? -0.5 + Math.sin(t * 9) * 0.05 : -0.5; p.head.rotation.x = -0.1; }
         } else if (o.kind === 'chop') {      // the axe up over his head, down onto the log, again
@@ -1774,18 +1781,34 @@ export function createPeople(scene, world, R) {
           a0.sh.rotation.set(-0.55, 0, -0.48); a0.el.rotation.x = -1.55;
           a1.sh.rotation.set(-0.55, 0, 0.48); a1.el.rotation.x = -1.55;
           p.head.rotation.x = 0.18;
-        } else if (o.kind === 'jahSledRide') {
+        } else if (o.kind === 'jahSledRide') {      // down the hill on the sled, then up again on foot beside the run, pulling it behind, and down again
+          let walking = false, wk = 0;
           if (alive && p.pathPts && p.pathPts.length >= 2) {
-            const u = ((time * 0.16 + p.phase * 0.1) % 1);
-            const seg = u * (p.pathPts.length - 1), i = Math.min(p.pathPts.length - 2, Math.floor(seg)), f = seg - i;
-            p.root.position.lerpVectors(p.pathPts[i], p.pathPts[i + 1], f);
-            const dx = p.pathPts[i + 1].x - p.pathPts[i].x, dz = p.pathPts[i + 1].z - p.pathPts[i].z;
-            p.root.rotation.y = Math.atan2(dx, dz);
-            if (p.block) p.block.matrixWorld.setPosition(p.root.position.x, p.root.position.y + 0.7, p.root.position.z);
+            const P = p.pathPts, n = P.length - 1, RIDE = 6, PAUSE = 1.2, CLIMB = 18, TOP = 1.0, cyc = RIDE + PAUSE + CLIMB + TOP;
+            const c = (time + p.phase * 3) % cyc;
+            const at = (u, side) => { const seg = Math.min(0.9999, u) * n, i = Math.floor(seg), f = seg - i; tmpA.lerpVectors(P[i], P[i + 1], f); const dx = P[i + 1].x - P[i].x, dz = P[i + 1].z - P[i].z, l = Math.hypot(dx, dz) || 1; tmpA.x += dz / l * side; tmpA.z -= dx / l * side; return Math.atan2(dx, dz); };
+            let ry;
+            if (c < RIDE) { const u = c / RIDE; ry = at(u * u * (3 - 2 * u) * 0.3 + u * 0.7, 0); }
+            else if (c < RIDE + PAUSE) ry = at(1, 0);
+            else if (c < RIDE + PAUSE + CLIMB) { const u = (c - RIDE - PAUSE) / CLIMB; walking = true; wk = u; ry = at(1 - u, 1.4 * Math.min(1, u * 8, (1 - u) * 8)) + Math.PI; }
+            else ry = at(0, 0);
+            tmpA.y = o.groundY ? o.groundY(tmpA.x, tmpA.z) : tmpA.y;
+            p.root.position.copy(tmpA); p.root.rotation.y = ry;
+            if (p.block) p.block.matrixWorld.setPosition(tmpA.x, tmpA.y + 0.7, tmpA.z);
           }
-          a0.sh.rotation.set(-1.1, 0, -0.2); a0.el.rotation.x = -0.45;
-          a1.sh.rotation.set(-1.1, 0, 0.2); a1.el.rotation.x = -0.45;
-          p.torso.rotation.x = -0.12;
+          if (walking) {      // on foot, the sled on its rope behind
+            const sw = Math.sin(t * 6) * 0.42;
+            p.hips.position.y = 0.92; p.torso.rotation.x = 0.1;
+            p.legs.forEach((l, i) => { const s = i ? sw : -sw; l.hip.rotation.x = s; l.knee.rotation.x = Math.max(0, -s) * 0.7; });
+            a0.sh.rotation.set(0.5, 0, -0.15); a0.el.rotation.x = -0.2; a1.sh.rotation.set(-sw * 0.6, 0, 0.12); a1.el.rotation.x = -0.2;
+            if (p.sled) p.sled.position.set(0.15, 0.05, -1.5);
+          } else {
+            p.hips.position.y = 0.5; for (const l of p.legs) { l.hip.rotation.x = -1.5; l.knee.rotation.x = 1.45; }
+            if (p.sled) p.sled.position.set(0, 0.05, 0.05);
+            a0.sh.rotation.set(-1.1, 0, -0.2); a0.el.rotation.x = -0.45;
+            a1.sh.rotation.set(-1.1, 0, 0.2); a1.el.rotation.x = -0.45;
+            p.torso.rotation.x = -0.12;
+          }
         } else if (o.kind === 'jahSledPull') {
           const sw = alive ? Math.sin(t * 3.8) * 0.36 : 0.22;
           p.legs.forEach((l, i) => { const s = i ? sw : -sw; l.hip.rotation.x = s; l.knee.rotation.x = Math.max(0, -s) * 0.7; });
@@ -1819,6 +1842,25 @@ export function createPeople(scene, world, R) {
           a0.sh.rotation.set(-0.4 + w * 0.5, 0, -1.25); a0.el.rotation.x = -0.2;
           a1.sh.rotation.set(-0.4 - w * 0.5, 0, 1.25); a1.el.rotation.x = -0.2;
           p.legs[0].hip.rotation.x = -0.35; p.legs[1].hip.rotation.x = 0.2;
+        } else if (o.kind === 'jahSkier' && o.loop) {      // round the ski lift for ever: up on its chair, off at the top, down a run, back to the lift
+          const q = alive || o.frozenOnLoop ? o.loop(o.lift.clock) : null;
+          if (q) {
+            p.root.position.set(q.x, q.y, q.z); p.root.rotation.y = q.ry;
+            if (p.block) p.block.matrixWorld.setPosition(q.x, q.y + p.sc, q.z);
+            if (!q.seated && alive) go(p.root.position, q.ry, 0.6, 1.9, 4.5);
+          }
+          if (q?.seated) {      // sitting on the chair, skis dangling, poles across the lap
+            p.hips.position.y = 0.5; p.torso.rotation.set(0, 0, 0);
+            for (const l of p.legs) { l.hip.rotation.x = -1.5; l.knee.rotation.x = 1.3; }
+            a0.sh.rotation.set(-0.9, 0, -0.25); a0.el.rotation.x = -0.6; a1.sh.rotation.set(-0.9, 0, 0.25); a1.el.rotation.x = -0.6;
+            p.head.rotation.y = alive ? Math.sin(t * 0.5) * 0.4 : 0.2;
+          } else {
+            const carve = alive ? Math.sin(t * 2.4) : 0.35;
+            p.hips.position.y = 0.80; p.torso.rotation.x = 0.30; p.torso.rotation.z = carve * 0.16;
+            for (const l of p.legs) { l.hip.rotation.x = -0.4; l.knee.rotation.x = 0.72; }
+            a0.sh.rotation.set(-0.65, 0, -0.35); a0.el.rotation.x = -0.55;
+            a1.sh.rotation.set(-0.65, 0, 0.35); a1.el.rotation.x = -0.55;
+          }
         } else if (o.kind === 'jahSkier') {
           if (alive && p.pathPts && p.pathPts.length >= 2) {
             const u = ((time * (o.speed || 0.11) + p.phase * 0.12) % 1);

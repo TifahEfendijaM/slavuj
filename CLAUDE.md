@@ -50,12 +50,18 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
 
 ## Art style
 - Everything is drawn by one shader in `src/paper.js` (`FRAG`). Colours live in the geometry; all pieces with the same "paint tag" (house, tree, river...) are merged into one mesh, coloured in as a spreading wet front by moving one number (`uT`). Ink outlines are `LineSegments2` lines plus "hull" shells (inflated back faces) for round shapes. Pencil hatching and the drawn patterns (cobbles, roof slabs, planks, kilim, water streaks) are in the shader too.
-- **Style switch:** the pause menu's "Style" button cycles watercolour → coloured pencil → crayon → gouache → spray paint → pixel art → cel shading → comic book while playing (remembered in the browser). The default is `style` in `src/settings.js` (`'watercolor'`). `?style=watercolor|pencil|crayon|gouache|spray|pixel|cel|comic` overrides both.
+- **Style switch:** the pause menu's "Style" button opens a scrollable list of all eight looks (watercolour, coloured pencil, crayon, gouache, spray paint, pixel art, cel shading, comic book); choosing one switches at once (remembered in the browser). The default is `style` in `src/settings.js` (`'watercolor'`). `?style=watercolor|pencil|crayon|gouache|spray|pixel|cel|comic` overrides both.
   - Each trial is a `#ifdef STYLE_…` part of `FRAG` (helper `lineCov`). Switching rebuilds the materials with that define (`setStyle()`; `onStyle` callbacks run after). The watercolour code runs when no style define is set.
   - Pencil, crayon, gouache and spray draw in each object's own coordinates (`vLocal`, `vLN`), so the pattern stays on moving things. Things drawn with `vivid` (the bird) are fully coloured in every style.
   - Cel shading (two hard light bands, a crisp highlight and rim) and comic book (halftone dots in the shadows and sky, ink hatching in the darkest shadows) also draw bolder, darker outlines (`INK` and `applyInk()` in `paper.js`).
   - Pixel art is drawn at two thirds of the screen size into a buffer and scaled up with sharp pixels (`src/look.js`), outlines about 1.5 of its pixels wide.
   - When the user chooses: drop the unused styles (and the button, if only one is left), on both branches.
+
+## Engine-wide rules (fixed 2026-11-29, keep them)
+- **No flicker:** `Builder.add` (paper.js) shifts every drawn piece by its own hair's breadth (at most 1 cm; colliders stay put), so coincident faces never fight for depth; the camera's near plane is 0.2. Don't remove either.
+- **Sway** (`sway:` on a piece, the SWAY shader chunk): a breeze of at most 20 cm that varies with height, so crowns rustle instead of sliding. Values of 1 and up (some older towns used 5.5) are read as a gentle default; 10 + size is churning foam; negative is a slow cloud drift.
+- **Clipping checks:** `devcheck.overlaps()` lists solid pieces of different objects sunk into each other (most hits are intended: things built into terrain, chimneys through roofs, tree crowns touching). For anything that moves along a path, sweep its box along the path against the colliders (done for Sarajevo's tram and cable car).
+- **Moving vehicles:** Sarajevo's tram shuttles along the quay (the old town is too tight for an 18 m tram to loop: every loop clipped Vijećnica, the cathedral or the hillside); it is two-ended, waits at each terminus, and its collider moves with it (a wall, not a perch). Jahorina's chairlift is a real loop round two station wheels, and each skier rides one chair, timed so the run takes exactly as long as the chair's way back round: no one appears from nowhere. Its sledging child walks back up pulling the sled; the generic `ski` kind glides back along the side.
 
 ## Where things are
 - `index.html`: the page, menus and HUD (CSS inline). It decides at the very start whether the device is touch-only (phone controls) and whether this is the platform build.

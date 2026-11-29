@@ -51,9 +51,9 @@ export async function check() {
 function sizeFor(w, h) { const G = g(), r = G.renderer, cam = G.camera; r.setPixelRatio(1); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 async function post(map, id, data) { return (await fetch(`/__photo?map=${map}&id=${id}`, { method: 'POST', body: data })).ok; }
 
-export async function photos(map) {
+export async function photos(map, only = null) {      // only: a list of word ids to redo (default: every orb)
   const G = g(); sizeFor(1260, 840); const saved = [];
-  for (const o of G.orbs) { o.alive = true; G.finish(o.def.id); if (await post(map, o.def.id, G.snapshot(o.def.id))) saved.push(o.def.id); }
+  for (const o of G.orbs) { if (only && !only.includes(o.def.id)) continue; o.alive = true; G.finish(o.def.id); if (await post(map, o.def.id, G.snapshot(o.def.id))) saved.push(o.def.id); }
   return saved.length;
 }
 export async function finalePhoto(map) {
@@ -77,4 +77,47 @@ export function look(views, w = 1024, h = 576) {
   for (const u of out) { const i = new Image(); i.src = u; i.style.width = '100%'; d.append(i); }
   document.body.append(d);
   return out.length;
+}
+
+// solid pieces of different objects sunk into each other (house into house, roof into roof, a stall into a wall):
+// every pair of colliders whose boxes overlap by more than `min` metres, grouped by tag pair. Terrain-sized pieces and water are left out.
+export function overlaps(min = 0.25, big = 25) {
+  const G = g(), T = G.flight.pos.constructor, out = {};
+  const boxes = [];
+  for (const c of G.world.colliders) {
+    const u = c.userData || {}; if (u.water || u.obj == null) continue;
+    const geo = c.geometry; if (!geo.boundingBox) geo.computeBoundingBox();
+    const bb = geo.boundingBox, e = c.matrixWorld.elements;
+    const ax = [new T(e[0], e[1], e[2]), new T(e[4], e[5], e[6]), new T(e[8], e[9], e[10])];
+    const sc = ax.map((a) => a.length()); ax.forEach((a, i) => a.divideScalar(sc[i] || 1));
+    const lc = new T().addVectors(bb.min, bb.max).multiplyScalar(0.5), half = [(bb.max.x - bb.min.x) / 2 * sc[0], (bb.max.y - bb.min.y) / 2 * sc[1], (bb.max.z - bb.min.z) / 2 * sc[2]];
+    if (Math.max(...half) > big) continue;
+    const ctr = lc.clone().applyMatrix4(c.matrixWorld);
+    const r = half[0] * Math.abs(ax[0].x) + half[1] * Math.abs(ax[1].x) + half[2] * Math.abs(ax[2].x);
+    boxes.push({ c, u, ax, half, ctr, x0: ctr.x - r, x1: ctr.x + r });
+  }
+  boxes.sort((a, b) => a.x0 - b.x0);
+  const L = new T(), D = new T();
+  const pen = (A, B) => {
+    D.subVectors(B.ctr, A.ctr); let best = Infinity;
+    const test = (l) => { const n = l.length(); if (n < 1e-6) return true; L.copy(l).divideScalar(n);
+      const ra = A.half[0] * Math.abs(A.ax[0].dot(L)) + A.half[1] * Math.abs(A.ax[1].dot(L)) + A.half[2] * Math.abs(A.ax[2].dot(L));
+      const rb = B.half[0] * Math.abs(B.ax[0].dot(L)) + B.half[1] * Math.abs(B.ax[1].dot(L)) + B.half[2] * Math.abs(B.ax[2].dot(L));
+      const o = ra + rb - Math.abs(D.dot(L)); if (o <= 0) return false; best = Math.min(best, o); return true; };
+    for (const a of A.ax) if (!test(a)) return 0;
+    for (const b of B.ax) if (!test(b)) return 0;
+    for (const a of A.ax) for (const b of B.ax) if (!test(new T().crossVectors(a, b))) return 0;
+    return best;
+  };
+  for (let i = 0; i < boxes.length; i++) {
+    const A = boxes[i];
+    for (let j = i + 1; j < boxes.length && boxes[j].x0 <= A.x1; j++) {
+      const B = boxes[j]; if (A.u.obj === B.u.obj) continue;
+      const p = pen(A, B); if (p < min) continue;
+      const k = [A.u.tag, B.u.tag].sort().join(' / ');
+      const e = out[k] ||= { n: 0, worst: 0, at: null };
+      e.n++; if (p > e.worst) { e.worst = +p.toFixed(2); e.at = A.ctr.clone().lerp(B.ctr, 0.5).toArray().map((v) => +v.toFixed(1)); }
+    }
+  }
+  return out;
 }
