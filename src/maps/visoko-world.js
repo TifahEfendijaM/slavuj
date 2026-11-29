@@ -359,7 +359,7 @@ export function buildVisokoWorld(scene) {
     }
   }
   k.hills([[-200, -40, 70, 40, 90], [200, -60, 70, 44, 90], [0, 240, 160, 30, 50], [-220, 160, 60, 30, 80], [220, 160, 60, 30, 80]], ['#8fae58', '#668636']);
-  for (const [x, z, kind] of [[-90, 10, 'willow'], [-50, 12, 'willow'], [40, 12, 'willow'], [80, 52, 'willow'], [-110, 52, 'poplar'], [110, 10, 'poplar'], [-60, -10, 'round'], [10, -16, 'round'], [60, -30, 'round']]) tree(x, TOWN_Y, z, 1.1, kind, 'riverbank', '#86b04e', '#5d8634');
+  for (const [x, z, kind] of [[-90, 10, 'willow'], [-50, 12, 'willow'], [40, 12, 'willow'], [-110, 52, 'poplar'], [110, 10, 'poplar'], [-60, -10, 'round'], [10, -16, 'round'], [60, -30, 'round']]) tree(x, TOWN_Y, z, 1.1, kind, 'riverbank', '#86b04e', '#5d8634');
   people.push({ kind: 'walk', x: -36, y: TOWN_Y + 0.04, z: 72.6, to: [0, 72.6], speed: 0.85, tag: 'passerby', woman: true, scarfChoice: 'yes' });
   people.push({ kind: 'walk', x: 20.4, y: TOWN_Y + 0.94, z: 80.4, to: [39.6, 80.4], speed: 0.8, tag: 'passerby' });
   people.push({ kind: 'chat', x: -24.6, y: TOWN_Y + 0.04, z: 72.0, ry: 0.6, tag: 'passerby' });

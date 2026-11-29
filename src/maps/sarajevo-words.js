@@ -113,6 +113,6 @@ export const CULTURE = {
     ['Gazi Husrev-beg', 'His mosque was built in 1530/31; his endowment also built the medresa, the covered bezistan and, after his death, Morića han (1551). The six-domed Brusa bezistan was built by grand vizier Rustem-paša and named after the silk of Bursa. The Sahat-kula keeps lunar time and shows 12 at sunset.'],
     ['Where East meets West', 'A line in Ferhadija\'s paving marks where the Ottoman čaršija meets Austro-Hungarian Sarajevo; the mosque, the cathedral, the Orthodox church and the synagogue stand a few minutes apart.'],
     ['Vijećnica and Inat kuća', 'The city hall opened in 1896 and later held the National Library. It burned on the night of 25 to 26 August 1992 with most of its books and reopened in 2014. Across the river, the owner of Inat kuća agreed to make way only if his house was moved over the river, brick by brick.'],
-    ['Žuta tabija', 'A bastion of the 18th-century Vratnik fortress. During Ramadan a cannon fires here at sunset to end the day\'s fast; Ramadan falls in winter for some years, so in autumn the cannon is quiet.'],
+    ['Žuta tabija', 'A bastion of the 18th-century Vratnik fortress. During Ramadan a cannon fires here every evening at sunset to mark the end of the day\'s fast. Ramadan comes about eleven days earlier each year, so over the years it falls in every season.'],
   ],
 };

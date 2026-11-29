@@ -106,13 +106,12 @@ export function sarajevoGroundY(x, z) {
   return TOWN_Y;
 }
 
-// Closed anticlockwise one-way tram loop around Old Sarajevo (east on quay, round Vijećnica, west on back street)
-const TRAM_LOOP_PTS = [
-  [-112, 35.5], [-70, 35.5], [-20, 35.5], [12, 35.5], [46, 35.5], [70, 35.5],
-  [82, 33.0], [86, 25.0], [82, 14.0], [72, 2.0], [56, -9.0], [34, -14.5],
-  [4, -15.0], [-36, -15.0], [-78, -15.0], [-112, -15.0],
-  [-120, -10.0], [-122, 10.0], [-120, 30.0],
-].map(([x, z]) => V(x, TOWN_Y + 0.14, z));
+// The tram line along the quay: a two-ended tram shuttles between the two termini (its centre from TRAM_X0 to TRAM_X1).
+// (The old town is too tight for an 18 m tram to loop through: any loop clipped Vijećnica, the cathedral or the hillside.)
+export const TRAM_X0 = -88, TRAM_X1 = 48, TRAM_Z = 35.65;
+
+// the iftar cannon on Žuta tabija's west point: where it stands, which way it points (yaw, from +z) and how high (el)
+export const CANNON = { x: 77.7, z: -55.9, yaw: -0.947, el: 0.2 };
 
 export function buildSarajevoWorld(scene) {
   const b = new Builder(), R = rng(107);
@@ -748,21 +747,15 @@ export function buildSarajevoWorld(scene) {
   });
 
   // ==================== 9. BACK STREET, FERHADIJA, CHURCHES, CATHEDRAL & CHESS ====================
-  // Tram rails ('sine') all around the closed anticlockwise loop!
-  const tramCurve = new THREE.CatmullRomCurve3(TRAM_LOOP_PTS, true, 'catmullrom', 0.35);
+  // Tram rails ('sine') along the quay, from one terminus to the other, with a buffer stop at each end
+  const tramCurve = new THREE.LineCurve3(V(TRAM_X0, TOWN_Y + 0.14, TRAM_Z), V(TRAM_X1, TOWN_Y + 0.14, TRAM_Z));
   {
     const RAIL_M = { tag: 'sine', col: '#5a5f66', bleed: '#3d4147', solid: false, orb: 'sine' };
-    const N = 120;
-    b.object(() => {
-      for (let i = 0; i < N; i++) {
-        const u0 = i / N, u1 = ((i + 1) % N) / N;
-        const p0 = tramCurve.getPoint(u0), p1 = tramCurve.getPoint(u1);
-        const dx = p1.x - p0.x, dz = p1.z - p0.z, len = Math.hypot(dx, dz), ry = Math.atan2(dx, dz);
-        const nx = dz / len, nz = -dx / len;
-        const mx = (p0.x + p1.x) / 2, mz = (p0.z + p1.z) / 2;
-        for (const sd of [-0.68, 0.68])
-          box(0.11, 0.06, len + 0.08, mx + nx * sd, TOWN_Y + 0.11, mz + nz * sd, RAIL_M, ry);
-      }
+    const RX0 = TRAM_X0 - 10.5, RX1 = TRAM_X1 + 10.5;
+    b.object(() => { for (const sd of [-0.68, 0.68]) box(RX1 - RX0, 0.06, 0.11, (RX0 + RX1) / 2, TOWN_Y + 0.11, TRAM_Z + sd, RAIL_M); });
+    for (const [x, s] of [[RX0 + 0.3, -1], [RX1 - 0.3, 1]]) b.object(() => {
+      box(0.5, 0.9, 2.0, x, TOWN_Y + 0.45, TRAM_Z, { tag: 'props', col: '#5a5f66', bleed: '#3d4147' });
+      box(0.12, 0.34, 1.7, x - s * 0.31, TOWN_Y + 0.72, TRAM_Z, { tag: 'props', col: '#c8302a', bleed: '#94201a' });
     });
   }
 
@@ -956,7 +949,7 @@ export function buildSarajevoWorld(scene) {
 
   // ==================== 11. THE TRAM ('tramvaj', frozen eastbound on quay, rolls after onWake!) ====================
   const tramGroup = new THREE.Group();
-  const tramStartU = tramCurve.getUtoTmapping(0.205);
+  const tramStartU = (12 - TRAM_X0) / (TRAM_X1 - TRAM_X0);
   {
     const tmMat = washMat('tramvaj');
     const TSeed = [12, TOWN_Y + 1.8, 35.5];
@@ -980,6 +973,13 @@ export function buildSarajevoWorld(scene) {
     tp(BOX, '#dce2e6', '#b8c0c6', 0, 3.05, 8.15, 2.15, 0.22, 1.5);           // front roof unit
     for (const sx of [-1.11, 1.11]) tp(BOX, '#262b32', '#1a1e24', sx, 2.02, 8.84, 0.14, 1.32, 0.14); // A-pillars
     for (const sx of [-0.72, 0.72]) tp(BOX, '#fff6cc', '#e8c44e', sx, 0.95, 8.97, 0.28, 0.18, 0.08); // headlights
+    // the same cab at the other end (a two-ended tram: it drives back along the quay from this end)
+    tp(BOX, '#3d4550', '#2b313a', 0, 0.52, -8.15, 2.40, 0.62, 1.6);
+    tp(BOX, '#f2c200', '#d6a200', 0, 1.02, -8.15, 2.38, 0.72, 1.6);
+    tp(BOX, '#f2c200', '#d6a200', 0, 2.78, -8.15, 2.38, 0.42, 1.6);
+    tp(BOX, '#dce2e6', '#b8c0c6', 0, 3.05, -8.15, 2.15, 0.22, 1.5);
+    for (const sx of [-1.11, 1.11]) tp(BOX, '#262b32', '#1a1e24', sx, 2.02, -8.84, 0.14, 1.32, 0.14);
+    for (const sx of [-0.72, 0.72]) tp(BOX, '#fff6cc', '#e8c44e', sx, 0.95, -8.97, 0.28, 0.18, 0.08);
     // Roof pantograph
     tp(BOX, '#3a3d42', '#26282b', 0, 3.65, 1.5, 1.4, 0.08, 0.08);
     tp(BOX, '#3a3d42', '#26282b', 0, 3.35, 1.5, 0.08, 0.6, 0.9);
@@ -989,11 +989,11 @@ export function buildSarajevoWorld(scene) {
     scene.add(tramGroup);
   }
   // Place tram at frozen eastbound spot (x=12, z=35.5 facing +x east)
-  const tramFrozenPos = V(12, TOWN_Y + 0.14, 35.5);
+  const tramFrozenPos = V(12, TOWN_Y + 0.14, TRAM_Z);
   tramGroup.position.copy(tramFrozenPos);
   tramGroup.rotation.y = Math.PI / 2;
   // Static collider for the frozen tram (dropped when tram starts moving in onWake, replaced by dynamic world.movers!)
-  const tramStaticCollider = b.block(BOX, mat4(12, TOWN_Y + 1.8, 35.5, 0, 0, 0, [18.2, 3.3, 2.5]), { orb: 'tramvaj', tag: 'tramvaj' });
+  const tramStaticCollider = b.block(BOX, mat4(12, TOWN_Y + 1.8, TRAM_Z, 0, 0, 0, [18.2, 3.3, 2.5]), { orb: 'tramvaj', tag: 'tramvaj' });
 
   // ==================== 12. MAHALA HILL (3 TERRACES), KOVAČI STREET & ŽUTA TABIJA ====================
   // Three stepped green hill terraces ('brdo') rising north behind the back street
@@ -1249,9 +1249,17 @@ export function buildSarajevoWorld(scene) {
     }
     // Beaten earth & grass top terrace ('brdo' tag!)
     A(CYL, zx, zy - 0.05, zz, { tag: 'brdo', col: '#c8b288', bleed: '#8d9b5c', pat: PAT.grass }, Math.PI / 8, 0, 0, [13.2, 0.14, 13.2]);
-    // Quiet ceremonial iftar cannon at rest on west point ('props' finale: NEVER fires!)
-    box(0.55, 0.45, 0.9, zx - 10.2, zy + 0.28, zz + 1.5, { tag: 'props', col: '#5c3c24' }, -1.2);
-    A(CYL, zx - 10.6, zy + 0.65, zz + 1.7, { tag: 'props', col: '#343638', wall: true }, -1.2, Math.PI / 2 - 0.15, 0, [0.16, 1.65, 0.16]);
+    // The iftar cannon on the west point, aimed out over the town into the sunset (it fires in the finale: see sarajevo.js)
+    {
+      const cx = CANNON.x, cy = zy, cz = CANNON.z, yaw = CANNON.yaw, el = CANNON.el;
+      const M = (x, y, z, ry, rx, sc) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ')), Array.isArray(sc) ? V(...sc) : V(sc, sc, sc));
+      const fw = V(Math.sin(yaw), 0, Math.cos(yaw)), side = V(Math.cos(yaw), 0, -Math.sin(yaw));
+      const W = { tag: 'zuta', col: '#6b4a2c', bleed: '#4a321c' }, IRON = { tag: 'zuta', col: '#2f3133', bleed: '#1c1d1e' };      // (part of the bastion: coloured with it)
+      b.add(BOX, M(cx, cy + 0.42, cz, yaw, 0, [0.62, 0.3, 1.5]), W);                                  // the carriage
+      for (const sd of [-1, 1]) b.add(CYL12, M(cx + side.x * sd * 0.42 + fw.x * 0.2, cy + 0.42, cz + side.z * sd * 0.42 + fw.z * 0.2, yaw + Math.PI / 2, Math.PI / 2, [0.42, 0.12, 0.42]), W);      // its wheels
+      b.add(new THREE.CylinderGeometry(0.15, 0.22, 1.9, 12), M(cx + fw.x * 0.25, cy + 0.8, cz + fw.z * 0.25, yaw, Math.PI / 2 - el, 1), { ...IRON, wall: true });      // the barrel
+      b.add(SPHERE, M(cx - fw.x * 0.72, cy + 0.8 - Math.sin(el) * 0.72, cz - fw.z * 0.72, 0, 0, 0.17), IRON);      // the cascabel at the back
+    }
     // Easel & mini watercolour painting for 'slikarica' (painted with 'slikarica'!)
     const ex = 84.6, ez = -46.8;
     b.push(mat4(ex, zy, ez, -1.9));
@@ -1623,7 +1631,7 @@ export function buildSarajevoWorld(scene) {
   orb('kesteni', [39.0, TOWN_Y + 1.15, 32.5], 1.5, ['kesteni'], 'close', TOWN_Y + 1.5, { near: { p: [39.0, TOWN_Y + 0.3, 33.4], r: 3.4 }, front: 0 });
   orb('prodavac', [39.0, TOWN_Y + 1.1, 31.6], 1.6, ['prodavac'], 'close', TOWN_Y + 2.1, { requires: ['kesteni'], near: { p: [39.0, TOWN_Y + 0.3, 33.0], r: 3.6 } });
   orb('kupovati', [39.0, TOWN_Y + 0.9, 33.6], 1.6, ['kupovati'], 'close', TOWN_Y + 1.9, { requires: ['kesteni'], near: { p: [39.0, TOWN_Y + 0.3, 34.0], r: 3.4 }, front: 0.7 });
-  orb('tramvaj', [12, TOWN_Y + 1.8, 35.5], 8.0, ['tramvaj'], 'close', TOWN_Y + 3.4, {
+  orb('tramvaj', [12, TOWN_Y + 1.8, TRAM_Z], 8.0, ['tramvaj'], 'close', TOWN_Y + 3.4, {
     at: V(12, TOWN_Y + 5.4, 35.5), near: { p: [12, TOWN_Y + 3.4, 35.5], r: 6.5 },
     view: { from: [24, TOWN_Y + 6.5, 52], to: [4, TOWN_Y + 6.5, 52], look: [12, TOWN_Y + 1.9, 35.5] },
   });
@@ -1644,9 +1652,10 @@ export function buildSarajevoWorld(scene) {
   });
 
   // Zone 6: Back street, Ferhadija & west end (10)
-  orb('sine', [-20, TOWN_Y + 0.15, -15.0], 10, ['sine'], 'combo', TOWN_Y + 0.2, {
-    at: V(-20, TOWN_Y + 2.1, -15.0), near: { p: [-20, TOWN_Y + 0.2, -15.0], r: 4.5 },
-    wideView: { from: [24, TOWN_Y + 11, -14], to: [-92, TOWN_Y + 13, -12], look: [-24, TOWN_Y + 0.3, -15], lookTo: [-106, TOWN_Y + 0.3, -15] },
+  orb('sine', [-50, TOWN_Y + 0.15, TRAM_Z], 10, ['sine'], 'combo', TOWN_Y + 0.2, {
+    at: V(-50, TOWN_Y + 2.1, TRAM_Z), near: { p: [-50, TOWN_Y + 0.2, TRAM_Z], r: 4.5 },
+    view: { from: [-42, TOWN_Y + 1.6, TRAM_Z + 2.6], to: [-46, TOWN_Y + 1.6, TRAM_Z + 2.8], look: [-54, TOWN_Y + 0.1, TRAM_Z] },
+    wideView: { from: [-10, TOWN_Y + 11, 30], to: [-70, TOWN_Y + 12, 30], look: [-40, TOWN_Y + 0.3, TRAM_Z], lookTo: [-90, TOWN_Y + 0.3, TRAM_Z] },
   });
   orb('kisobran', [5.6, TOWN_Y + 0.9, -12.4], 1.4, ['kisobran'], 'close', TOWN_Y + 1.8, { near: { p: [5.8, TOWN_Y + 0.2, -12.6], r: 3.2 }, front: 0.4 });
   orb('crkva', [-46, TOWN_Y + 4.5, -24.5], 9.0, ['crkva'], 'close', TOWN_Y + 0.2, {

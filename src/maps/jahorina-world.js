@@ -542,17 +542,36 @@ export function buildJahorinaWorld(scene) {
 
   // Open Alpine Chairlift ('sjedez'): Poljice lower station (18, 4, 20) -> 4 towers -> Ogorjelica upper station (18, 31.6, 102)
   const LIFT_A = V(18, PLATEAU_Y + 5.0, 20), LIFT_B = V(18, jahorinaGroundY(18, 102) + 4.8, 102);
+  // the chairs' loop: up the east side (+x), round the top wheel, down the west side, round the bottom wheel. Over the slope the cable
+  // runs on the towers' line; near each station it dips down to the wheel (LIFT_WH above the snow), so seats pass half a metre over it
+  const LIFT_WH = 2.4, LIFT_R = 1.8;
+  const LIFT_PTS = [V(18, PLATEAU_Y + LIFT_WH, 20), LIFT_A.clone().lerp(LIFT_B, 0.1), LIFT_A.clone().lerp(LIFT_B, 0.9), V(18, jahorinaGroundY(18, 102) + LIFT_WH, 102)];
+  const liftSeg = LIFT_PTS.slice(1).map((p, i) => p.distanceTo(LIFT_PTS[i])), LIFT_S = liftSeg.reduce((a, b) => a + b, 0), LIFT_L = 2 * LIFT_S + 2 * Math.PI * LIFT_R;
+  const along = (s) => { for (let i = 0; i < liftSeg.length; i++) { if (s <= liftSeg[i] || i === liftSeg.length - 1) return LIFT_PTS[i].clone().lerp(LIFT_PTS[i + 1], Math.min(1, s / liftSeg[i])); s -= liftSeg[i]; } };
+  const mod = (x, m) => ((x % m) + m) % m;
+  // where the cable is at distance d round the loop, and which way a chair there faces (its seat hangs 1.8 below)
+  const liftAt = (d) => {
+    d = mod(d, LIFT_L); const S = LIFT_S, R = LIFT_R, PR = Math.PI * R;
+    if (d < S) return { p: along(d).add(V(R, 0, 0)), ry: 0 };
+    if (d < S + PR) { const th = (d - S) / R; return { p: LIFT_PTS[3].clone().add(V(R * Math.cos(th), 0, R * Math.sin(th))), ry: -th }; }
+    if (d < 2 * S + PR) return { p: along(S - (d - S - PR)).add(V(-R, 0, 0)), ry: Math.PI };
+    const th = (d - 2 * S - PR) / R; return { p: LIFT_PTS[0].clone().add(V(-R * Math.cos(th), 0, -R * Math.sin(th))), ry: Math.PI - th };
+  };
+  const LIFT_V = 3.4, LOAD_D = 0.5, UNLOAD_D = LIFT_S - 0.5;
   const liftDir = LIFT_B.clone().sub(LIFT_A), liftLen = liftDir.length();
   const liftPitch = -Math.atan2(liftDir.y, Math.hypot(liftDir.x, liftDir.z));
   b.object(() => {
     const LC = { tag: 'sjedez', col: '#4a5562', bleed: '#2e3640', orb: 'sjedez' };
     const LR = { tag: 'sjedez', col: '#c93c2e', bleed: '#96281c', orb: 'sjedez' };
-    // Lower & upper wooden/steel stations
-    box(6.4, 4.2, 5.2, 18, PLATEAU_Y + 2.1, 18.5, LC);
-    box(7.0, 0.5, 5.8, 18, PLATEAU_Y + 4.4, 18.5, LR);
+    // Lower & upper stations: open shelters where the chairs swing round a big horizontal wheel, low enough to step on and off
     const topY = jahorinaGroundY(18, 102);
-    box(6.4, 4.2, 5.2, 18, topY + 2.1, 103.5, LC);
-    box(7.0, 0.5, 5.8, 18, topY + 4.4, 103.5, LR);
+    for (const [gy, wz, cz, s] of [[PLATEAU_Y, 20, 18.6, -1], [topY, 102, 103.4, 1]]) {
+      for (const px of [14.4, 21.6]) for (const pz of [cz - 3.0, cz + 3.0]) box(0.32, 4.8, 0.32, px, gy + 2.4, pz, { ...LC, wall: true });
+      box(7.8, 0.45, 6.8, 18, gy + 4.95, cz, LR);
+      A(CYL, 18, gy + LIFT_WH + 0.12, wz, LC, 0, 0, 0, [2.15, 0.22, 2.15]);                    // the bullwheel
+      box(0.3, 4.6 - LIFT_WH, 0.3, 18, gy + (4.73 + LIFT_WH) / 2, wz, { ...LC, wall: true });      // its axle up to the roof
+      box(6.6, 0.12, 2.4, 18, gy + 0.06, wz + s * 3.4, { ...LC, col: '#a8b2bc', bleed: '#7c8690', solid: false, ink: false });      // the boarding mat on the snow
+    }
     // 4 steel lattice towers along the lift line
     for (const u of [0.2, 0.42, 0.65, 0.85]) {
       const p = LIFT_A.clone().lerp(LIFT_B, u);
@@ -561,21 +580,20 @@ export function buildJahorinaWorld(scene) {
       A(CYL, p.x, gy + th / 2, p.z, { ...LC, wall: true }, 0, 0, 0, [0.34, th, 0.34]);
       box(4.8, 0.35, 0.38, p.x, p.y + 0.3, p.z, { ...LC, wall: true });
     }
-    // Two parallel steel haul cables
-    for (const sd of [-1.8, 1.8]) {
-      const mid = LIFT_A.clone().lerp(LIFT_B, 0.5);
-      box(0.08, 0.08, liftLen, mid.x + sd, mid.y + 0.15, mid.z, { ...LC, solid: false, ink: false }, 0, liftPitch, 0);
+    // The haul cable on each side, dipping from the line down to each station's wheel
+    for (const sd of [-LIFT_R, LIFT_R]) for (let i = 0; i < LIFT_PTS.length - 1; i++) {
+      const a = LIFT_PTS[i], c = LIFT_PTS[i + 1], m = a.clone().lerp(c, 0.5), len = a.distanceTo(c);
+      box(0.08, 0.08, len, m.x + sd, m.y + 0.06, m.z, { ...LC, solid: false, ink: false }, 0, -Math.atan2(c.y - a.y, Math.hypot(c.x - a.x, c.z - a.z)), 0);
     }
   });
-  // 8 hanging chairlift seats gliding up & down once awake
+  // 10 hanging chairs going round the loop once awake (four of them carry the skiers: see the people below)
   const chairs = [];
+  const chairD = [];
   {
     const lMat = washMat('sjedez');
-    for (let i = 0; i < 8; i++) {
-      const u = (i % 4) * 0.24 + 0.10;
-      const sd = i < 4 ? 1 : -1;
-      const p = LIFT_A.clone().lerp(LIFT_B, u);
-      const g = new THREE.Group(); g.position.set(p.x + sd * 1.8, p.y - 1.8, p.z); g.rotation.y = sd > 0 ? 0 : Math.PI;
+    for (let i = 0; i < 10; i++) {
+      const d = (i + 0.5) * LIFT_L / 10, at = liftAt(d);
+      const g = new THREE.Group(); g.position.set(at.p.x, at.p.y - 1.8, at.p.z); g.rotation.y = at.ry;
       const mk = (geo, col, x, y, z, sx, sy, sz) => {
         const m = new THREE.Mesh(paintGeo(geo, { col, bleed: col, seed: [18, PLATEAU_Y + 5, 20], radius: 115, dur: 4.0, hatch: 0.4 }), lMat);
         m.position.set(x, y, z); m.scale.set(sx, sy, sz); addHull(m, 1.3); g.add(m);
@@ -584,7 +602,7 @@ export function buildJahorinaWorld(scene) {
       mk(BOX, '#d94432', 0, 0, 0, 1.45, 0.12, 0.58);      // seat bench
       mk(BOX, '#d94432', 0, 0.42, -0.25, 1.45, 0.72, 0.1); // backrest
       scene.add(g);
-      chairs.push({ g, u, sd });
+      chairs.push({ g, d0: d });
     }
   }
 
@@ -761,8 +779,49 @@ export function buildJahorinaWorld(scene) {
   });
 
   // ==================== 9. PEOPLE (22 WINTER FIGURES, ALL BRAND-NEW jah* KINDS) ====================
-  const skiPath1 = [[-2, jahorinaGroundY(-2, 92), 92], [-7, jahorinaGroundY(-7, 68), 68], [-2, jahorinaGroundY(-2, 42), 42], [2, jahorinaGroundY(2, 24), 24]];
-  const skiPath2 = [[3, jahorinaGroundY(3, 86), 86], [-2, jahorinaGroundY(-2, 60), 60], [-6, jahorinaGroundY(-6, 36), 36], [-3, jahorinaGroundY(-3, 22), 22]];
+  const skiPath1 = [[-2, jahorinaGroundY(-2, 92), 92], [-7, jahorinaGroundY(-7, 68), 68], [-3.2, jahorinaGroundY(-3.2, 46), 46], [2, jahorinaGroundY(2, 24), 24]];
+  const skiPath2 = [[3, jahorinaGroundY(3, 86), 86], [-5.2, jahorinaGroundY(-5.2, 62), 62], [-6, jahorinaGroundY(-6, 36), 36], [-3, jahorinaGroundY(-3, 22), 22]];
+  // Each skier rides one chair: on it from the bottom wheel to the top one, then steps off, glides over to the top of a run, skis down,
+  // glides back to the bottom station and waits for the same chair to come round again; so they stay in step with the lift for ever.
+  // world.lift.clock (seconds awake) drives it all; before the finale everyone stays where they stand (or sit) in the sketch.
+  const lift = { chairs, liftAt, L: LIFT_L, S: LIFT_S, v: LIFT_V, clock: 0 };
+  const skierLoop = (path, ci) => {
+    const P = path.map(([x, , z]) => V(x, 0, z)), seg = P.slice(1).map((q, i) => q.distanceTo(P[i])), runLen = seg.reduce((a, b) => a + b, 0);
+    const runAt = (s) => { for (let i = 0; i < seg.length; i++) { if (s <= seg[i] || i === seg.length - 1) { const f = Math.min(1, s / seg[i]); return { p: P[i].clone().lerp(P[i + 1], f), dir: P[i + 1].clone().sub(P[i]) }; } s -= seg[i]; } };
+    const U = liftAt(UNLOAD_D).p.setY(0), Q = liftAt(LOAD_D).p.setY(0), E = P[P.length - 1];      // (off and on right under the seat)
+    const dA = U.distanceTo(P[0]), dC = E.distanceTo(Q), rest = (LIFT_L - (UNLOAD_D - LOAD_D)) / LIFT_V;
+    let tA = dA / 2.8, tB = runLen / 7, tC = dC / 2.6; const k = Math.min(1, (rest - 2.5) / (tA + tB + tC)); tA *= k; tB *= k; tC *= k;
+    const ground = (x, z) => jahorinaGroundY(x, z);
+    const pose = (clock) => {
+      const d = mod(chairs[ci].d0 + LIFT_V * clock, LIFT_L);
+      if (d >= LOAD_D && d <= UNLOAD_D) { const c = liftAt(d); return { x: c.p.x, y: c.p.y - 1.8 - 0.34, z: c.p.z, ry: c.ry, seated: true }; }
+      const tau = mod(d - UNLOAD_D, LIFT_L) / LIFT_V;
+      let q, ry;
+      if (tau < tA) { q = U.clone().lerp(P[0], tau / tA); ry = Math.atan2(P[0].x - U.x, P[0].z - U.z); }
+      else if (tau < tA + tB) { const r = runAt((tau - tA) / tB * runLen), u = (tau - tA) / tB; q = r.p; ry = Math.atan2(r.dir.x, r.dir.z) + Math.sin(u * Math.PI * 6) * 0.28; }
+      else if (tau < tA + tB + tC) { q = E.clone().lerp(Q, (tau - tA - tB) / tC); ry = Math.atan2(Q.x - E.x, Q.z - E.z); }
+      else { q = Q.clone(); ry = 0; }      // waiting for the chair, facing up the lift
+      return { x: q.x, y: ground(q.x, q.z), z: q.z, ry, seated: false };
+    };
+    // the loop distance at which this skier is d metres down its run at time 0 (for the two frozen on the slope in the sketch)
+    pose.atRun = (frac) => mod(UNLOAD_D + (tA + frac * tB) * LIFT_V, LIFT_L);
+    return pose;
+  };
+  // the run fraction where each of the slope's two skiers stands in the sketch (their runs pass exactly through those spots)
+  const runFrac = (path, idx) => { const P = path.map(([x, , z]) => V(x, 0, z)); let a = 0, all = 0; for (let i = 0; i < P.length - 1; i++) { const l = P[i].distanceTo(P[i + 1]); if (i < idx) a += l; all += l; } return a / all; };
+  const loop1 = skierLoop(skiPath1, 0), loop2 = skierLoop(skiPath2, 1), loop3 = skierLoop(skiPath1, 2), loop4 = skierLoop(skiPath2, 3);
+  const want = [loop1.atRun(runFrac(skiPath1, 2)), loop2.atRun(runFrac(skiPath2, 1)), LIFT_S * 0.32, LIFT_S * 0.74];
+  // give those four their chairs, and spread the other six round the loop in the biggest gaps
+  {
+    const ds = [...want], free = [];
+    for (let i = 0; i < chairs.length - want.length; i++) {
+      const sorted = [...ds].sort((a, b) => a - b); let best = 0, at = 0;
+      for (let j = 0; j < sorted.length; j++) { const a = sorted[j], b = j + 1 < sorted.length ? sorted[j + 1] : sorted[0] + LIFT_L; if (b - a > best) { best = b - a; at = a + (b - a) / 2; } }
+      ds.push(mod(at, LIFT_L)); free.push(mod(at, LIFT_L));
+    }
+    ds.forEach((d, i) => { const c = chairs[i]; c.d0 = d; const a = liftAt(d); c.g.position.set(a.p.x, a.p.y - 1.8, a.p.z); c.g.rotation.y = a.ry; });
+  }
+
   const sledPath = [[38, jahorinaGroundY(38, -36), -36], [36, jahorinaGroundY(36, -24), -24], [35, jahorinaGroundY(35, -15), -15]];
 
   people.push(
@@ -785,7 +844,7 @@ export function buildJahorinaWorld(scene) {
     { kind: 'jahShiver', tag: 'hladno', x: -11.4, y: PLATEAU_Y, z: -4.6, ry: 0.7, beanie: true, hatCol: '#486078', top: '#587088' },
 
     // Sledding hill: sledding child ('sankati'), parent pulling sled uphill ('vuci'), laughing child ('smijati')
-    { kind: 'jahSledRide', tag: 'sankati', x: 37.0, y: jahorinaGroundY(37, -30), z: -30, ry: 0.1, sc: 0.72, beanie: true, hatCol: '#d44234', top: '#3c70a8', path: sledPath },
+    { kind: 'jahSledRide', groundY: jahorinaGroundY, tag: 'sankati', x: 37.0, y: jahorinaGroundY(37, -30), z: -30, ry: 0.1, sc: 0.72, beanie: true, hatCol: '#d44234', top: '#3c70a8', path: sledPath },
     { kind: 'jahSledPull', tag: 'vuci', x: 42.5, y: jahorinaGroundY(42.5, -24), z: -24, ry: Math.PI, woman: true, scarfChoice: 'no', beanie: true, hatCol: '#c87c2c', top: '#6b4a5e' },
     { kind: 'jahLaugh', tag: 'smijati', x: 31.8, y: jahorinaGroundY(31.8, -18), z: -18, ry: 0.8, sc: 0.7, woman: true, scarfChoice: 'no', beanie: true, hatCol: '#e0a22e', top: '#c44a3a' },
 
@@ -795,8 +854,10 @@ export function buildJahorinaWorld(scene) {
     { kind: 'jahSlip', tag: 'klizavo', x: 37.2, y: PLATEAU_Y + 0.16, z: 4.2, ry: -0.8, beanie: true, hatCol: '#4a5a70', top: '#c47a2e' },
 
     // Ski slope: hero skier ('skijas' with 'skije', 'stapovi', 'kaciga', 'naocale'), second carving skier ('skijati'), tumbled beginner ('padati')
-    { kind: 'jahSkier', tag: 'skijas', x: -3.2, y: jahorinaGroundY(-3.2, 46), z: 46, ry: Math.PI, helmetTag: 'kaciga', helmetCol: '#2458a6', gogglesTag: 'naocale', gogglesCol: '#f08222', top: '#d43a2c', skiCol: '#2458a6', path: skiPath1, speed: 0.10 },
-    { kind: 'jahSkier', tag: 'skijati', x: -5.2, y: jahorinaGroundY(-5.2, 62), z: 62, ry: Math.PI, woman: true, scarfChoice: 'no', helmetTag: 'kaciga', helmetCol: '#d44834', gogglesTag: 'naocale', gogglesCol: '#3498c8', top: '#2c7a5c', skiCol: '#d44834', path: skiPath2, speed: 0.11 },
+    { kind: 'jahSkier', tag: 'skijas', x: -3.2, y: jahorinaGroundY(-3.2, 46), z: 46, ry: Math.PI, helmetTag: 'kaciga', helmetCol: '#2458a6', gogglesTag: 'naocale', gogglesCol: '#f08222', top: '#d43a2c', skiCol: '#2458a6', loop: loop1, lift },
+    { kind: 'jahSkier', tag: 'skijati', x: -5.2, y: jahorinaGroundY(-5.2, 62), z: 62, ry: Math.PI, woman: true, scarfChoice: 'no', helmetTag: 'kaciga', helmetCol: '#d44834', gogglesTag: 'naocale', gogglesCol: '#3498c8', top: '#2c7a5c', skiCol: '#d44834', loop: loop2, lift },
+    { kind: 'jahSkier', tag: 'passerby', helmetTag: 'passerby', helmetCol: '#f2c12e', gogglesTag: 'passerby', gogglesCol: '#2c2c2c', top: '#3a6ea8', skiCol: '#f2c12e', loop: loop3, lift, frozenOnLoop: true, ...(() => { const q = loop3(0); return { x: q.x, y: q.y, z: q.z, ry: q.ry }; })() },
+    { kind: 'jahSkier', tag: 'passerby', woman: true, scarfChoice: 'no', helmetTag: 'passerby', helmetCol: '#e8e4dc', gogglesTag: 'passerby', gogglesCol: '#c84a8a', top: '#8a3a6a', skiCol: '#2c2c2c', loop: loop4, lift, frozenOnLoop: true, ...(() => { const q = loop4(0); return { x: q.x, y: q.y, z: q.z, ry: q.ry }; })() },
     { kind: 'jahTumble', tag: 'padati', x: 4.5, y: jahorinaGroundY(4.5, 34), z: 34, ry: -0.6, beanie: true, hatCol: '#d99a28', top: '#5a4e7c' },
 
     // Summit lookout admirer ('passerby' finale)
@@ -1044,7 +1105,7 @@ export function buildJahorinaWorld(scene) {
     view: { from: [12.5, jahorinaGroundY(6.5, 36) + 3.6, 28], to: [12.5, jahorinaGroundY(6.5, 36) + 4.4, 44], look: [6.5, jahorinaGroundY(6.5, 36) + 0.9, 36] },
   });
   orb('sjedez', [18, PLATEAU_Y + 4.0, 20], 9.0, ['sjedez'], 'combo', PLATEAU_Y + 4.5, {
-    at: V(18, PLATEAU_Y + 6.4, 18.5), near: { p: [18, PLATEAU_Y + 4.6, 18.5], r: 5.5 },
+    at: V(18, PLATEAU_Y + 7.0, 18.6), near: { p: [18, PLATEAU_Y + 5.2, 18.6], r: 5.5 },
     view: { from: [6, PLATEAU_Y + 10, 10], to: [30, PLATEAU_Y + 11, 14], look: [18, PLATEAU_Y + 5, 28] },
     wideView: { from: [36, 26, 20], to: [36, 48, 82], look: [18, 12, 48], lookTo: [18, 28, 92] },
   });
@@ -1152,7 +1213,7 @@ export function buildJahorinaWorld(scene) {
     sunPos,
     movers: [],
     // Jahorina handles
-    lift: { chairs, A: LIFT_A, B: LIFT_B },
+    lift,
     ratrak: { group: ratrakGroup, home: ratrakHome, collider: ratrakCollider, active: false },
     flags,
     windsock,
