@@ -12,7 +12,7 @@ const { W0, N1, kx, sc } = GEO.proj;
 const at = (lon, lat) => [(lon - W0) * kx * sc, (N1 - lat) * sc];
 // a pin that would overlap its neighbour (Jahorina is right next to Sarajevo, Travnik right next to Jajce) or the coast (Neum)
 // is drawn a little way off, with a line to its real place; the route joins the real places
-const NUDGE = { jahorina: [42, 74], neum: [-96, 40], travnik: [52, -32], visegrad: [28, -58], blagaj: [112, 76], konjic: [40, 0], brcko: [30, -40], visoko: [46, -6], stolac: [60, 60], trebevic: [-54, 66] };
+const NUDGE = { jahorina: [50, 90], neum: [-96, 40], travnik: [20, -13], visegrad: [28, -90], blagaj: [117, 13], konjic: [-91, -4], brcko: [30, -40], visoko: [-11, -80], stolac: [28, 56], trebevic: [-70, 45], trebinje: [50, 10] };
 const SEASON_COL = { summer: '#f2b02a', autumn: '#d9612e', winter: '#5f9fd6', spring: '#6cb46a' };
 
 // little drawings for each town's pin, in a 40 x 40 box
@@ -34,6 +34,8 @@ const ICON = {
   stolac: '<path d="M2 26 L8 26 L8 18 L13 18 L13 26 L20 26" fill="none" stroke="#3b352f" stroke-width="1.4"/><rect x="22" y="14" width="13" height="12" fill="#d6cfbc" stroke="#3b352f" stroke-width="1.6"/><path d="M20 14 L28.5 6 L37 14 Z" fill="#d6cfbc" stroke="#3b352f" stroke-width="1.5"/><path d="M27 17 v6 M26 19 l2 -2" stroke="#3b352f" stroke-width="1.2"/><path d="M2 32 q4 -3 8 0 l3 3 q4 -3 8 0 l3 3 q4 -3 8 0" fill="none" stroke="#3fa894" stroke-width="2"/><rect x="4" y="12" width="6" height="6" fill="#d8d0bd" stroke="#3b352f" stroke-width="1.2"/>',
   trebevic: '<path d="M2 34 L16 10 L24 20 L30 12 L38 34 Z" fill="#eef4fb" stroke="#3b352f" stroke-width="1.8"/><path d="M4 8 L34 28" stroke="#3b352f" stroke-width="1.2"/><rect x="11" y="10" width="5" height="4" fill="#d8382c" stroke="#3b352f" stroke-width="1"/><path d="M8 32 q4 -6 10 -4 q6 2 4 -6 q-2 -6 8 -6" fill="none" stroke="#a8a49c" stroke-width="2.4"/><path d="M9 31 q4 -6 10 -4" fill="none" stroke="#e8473a" stroke-width="1"/>',
   visegrad: '<path d="M2 28 V18 H38 V28 H32 a4 6 0 0 0 -8 0 H16 a4 6 0 0 0 -8 0 Z" fill="#e8dcc0" stroke="#3b352f" stroke-width="1.8"/><rect x="17" y="8" width="6" height="10" fill="#f2e8d0" stroke="#3b352f" stroke-width="1.6"/><path d="M2 33 q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#1f9982" stroke-width="2.2"/>',
+  trebinje: '<path d="M2 28 V20 Q12 10 22 20 Q30 14 38 22 V28 H31 a3.5 5 0 0 0 -7 0 H18 a4 5.5 0 0 0 -8 0 Z" fill="#efe2c4" stroke="#3b352f" stroke-width="1.8"/><circle cx="11" cy="18" r="6" fill="none" stroke="#9e6230" stroke-width="2"/><path d="M11 12 V24 M5 18 H17" stroke="#9e6230" stroke-width="1.4"/><path d="M2 34 q5 -4 10 0 t10 0 t10 0 t10 0" fill="none" stroke="#24a498" stroke-width="2.2"/>',
+  livno: '<path d="M2 32 L13 10 L21 20 L29 8 L38 32 Z" fill="#eef6ff" stroke="#3b352f" stroke-width="1.8"/><path d="M10 30 Q14 21 22 22 L27 17 L30 20 L26 24 L27 31 M14 27 L12 32 M22 26 L23 32" fill="none" stroke="#6e4222" stroke-width="2.4" stroke-linecap="round"/><path d="M4 35 q6 -3 12 0 t12 0 t10 0" fill="none" stroke="#28a8a8" stroke-width="2"/>',
 };
 
 export function showBosnia() {
@@ -87,10 +89,10 @@ export function showBosnia() {
   hug(); addEventListener('resize', hug); visualViewport?.addEventListener('resize', hug);
   for (const g of el.querySelectorAll('.pin')) {
     const q = pins[+g.dataset.i];
-    if (q.m.id === 'sarajevo' || q.m.id === 'travnik') { g.querySelector('.pname').setAttribute('y', -66); g.querySelector('.pseason').setAttribute('y', -48); }      // (above its pin, clear of the neighbour/route below)
+    if (q.m.id === 'sarajevo' || q.m.id === 'travnik' || q.m.id === 'konjic') { g.querySelector('.pname').setAttribute('y', -66); g.querySelector('.pseason').setAttribute('y', -48); }      // (above its pin, clear of the neighbour/route below)
     if (q.m.id === 'banjaluka') { for (const [sel, y] of [['.pname', 0], ['.pseason', 24]]) { const t = g.querySelector(sel); t.setAttribute('x', -52); t.setAttribute('y', y); t.style.textAnchor = 'end'; } }      // (to the left of its pin, clear of Jajce below and the country title above)
     if (q.m.id === 'bihac') { for (const sel of ['.pname', '.pseason']) { const t = g.querySelector(sel); t.setAttribute('x', -36); t.style.textAnchor = 'start'; } }      // (aligned rightwards from the pin's left edge so it never clips the frame)
-    if (q.m.id === 'blagaj') { for (const [sel, y] of [['.pname', 4], ['.pseason', 28]]) { const t = g.querySelector(sel); t.setAttribute('x', 50); t.setAttribute('y', y); t.style.textAnchor = 'start'; } }      // (to the right of its pin, clear of Mostar's label just above)
+    if (['blagaj', 'trebinje', 'visoko', 'trebevic', 'jahorina', 'tuzla'].includes(q.m.id)) { for (const [sel, y] of [['.pname', 4], ['.pseason', 28]]) { const t = g.querySelector(sel); t.setAttribute('x', 50); t.setAttribute('y', y); t.style.textAnchor = 'start'; } }      // (to the right of its pin, clear of the neighbour above and the bottom edge)
     if (q.m.id === 'visegrad') { for (const sel of ['.pname', '.pseason']) { const t = g.querySelector(sel); t.setAttribute('x', 36); t.style.textAnchor = 'end'; } }      // (aligned leftwards from the pin's right edge so it stays cleanly inside the eastern border)
     g.addEventListener('click', () => {
       if (q.state === 'open' || q.state === 'done') { location.href = mapUrl(q.m.id); return; }
