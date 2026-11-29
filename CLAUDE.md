@@ -4,8 +4,8 @@ A free mini game that promotes easybosnian.com (a site for learning Bosnian). Yo
 
 Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.github.io/slavuj/ (repo `TifahEfendijaM/slavuj`).
 
-## Where it stands (2026-11-28)
-- **Nineteen finished towns**, all open from the Bosnia map (no unlocking order for finished maps). Mostar, Blagaj, Konjic, Brčko, Visoko, Stolac, Trebević and Bijambare were built here; the other eleven were built by Fahrudin (GitHub `fahro`, owner of easybosnian, now a collaborator on this repo) and merged from his PRs #1 and #2 (Trebinje, Livno) on 2026-11-28. Peručica (autumn) is next. Built from zero, replacing the earlier rejected drafts.
+## Where it stands (2026-11-29)
+- **Twenty finished towns**, all open from the Bosnia map (no unlocking order for finished maps). Mostar, Blagaj, Konjic, Brčko, Visoko, Stolac, Trebević, Bijambare and Peručica were built here; the other eleven were built by Fahrudin (GitHub `fahro`, owner of easybosnian, now a collaborator on this repo) and merged from his PRs #1 and #2 (Trebinje, Livno) on 2026-11-28. Built from zero, replacing the earlier rejected drafts.
 
   | Town | Season | Words | What it is |
   |---|---|---|---|
@@ -18,6 +18,7 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
   | Stolac | summer | 45 | the Bregava's cascades, mill and pool, the stone old town and čaršija, the Begovina, Vidoški grad on the hill, Daorson's giant walls, the stećci of Radimlja, painters by the river (added 2026-11-28) |
   | Trebević | winter | 43 | the snowy mountain above Sarajevo: the cable car up from the city far below in the valley, the Olympic bobsleigh track of 1984 on its pillars with graffiti, the observatory ruins, a hut, a snowman, forest animals (added 2026-11-28) |
   | Bijambare | spring | 40 | the plateau north of Sarajevo: a limestone cliff with the cave you can fly into (entrance with helmets, the great hall with walkway, lamps, stalactites, stalagmites and a column, the flowstone chamber with bats and a caver, the farthest chamber with its little lake), a lake with reeds and lilies, a brook from a spring, a log cabin and picnic, free horses, spring flowers (added 2026-11-29) |
+  | Peručica | autumn | 40 | Sutjeska National Park: the primeval forest of golden beeches, dark firs and giant trees (the great fir and its roots, the old beech with a dormouse, a fallen giant, mushrooms), a bear and cub, a stag, a wolf, the Skakavac waterfall from its crag into a pool and down a gorge, a chamois, an eagle, Maglić with the first snow, the Sutjeska with the Tjentište monument and a campsite (added 2026-11-29) |
   | Sarajevo | autumn | 79 | Baščaršija, the Sebilj, Vijećnica, trams, cable car, falling leaves |
   | Jahorina | winter | 76 | the Olympic ski mountain: slopes, chairlift, snow groomer, chalets, snowfall |
   | Višegrad | autumn | 68 | the Mehmed Paša Sokolović Bridge on the Drina, the old railway, autumn leaves |
@@ -33,6 +34,7 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
 - **Word audio:** words without the user's own recording have Azure Bosnian TTS placeholders (`.wav` in `assets/audio/words/`, listed in `assets/audio/words/_tts.json`; `record.html` marks them "TTS"). The user's own 11 recordings (casa, dvorac, hrid, jezero, kisobran, mahala, peskir, rak, suncobran, trg, vijecnica) are in the local folder only, over the committed placeholders (they show as modified). A backup is in `../slavuj-my-recordings/`. Never commit them until the user says they are done; then also take those words out of `_tts.json`.
 
 ## What's next
+- Known problem: `koza.wav` serves both Jajce's *koza* (goat) and Visoko's *koža* (hide), since the audio file name drops diacritics; one of them is pronounced wrong. Fix by giving one of them its own file name (or renaming the word). Avoid new answer choices whose file name clashes.
 1. The art style decision: keep the watercolour or switch to one of the trials (and tune it). The Style button is on the public game for now.
 2. Polish the new towns from the user's feedback, to Mostar's standard (see the rules below).
 3. Native recordings to replace the TTS placeholders (`record.html`).
@@ -105,7 +107,7 @@ Three.js + Vite, plain JavaScript (no framework). Live: https://tifahefendijam.g
   - The nightingale mascot opens the game (PR #17, 2026-11-27): in the app's Practice tab (the app, or a phone browser signed in) and on a Slavuj card on the website dashboard. It glows (with a slight grow and shrink in step), and now and then flaps in place or winks. `frontend/src/components/SlavujMascot.jsx`, CSS in `frontend/src/index.css`, texts in `frontend/src/utils/slavujText.js`.
   - The game is free (no energy). XP is 2 per word learned and 20 per map finished, each once ever; skipping to the finale earns none. Guests save in the browser; signed-in players also on their account.
 - **How it's built there:** the build lives in `frontend/public/games/slavuj/`, made with `npm run build:platform` from a clean copy of `dev` (so uncommitted recordings stay out). Also there: `pages/Slavuj.jsx`, `backend/app/routes/slavuj.py`. Local copy: `~/Documents/bosanski-jezik` (partial checkout; big checkouts are slow).
-- **Updating it (only when the user says so):** first check `git log origin/develop -- frontend/public/games/slavuj` for commits since our last build (PR #19, 2026-11-29): Fahrudin sometimes commits a change there as a build only, and it must be ported into this repo's source first or the rebuild deletes it. Every town id must be in `MAPS` in `backend/app/routes/slavuj.py`, or signed-in players' progress for it is dropped. Then branch from the latest `develop`, replace the game folder with the new build, open a PR into `develop` and merge it. **Never touch their `main`** (it deploys easybosnian.com). Railway deploys `develop` to the test site; deploys of the user's own commits may wait until Fahrudin's next deploy or his approval.
+- **Updating it (only when the user says so):** first check `git log origin/develop -- frontend/public/games/slavuj` for commits since our last build (PR #21, 2026-11-29): Fahrudin sometimes commits a change there as a build only, and it must be ported into this repo's source first or the rebuild deletes it. Every town id must be in `MAPS` in `backend/app/routes/slavuj.py`, or signed-in players' progress for it is dropped. Then branch from the latest `develop`, replace the game folder with the new build, open a PR into `develop` and merge it. **Never touch their `main`** (it deploys easybosnian.com). Railway deploys `develop` to the test site; deploys of the user's own commits may wait until Fahrudin's next deploy or his approval.
 
 ## Controls
 - **Desktop:** mouse steers, Space flaps or takes off, holding the mouse button dives (on the ground it walks, on water it paddles). Standing, ↑/↓ (or W/S) walk forward and back (Fahrudin's idea). E opens an orb, J the journal, F sings, Esc pauses. The pause menu has Sound on/off (on by default), Bosnia map, Restart and Skip to the finale.
