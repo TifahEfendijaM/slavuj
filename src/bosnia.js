@@ -4,7 +4,7 @@ import '@fontsource/caveat/latin-700.css';
 import '@fontsource/caveat/latin-ext-700.css';
 import '@fontsource/patrick-hand/latin-400.css';
 import '@fontsource/patrick-hand/latin-ext-400.css';
-import { MAPS, progress, unlocked, mapUrl, finished } from './maps/index.js';
+import { MAPS, PLAN, progress, unlocked, mapUrl, finished } from './maps/index.js';
 import { GEO } from './maps/geo.js';
 import { WORD_COUNTS } from './maps/counts.js';
 
@@ -51,7 +51,7 @@ export function showBosnia() {
   const route = pins.filter((q) => !q.m.extra).map((q) => `${q.rx.toFixed(1)},${q.ry.toFixed(1)}`).join(' ');
   const H = GEO.h;
   el.innerHTML = `
-    <div class="bhead"><h1>Slavuj</h1><div class="bsub">Choose where to fly · each town is a season of the year</div></div>
+    <div class="bhead"><h1>Slavuj</h1><div class="bsub">${PLAN ? 'Choose where to fly · new towns open with each level of the course' : 'Choose where to fly · each town is a season of the year'}</div></div>
     <svg class="bmap" viewBox="-20 -20 1040 ${H + 40}" preserveAspectRatio="xMidYMid meet">
       <defs>
         <filter id="wob"><feTurbulence type="fractalNoise" baseFrequency="0.018" numOctaves="2" seed="4"/><feDisplacementMap in="SourceGraphic" scale="7"/></filter>
@@ -78,9 +78,10 @@ export function showBosnia() {
           <g transform="translate(-26,-28) scale(1.3)" class="ic">${ICON[q.m.id]}</g>
           ${q.state === 'locked' || q.state === 'soon' ? '<g class="lock" transform="translate(24,16) scale(1.3)"><rect x="-8" y="-2" width="16" height="12" rx="2"/><path d="M-5 -2 V-6 a5 5 0 0 1 10 0 V-2" fill="none"/></g>' : ''}
           ${q.state === 'done' ? '<g transform="translate(28,-30)"><circle r="13" fill="#fff8de" stroke="#3b352f" stroke-width="2"/><path d="M-5 0 L-1 4 L6 -4" fill="none" stroke="#c8891a" stroke-width="3" stroke-linecap="round"/></g>' : ''}
-          <g transform="translate(-28,-30)"><circle r="13" fill="#fffaf0" stroke="#3b352f" stroke-width="2"/><text y="5" text-anchor="middle" font-size="16" font-weight="700" fill="#3b352f">${i + 1}</text></g>
+          ${q.m.level ? `<g transform="translate(-30,-30)" class="lvl"><rect x="-17" y="-12" width="34" height="24" rx="12" fill="#fffaf0" stroke="#3b352f" stroke-width="2"/><text y="5.5" text-anchor="middle" font-size="16" font-weight="700" fill="#3b352f">${q.m.level}</text></g>`
+    : `<g transform="translate(-28,-30)"><circle r="13" fill="#fffaf0" stroke="#3b352f" stroke-width="2"/><text y="5" text-anchor="middle" font-size="16" font-weight="700" fill="#3b352f">${i + 1}</text></g>`}
           <text y="68" class="pname">${q.m.name}</text>
-          <text y="92" class="pseason">${q.m.season ? `${q.m.season} · ${q.m.en}` : ''}${q.state === 'soon' ? `${q.m.season ? ' · ' : ''}in development` : q.m.wip ? ' · beta' : ''}${q.state === 'soon' ? '' : q.n ? ` · ${q.words}/${q.n}` : ''}</text>
+          <text y="92" class="pseason">${q.state === 'locked' && q.m.level ? `opens at level ${q.m.level}` : `${q.m.season ? `${q.m.season} · ${q.m.en}` : ''}${q.state === 'soon' ? `${q.m.season ? ' · ' : ''}in development` : q.m.wip ? ' · beta' : ''}${q.state === 'soon' ? '' : q.n ? ` · ${q.words}/${q.n}` : ''}`}</text>
         </g>`).join('')}
     </svg>
     <div class="bfoot eb"><a href="https://easybosnian.com" target="_blank" rel="noopener">easybosnian.com</a></div>
@@ -100,7 +101,7 @@ export function showBosnia() {
     g.addEventListener('click', () => {
       if (q.state === 'open' || q.state === 'done') { location.href = mapUrl(q.m.id); return; }
       const prev = MAPS[+g.dataset.i - 1];
-      note(q.state === 'soon' ? `${q.m.name} is still in development. Coming soon!` : `Finish ${prev.name} first to fly to ${q.m.name}.`);
+      note(q.state === 'soon' ? `${q.m.name} is still in development. Coming soon!` : q.m.level ? `${q.m.name} opens when you reach level ${q.m.level} of the course.` : `Finish ${prev.name} first to fly to ${q.m.name}.`);
     });
   }
   let nt = 0;

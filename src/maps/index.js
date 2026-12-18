@@ -1,7 +1,8 @@
 // The maps, in the order they unlock on the Bosnia map (one per season), and which one is being played.
 // ?map=<id> plays a map; without it the Bosnia map is shown (src/boot.js). ?slot=<name> keeps a separate set of saves.
 // (soon: shown on the map but not playable yet; wip: see below)
-export const MAPS = [
+// On easybosnian only the towns of the course's plan are shown, in its order (see PLAN below); MAPS is that list there.
+const ALL = [
   { id: 'neum', name: 'Neum', season: 'Ljeto', en: 'summer', lat: 42.923, lon: 17.615 },
   { id: 'trebinje', name: 'Trebinje', season: 'Jesen', en: 'autumn', lat: 42.712, lon: 18.344 },
   { id: 'mostar', name: 'Mostar', season: 'Ljeto', en: 'summer', lat: 43.343, lon: 17.808 },
@@ -24,13 +25,30 @@ export const MAPS = [
   { id: 'livno', name: 'Livno', season: 'Zima', en: 'winter', lat: 43.827, lon: 17.008 },
 ];
 // wip: still in development. Locally it can be played (with a pre-release notice); on the public site it is shown but locked.
-for (const m of MAPS) if (m.wip && import.meta.env.PROD) m.soon = true;
+for (const m of ALL) if (m.wip && import.meta.env.PROD) m.soon = true;
 
 const params = new URLSearchParams(location.search);
 const slot = params.get('slot') ? '-' + params.get('slot') : '';
+
+// The course's plan (Fahrudin, for easybosnian): the page /slavuj passes ?plan=a1:neum.blagaj.mostar,a2:konjic.sarajevo,...
+// (the towns the course's journey visits, in its order, each under the level that first reaches it) and ?open=a1.a2
+// (the levels this player has reached). Only those towns are shown, each opening at its level. Kept for the whole visit.
+const PLAN_KEY = 'slavuj-plan';
+function readPlan() {
+  let plan = params.get('plan'), open = params.get('open');
+  try { if (plan === null) [plan, open] = JSON.parse(sessionStorage.getItem(PLAN_KEY) || '[null]'); else sessionStorage.setItem(PLAN_KEY, JSON.stringify([plan, open || ''])); } catch (e) { /* no storage */ }
+  if (!plan) return null;
+  const towns = [];
+  for (const part of plan.split(',')) {
+    const [level, ids = ''] = part.split(':');
+    for (const id of ids.split('.')) { const m = ALL.find((x) => x.id === id); if (m && !towns.includes(m)) { m.level = level.toUpperCase(); towns.push(m); } }
+  }
+  return towns.length ? { towns, open: new Set((open || '').split('.').map((s) => s.toUpperCase())) } : null;
+}
+export const PLAN = readPlan();
+export const MAPS = PLAN ? PLAN.towns : ALL;
 const SAVE_VER = { sarajevo: 2, jahorina: 2, jajce: 2, neum: 2, travnik: 2, banjaluka: 2, tuzla: 2, bihac: 2, visegrad: 2, trebinje: 2, livno: 2 };
 export const saveKey = (id) => `slavuj-${id}-${SAVE_VER[id] || 1}` + slot;      // (Mostar's key is the one it always had; Sarajevo uses -2 for a fresh save)
-export const MAP_ID = MAPS.some((m) => m.id === params.get('map') && !m.soon) ? params.get('map') : null;
 
 export function progress(id) { try { return JSON.parse(localStorage.getItem(saveKey(id)) || '{}'); } catch (e) { return {}; } }
 // finishing a map is remembered on its own, so restarting it never locks the next one again
@@ -39,10 +57,17 @@ export function markFinished(id) { try { localStorage.setItem(wonKey(id), '1'); 
 export const finished = (id) => { try { if (localStorage.getItem(wonKey(id))) return true; } catch (e) { /* */ } return !!progress(id).finale; };
 // finished maps (not wip/soon) are all open for now so players can fly straight to any ready town;
 // wip maps stay behind the previous town locally (?unlock opens them too) and are marked soon in builds
-export const unlocked = (i) => (!MAPS[i].wip && !MAPS[i].soon) || params.has('unlock') || (i > 0 && finished(MAPS[i - 1].id));
+// with a plan: a town opens at its level, and a town the player has already started stays open
+const started = (id) => finished(id) || (progress(id).done || []).length > 0;
+export const unlocked = (i) => PLAN ? !MAPS[i].soon && (PLAN.open.has(MAPS[i].level) || started(MAPS[i].id))
+  : (!MAPS[i].wip && !MAPS[i].soon) || params.has('unlock') || (i > 0 && finished(MAPS[i - 1].id));
+const asked = MAPS.findIndex((m) => m.id === params.get('map'));
+export const MAP_ID = asked >= 0 && !MAPS[asked].soon && (!PLAN || unlocked(asked)) ? MAPS[asked].id : null;
 
 // the address of a map (or of the Bosnia map, with id null), keeping the save slot
 export function mapUrl(id) {
   const q = new URLSearchParams(); if (id) q.set('map', id); if (params.get('slot')) q.set('slot', params.get('slot')); if (params.has('unlock')) q.set('unlock', '');
   const s = q.toString().replace(/=(&|$)/g, '$1'); return location.pathname + (s ? '?' + s : '');
 }
+// on easybosnian the game opened on its own (without the page's plan) goes to the page, which brings the plan
+if (import.meta.env.MODE === 'platform' && !PLAN && window.parent === window) location.replace('/slavuj');

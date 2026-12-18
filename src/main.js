@@ -7,7 +7,7 @@ import S from './settings.js';
 import { shared, setResolution, tags, tag, SUN_DIR, paintGeo, washMat, addHull } from './paper.js';
 import { BANK } from './world.js';
 import M from './maps/current.js';
-import { saveKey, mapUrl, MAPS, markFinished } from './maps/index.js';
+import { saveKey, mapUrl, MAPS, markFinished, unlocked } from './maps/index.js';
 import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
@@ -29,7 +29,8 @@ document.title = 'Slavuj · ' + M.name; for (const e of document.querySelectorAl
 document.getElementById('backMap').href = mapUrl(null);
 document.getElementById('toMap').addEventListener('click', () => { location.href = mapUrl(null); });
 { const i = MAPS.findIndex((m) => m.id === M.id), nx = MAPS.slice(i + 1).find((m) => m.season);      // (the planned towns, with no season yet, are only pins on the Bosnia map)
-  if (nx) document.getElementById('nextMap').innerHTML = nx.soon ? `Next: ${nx.name}, still in development. Coming soon!` : `<a href="${mapUrl(nx.id)}">Fly on to ${nx.name} →</a>`; }
+  if (nx) document.getElementById('nextMap').innerHTML = nx.soon ? `Next: ${nx.name}, still in development. Coming soon!`
+    : nx.level && !unlocked(MAPS.indexOf(nx)) ? `Next: ${nx.name}, which opens at level ${nx.level} of the course.` : `<a href="${mapUrl(nx.id)}">Fly on to ${nx.name} →</a>`; }
 
 const $ = (id) => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp, V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -850,6 +851,36 @@ function updateHint() {
   hint('');
 }
 
+// the arrow at the screen's edge towards the nearest orb when none is in view within S.guide.near (Fahrudin's idea),
+// and towards the lily once it is out; with how far it is
+const guideEl = $('guide'), guideArrow = guideEl.firstChild, guideText = guideEl.lastChild, gv = new THREE.Vector3();
+const inView = (p) => (gv.copy(p).project(camera), gv.z < 1 && Math.abs(gv.x) < 0.9 && Math.abs(gv.y) < 0.84);
+let guideShown = '';
+function updateGuide(on) {
+  let target = null;
+  if (on && fleur.visible) { if (!inView(fleur.position)) target = fleur.position; }
+  else if (on) {
+    let best = 1e9;
+    for (const o of orbs) if (o.alive) {
+      const d = flight.pos.distanceTo(o.def.at);
+      if (d < S.guide.near && inView(o.def.at)) { target = null; break; }
+      if (d < best) { best = d; target = o.def.at; }
+    }
+  }
+  if (!target) { guideEl.classList.add('off'); return; }
+  gv.copy(target).applyMatrix4(camera.matrixWorldInverse);
+  let x = gv.x, y = gv.y; const len = Math.hypot(x, y);
+  if (len < 0.001) { x = 1; y = 0; } else { x /= len; y /= len; }
+  const side = touch ? 150 : 64, top = touch ? 64 : 70, bottom = touch ? 44 : 112;      // (clear of the phone's buttons, and of the hint at the bottom)
+  const hw = innerWidth / 2 - side, cy = (top + innerHeight - bottom) / 2, hh = (innerHeight - bottom - top) / 2;
+  const k = Math.min(hw / Math.max(Math.abs(x), 0.001), hh / Math.max(Math.abs(y), 0.001));
+  guideEl.style.transform = `translate(${(innerWidth / 2 + x * k).toFixed(1)}px, ${(cy - y * k).toFixed(1)}px)`;
+  guideArrow.style.transform = `rotate(${(-Math.atan2(y, x) * 180 / Math.PI).toFixed(1)}deg)`;
+  const label = Math.max(1, Math.round(flight.pos.distanceTo(target))) + ' m';
+  if (label !== guideShown) guideText.textContent = guideShown = label;
+  guideEl.classList.remove('off');
+}
+
 // ---------- loop ----------
 const clock = new THREE.Clock();
 function frame() { tick(Math.min(clock.getDelta(), 0.05)); requestAnimationFrame(frame); }
@@ -917,7 +948,7 @@ function tick(dt) {
 
   if (cut) updateCutscene(dt); else if (!fin) updateCamera(dt);
   if (dbg) { camera.position.set(dbg[0], dbg[1], dbg[2]); camera.lookAt(dbg[3], dbg[4], dbg[5]); }
-  updateHint(); $('skip').classList.toggle('off', !((cut && !cut.ending) || (fin && !fin.ending && fin.t < 25.5)));
+  updateHint(); updateGuide(running && !cut && !fin && !save.finale); $('skip').classList.toggle('off', !((cut && !cut.ending) || (fin && !fin.ending && fin.t < 25.5)));
   brush.draw(scene, camera);
   if (snapId) { keepPic(snapId, grabFrame()); snapId = null; }
 }
