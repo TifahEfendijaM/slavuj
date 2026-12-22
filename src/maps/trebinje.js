@@ -40,7 +40,7 @@ function updateTrebinje(dt, time, life, ctx) {
         bee.home.y + Math.sin(time * 4.2 + bee.phase) * 0.25,
         bee.home.z + Math.sin(a * 1.3) * bee.r * 0.85,
       );
-      bee.g.rotation.y = -a;
+      bee.g.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a * 1.3) * 1.1);
     }
   }
 
@@ -49,7 +49,9 @@ function updateTrebinje(dt, time, life, ctx) {
     for (const sw of world.swallows) {
       const a = time * sw.speed + sw.phase;
       sw.g.position.set(sw.home.x + Math.cos(a) * sw.rx, sw.home.y + Math.sin(a * 2) * 0.45, sw.home.z + Math.sin(a) * sw.rz);
-      sw.g.rotation.y = -a;
+      sw.g.rotation.set(0, Math.atan2(-Math.sin(a) * sw.rx, Math.cos(a) * sw.rz), 0.3);      // (leaning into the bend, and gliding between a few wing beats)
+      const flap = Math.sin(time * 15 + sw.phase) * 0.5 * Math.max(0, Math.sin(time * 1.3 + sw.phase * 2) + 0.4);
+      sw.lw.rotation.z = -flap; sw.rw.rotation.z = flap;
     }
   }
 
@@ -146,7 +148,7 @@ export default {
       [26.5, -22, 20, 50],
     ],
     shots: [
-      { t0: 0, t1: 7.5, from: V(22, 44, -84), to: V(-14, 38, -78), lookFrom: V(0, 16, -24), lookTo: V(0, 8, 8) },
+      { t0: 0, t1: 7.5, from: V(40, 44, -78), to: V(26, 40, -66), lookFrom: V(0, 16, -24), lookTo: V(0, 8, 8) },
       { t0: 7.5, t1: 13.4, from: V(14, 18, 28), to: V(34, 16, 6), lookFrom: V(34, 8, -10), lookTo: V(26, 8, -18) },
       { t0: 13.4, t1: 22.8, from: V(18, 10, 26), to: V(-20, 11, 24), lookFrom: V(0, 5, 2), lookTo: V(-14, 4, 8) },
       { t0: 22.8, t1: 26, from: V(-22, 18, 48), to: V(-10, 22, 52), lookFrom: V(4, 8, -8), lookTo: V(4, 14, -34) },

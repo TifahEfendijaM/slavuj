@@ -40,12 +40,13 @@ export default townModule({
     word: 'vjecnost',
     paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'stap', 'fish'],
     photo: { from: V(20, 10, -22), to: V(-4, 2, 2) },
-    P: [[2.5, -122, 18, -46], [5.5, -100, 16, -36], [8.5, -70, 12, -24], [11.5, -40, 8, -14], [14.2, -14, 6, -10], [16.5, 6, 6, -10], [18.8, 20, 10, 10], [21.2, 10, 20, 40], [23.6, 4, 34, 70], [26.5, 2, 46, 90]],
+    P: [[2.5, -122, 13, -46], [5.5, -100, 12, -36], [8.5, -70, 11.5, -24], [11.5, -40, 8, -14], [14.2, -14, 6.4, -10], [16.5, 6, 6, -10], [18.8, 20, 10, 10], [21.2, 10, 20, 40], [23.6, 4, 40, 70], [26.5, 0, 54, 98]],
     shots: [
-      { t0: 0, t1: 7, from: V(-110, 14, -20), to: V(-118, 12, -28), lookFrom: V(-130, 2, -50), lookTo: V(-100, 4, -30) },
-      { t0: 7, t1: 13.4, from: V(-40, 10, -30), to: V(-10, 10, -32), lookFrom: V(-40, 4, -52), lookTo: V(-20, 2, -26) },
-      { t0: 13.4, t1: 22, from: V(16, 5, -18), to: V(30, 6, 10), lookFrom: V(0, 1, -4), lookTo: V(-7, 2, -7) },
-      { t0: 22, t1: 26, from: V(40, 30, 50), to: V(50, 40, 60), lookFrom: V(0, 34, 110), lookTo: V(0, 34, 112) },
+      { t0: 0, t1: 7, from: V(-150, 7, -64), to: V(-147, 8.5, -60), lookFrom: V(-128, 7, -50), lookTo: V(-104, 8, -38) },      // among the stećci, the town and its fort behind
+      { t0: 7, t1: 13.4, from: V(-58, 9, 6), to: V(-34, 8, 8), lookFrom: V(-52, 7, -34), lookTo: V(-31, 7.6, -36) },      // over the river to the čaršija and the mosque
+      { t0: 13.4, t1: 17, from: V(14.4, 3.8, 3.2), to: V(12.6, 4.4, 2.6), lookFrom: V(-7, 3.4, -7), lookTo: V(-3, 3.6, -8) },      // the falls and the mill
+      { t0: 17, t1: 22, from: V(37, 5, -14), to: V(33.5, 6.4, -15), lookFrom: V(13, 9, 16), lookTo: V(10, 15, 36) },      // the little bridge, the olives, the hill
+      { t0: 22, t1: 26, from: V(-30, 60, 158), to: V(-16, 66, 150), lookFrom: V(0, 28, 60), lookTo: V(0, 30, 60) },      // over the walls of the fort down to the whole town
     ],
     cry: 'sheep-bell',
   },

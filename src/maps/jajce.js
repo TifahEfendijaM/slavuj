@@ -31,6 +31,11 @@ function updateJajce(dt, time, life, ctx) {
   const alive = life > 0.5;
   world.movers.length = 0;
 
+  // The rainbow grows over the pool when its word is found (six bands to a step, 216 corners)
+  const bow = world.rainbow, geo = bow.mesh.geometry, on = bow.uT.value;
+  bow.mesh.visible = on > 0.05;
+  geo.setDrawRange(0, on > 3 ? Infinity : Math.ceil(clamp((on - 0.05) / 1.4, 0, 1) * geo.attributes.position.count / 216) * 216);
+
   // Spin wooden waterwheels at Mlinčići once awake
   if (alive && world.wheels) {
     for (const w of world.wheels) {
@@ -82,6 +87,7 @@ function updateJajce(dt, time, life, ctx) {
         be.home.y + Math.sin(a * 2.3) * 0.22,
         be.home.z + Math.sin(a) * be.r,
       );
+      be.g.rotation.y = -a;
     }
   }
 
@@ -228,11 +234,11 @@ export default {
     ],
     shots: [
       // 0 to 7.5 s: from above the hilltop royal fortress, spring sky & warm sun colour over Jajce
-      { t0: 0, t1: 7.5, from: V(-6, 46, -104), to: V(8, 42, -92), lookFrom: V(-8, 24, -56), lookTo: V(-12, 14, -12) },
+      { t0: 0, t1: 7.5, from: V(-2, 48, -92), to: V(4, 43, -72), lookFrom: V(-8, 30, -52), lookTo: V(-18, 13, -4) },
       // 7.5 to 13.4 s: sweeping over St. Luke's bell tower, blooming orchards and Mlinčići watermills
       { t0: 7.5, t1: 13.4, from: V(-32, 32, -56), to: V(-56, 26, -18), lookFrom: V(-36, 18, -16), lookTo: V(-44, 15, 0) },
       // 13.4 to 22.8 s: Pliva Waterfall & rainbow; at 15 s pink-and-white behar petals burst and swirl over the falls!
-      { t0: 13.4, t1: 22.8, from: V(28, 14, 18), to: V(26, 16, -16), lookFrom: V(-6, 9, 0), lookTo: V(-8, 10, 0) },
+      { t0: 13.4, t1: 22.8, from: V(29, 13, 20), to: V(23, 16.5, -5), lookFrom: V(-6, 9, 0), lookTo: V(-8, 10.5, -0.5) },
       // 22.8 to 26 s: wide sunlit panorama over the emerald Vrbas canyon, waterfall and fortress
       { t0: 22.8, t1: 26, from: V(48, 22, 34), to: V(56, 26, 20), lookFrom: V(-10, 12, -14), lookTo: V(-12, 16, -36) },
     ],

@@ -22,7 +22,7 @@ export default townModule({
     return 0;
   },
   swimClamp(pos) {
-    if (pos.z < -90) { pos.x = clamp(pos.x, POOL.x0 + 0.4, POOL.x1 - 0.4); pos.z = clamp(pos.z, POOL.z0 + 0.4, POOL.z1 - 0.4); return; }
+    if (pos.z < -90) { const cx = (POOL.x0 + POOL.x1) / 2, cz = (POOL.z0 + POOL.z1) / 2, d = Math.hypot((pos.x - cx) / 4.7, (pos.z - cz) / 5.7); if (d > 1) { pos.x = cx + (pos.x - cx) / d; pos.z = cz + (pos.z - cz) / d; } return; }
     const dx = (pos.x - LAKE.x) / LAKE.rx, dz = (pos.z - LAKE.z) / LAKE.rz;
     if (pos.x < LAKE.x - LAKE.rx + 1 && Math.abs(pos.z - BROOK.z) < 4) { pos.x = clamp(pos.x, BROOK.x0 + 0.4, BROOK.x1); pos.z = clamp(pos.z, BROOK.z - BROOK.w / 2 + 0.3, BROOK.z + BROOK.w / 2 - 0.3); return; }
     const d = Math.hypot(dx, dz); if (d > 0.95) { pos.x = LAKE.x + dx / d * 0.95 * LAKE.rx; pos.z = LAKE.z + dz / d * 0.95 * LAKE.rz; }
@@ -43,7 +43,8 @@ export default townModule({
     shots: [
       { t0: 0, t1: 7, from: V(-30, 30, 10), to: V(-36, 26, 20), lookFrom: V(0, 34, -50), lookTo: V(0, 8, -40) },
       { t0: 7, t1: 13.4, from: V(-20, 10, 20), to: V(-10, 8, 44), lookFrom: V(0, 4, -20), lookTo: V(LAKE.x, 2, LAKE.z) },
-      { t0: 13.4, t1: 22, from: V(24, 8, 60), to: V(70, 10, 60), lookFrom: V(LAKE.x, 2, LAKE.z), lookTo: V(62, 3, 88) },
+      { t0: 13.4, t1: 17.8, from: V(24, 7, 58), to: V(38, 8.5, 61), lookFrom: V(LAKE.x, 2, LAKE.z), lookTo: V(LAKE.x, 2, LAKE.z - 4) },
+      { t0: 17.8, t1: 22, from: V(53, 4.6, 74.5), to: V(59, 5.2, 73.5), lookFrom: V(60.5, TOWN_Y + 1.0, 86), lookTo: V(63, TOWN_Y + 1.0, 87) },
       { t0: 22, t1: 26, from: V(20, 16, 140), to: V(10, 18, 150), lookFrom: V(0, 3, 110), lookTo: V(-56, 6, 70) },
     ],
     cry: 'spring-bird',

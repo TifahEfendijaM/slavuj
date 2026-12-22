@@ -143,8 +143,8 @@ export default {
     P: [
       [2.5, 22, 42, -56],
       [5.5, 34, 30, -34],
-      [8.5, 42, 20, -14],
-      [11.5, 32, 14, 12],
+      [8.5, 48, 10.5, -15],
+      [11.5, 34, 12.8, 9],
       [14.2, 10, 12, 14],
       [16.5, -14, 12, 10],
       [18.8, -28, 14, 20],
@@ -156,7 +156,7 @@ export default {
       // 0 to 7.5 s: from above Bikavac ruins looking south across the Drina gorge and all 11 bridge arches
       { t0: 0, t1: 7.5, from: V(32, 44, -84), to: V(8, 38, -76), lookFrom: V(0, 14, -20), lookTo: V(0, 8, 8) },
       // 7.5 to 13.4 s: sweeping over the Ćiro steam railway, old smithy and east bank towards the bridge
-      { t0: 7.5, t1: 13.4, from: V(24, 18, 30), to: V(42, 16, 6), lookFrom: V(42, 8, -12), lookTo: V(12, 8, 0) },
+      { t0: 7.5, t1: 13.4, from: V(37, 8.4, -30), to: V(35, 9.2, -23), lookFrom: V(51, 6.2, -22), lookTo: V(49.5, 6.4, -17.5) },
       // 13.4 to 22.8 s: gliding right past all 11 arches & central kapija sofa of Mehmed Paša Sokolović Bridge; golden autumn leaves swirl at 15 s!
       { t0: 13.4, t1: 22.8, from: V(26, 12, 28), to: V(-26, 12, 26), lookFrom: V(0, 6, 0), lookTo: V(-6, 6, -4) },
       // 22.8 to 26 s: grand golden-autumn panorama of Višegrad, the 11-arched bridge, emerald Drina and Bikavac ruins

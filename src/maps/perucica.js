@@ -44,12 +44,13 @@ export default townModule({
     word: 'divljina',
     paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'fish'],
     photo: { from: V(30, 30, 90), to: V(-20, 10, -30) },
-    P: [[2.5, 0, 50, -40], [5.5, -20, 40, -50], [8.5, -50, 34, -56], [11.5, -76, 30, -50], [14.2, -86, 22, -36], [16.5, -80, 16, -10], [18.8, -60, 12, 20], [21.2, -34, 10, 46], [23.6, -10, 10, 70], [26.5, 0, 12, 96]],
+    P: [[2.5, 0, 50, -40], [5.5, -20, 40, -50], [8.5, -50, 34, -56], [11.5, -82, 25, -48], [14.2, -58, 15, -40], [16.5, -30, 9, -37], [18.6, -22, 8, -8], [20.8, -30, 9, 30], [22.8, -28, 10, 62], [26.5, -14, 14, 94]],
     shots: [
-      { t0: 0, t1: 7, from: V(30, 40, 10), to: V(20, 36, 20), lookFrom: V(0, 40, -40), lookTo: V(-20, 14, -40) },
-      { t0: 7, t1: 13.4, from: V(-60, 30, -20), to: V(-70, 26, -10), lookFrom: V(FALL.x, 30, FALL.z), lookTo: V(FALL.x, 6, POOL.z) },
-      { t0: 13.4, t1: 22, from: V(-50, 10, 30), to: V(-10, 10, 40), lookFrom: V(-70, 3, 20), lookTo: V(-30, 2, R0) },
-      { t0: 22, t1: 26, from: V(-20, 14, 140), to: V(-30, 16, 150), lookFrom: V(0, 8, 120), lookTo: V(0, 30, -120) },
+      { t0: 0, t1: 7, from: V(-34, 40, 8), to: V(-42, 34, 2), lookFrom: V(0, 46, -44), lookTo: V(10, 22, -60) },      // the giants, Maglić with its snow behind them
+      { t0: 7, t1: 13.4, from: V(-96, 34, -4), to: V(FALL.x, 17, -20), lookFrom: V(FALL.x, 27, FALL.z), lookTo: V(FALL.x, 15, FALL.z) },      // the waterfall, down to its pool
+      { t0: 13.4, t1: 18.4, from: V(9, 4.6, 7), to: V(1, 5.4, 0), lookFrom: V(-14, 9, -24), lookTo: V(-14, 15, -24) },      // up the great fir
+      { t0: 18.4, t1: 22, from: V(-10, 12, 84), to: V(-16, 11, 80), lookFrom: V(-30, 6, 20), lookTo: V(-30, 3, 56) },      // the river and its bridge
+      { t0: 22, t1: 26, from: V(-48, 22, 112), to: V(-58, 28, 128), lookFrom: V(10, 16, -40), lookTo: V(10, 26, -90) },
     ],
     cry: 'eagle-cry',
   },

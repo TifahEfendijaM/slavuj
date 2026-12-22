@@ -67,6 +67,9 @@ export function unlock() {
   } catch (e) { ctx = null; }
 }
 
+// nobody sees the game (another tab, the phone's home screen): it falls silent, and comes back with the picture
+document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else ctx.resume(); });
+
 // ---------- building blocks ----------
 function tone(t, pts, vol = 0.2, o = {}) {
   if (!ctx) return;

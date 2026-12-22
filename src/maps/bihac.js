@@ -168,8 +168,8 @@ export default {
       [26.5, -18, 22, 56],
     ],
     shots: [
-      // 0 to 7.5 s: from above Sokolac watchtower looking south across the entire emerald Una valley
-      { t0: 0, t1: 7.5, from: V(18, 46, -92), to: V(-14, 42, -88), lookFrom: V(0, 20, -40), lookTo: V(0, 10, 12) },
+      // 0 to 7.5 s: past the Sokolac watchtower (it stands at the left) looking south across the entire emerald Una valley
+      { t0: 0, t1: 7.5, from: V(17, 49, -96), to: V(13, 44, -70), lookFrom: V(2, 24, -44), lookTo: V(-2, 8, 6) },
       // 7.5 to 13.4 s: sweeping over Kapetanova kula, Gothic Fethija Mosque and the riverside park
       { t0: 7.5, t1: 13.4, from: V(6, 20, 26), to: V(24, 18, 12), lookFrom: V(34, 10, -8), lookTo: V(44, 10, -14) },
       // 13.4 to 22.8 s: emerald Una island, wooden lađa & Japodes stilt village; at 15 s mist sparkles burst over the cascade!
