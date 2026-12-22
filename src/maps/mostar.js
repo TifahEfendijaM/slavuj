@@ -7,6 +7,7 @@ import art from '../../assets/journal-mostar.webp';
 const V = (x, y, z) => new Vector3(x, y, z);
 export default {
   id: 'mostar', name: 'Mostar', build: buildWorld, WORDS, ORDER, CULTURE, art,
+  swimClamp(pos, waterY) { if (waterY < 1) pos.x = Math.max(-12.5, Math.min(12.5, pos.x)); },      // (the Neretva runs along x = 0: the bird stays off its banks)
   text: {
     firstHint: 'fly to the glowing orb and land on the roof',
     first: 'New orbs have appeared all over Mostar. Find them in any order.',
@@ -16,7 +17,7 @@ export default {
   },
   // the finale: the bird flies itself along P ([seconds, x, y, z]; the first point is where it is), the camera cuts between the shots
   finale: {
-    word: 'sunce', photo: { from: V(30, 30, 50), to: V(-60, 62, -80) },
+    word: 'sunce', paints: ['props'], photo: { from: V(30, 30, 50), to: V(-60, 62, -80) },
     P: [[2, -14, 64, -6], [4.5, -26, 56, 10], [7, -18, 46, 34], [9.5, 2, 38, 48], [12, 14, 30, 36], [14, 10, 25, 16], [15.6, 4.5, 22.5, 6.5],
       [16.6, -2.5, 22, 5], [17.4, -4, 18.5, 9], [18.3, -2, 12.5, 13], [19.6, 6.5, 10, 22], [21.5, 7.5, 11, 40], [23.5, -2, 17, 56], [26, 0, 26, 68], [28, 2, 30, 80]],
     shots: [

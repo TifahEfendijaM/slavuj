@@ -1,0 +1,115 @@
+/* The Bosnia map (src/bosnia.js). The colours and shared pieces (.btn, .brush, .splat, the tokens) are in index.html.
+   Three layouts, chosen in bosnia.js: the map with the title and the postcard at its right; .tall (a tablet held upright, a
+   narrow window): the postcard under the map; .short (a phone on its side): the map fills the screen and is dragged. */
+#bosnia { position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100dvh; overflow: hidden; background: var(--paper); --side: clamp(272px, 27vw, 420px); }
+#bosnia p, #bosnia h1, #bosnia h2 { margin: 0; }
+
+/* ---- the sheet with the map ---- */
+#bosnia .bview { position: absolute; } #bosnia .bworld { position: relative; }
+#bosnia.pan .bview { overflow: auto; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; } #bosnia.pan .bview::-webkit-scrollbar { display: none; } #bosnia.pan .bworld { overflow: hidden; } #bosnia.drag, #bosnia.drag .pin { cursor: grabbing; }
+#bosnia .bedge { position: absolute; inset: 0; background: #3b352f33; transform: translate(5px, 7px); } #bosnia.pan .bedge { display: none; }
+#bosnia .bland { position: absolute; inset: 0; background: var(--card); overflow: hidden; } #bosnia .bland canvas { position: absolute; inset: 0; }
+#bosnia .bnames { position: absolute; inset: 0; width: 100%; height: 100%; font-family: 'Caveat', cursive; font-weight: 700; }
+#bosnia .country { font-size: 48px; letter-spacing: 2px; text-anchor: middle; fill: #8a5a2a; opacity: .62; } #bosnia .sea { font-size: 40px; letter-spacing: 1px; fill: #3a7fa0; opacity: .8; }
+#bosnia .btape { position: absolute; width: 104px; height: 30px; background: repeating-linear-gradient(94deg, #f7dd9470 0 7px, #f3d27f80 7px 14px), #f8e6b5b0; box-shadow: 1px 2px 0 #3b352f1f; clip-path: polygon(0 8%, 2.5% 0, 97% 3%, 100% 14%, 98% 30%, 100% 48%, 98.4% 66%, 100% 84%, 97.6% 100%, 2% 97%, 0 86%, 2% 68%, 0 50%, 2.2% 30%); }
+#bosnia .btape.one { left: -34px; top: 10px; transform: rotate(-42deg); } #bosnia .btape.two { right: 60px; top: -13px; transform: rotate(3deg); } #bosnia.pan .btape.one, #bosnia.pan .btape.two { display: none; }
+/* idle: small waves, slow pencil clouds */
+#bosnia .bwave { position: absolute; width: calc(58px * var(--u)); fill: none; stroke: #3f86a3; stroke-width: 2.4; stroke-linecap: round; opacity: .75; animation: bwave 5.6s ease-in-out infinite alternate; } #bosnia .bwave:nth-of-type(odd) { animation-delay: -3s; }
+@keyframes bwave { to { transform: translate(7px, 3px); } }
+#bosnia .bcloud { position: absolute; left: 0; width: calc(230px * var(--u)); animation: bdrift 150s linear infinite; } #bosnia .bcloud.a { top: 0; animation-delay: -30s; } #bosnia .bcloud.b { top: 57%; width: calc(180px * var(--u)); animation-duration: 190s; animation-delay: -150s; }
+#bosnia .bcloud .puff { fill: #fffdf6; fill-opacity: .78; stroke: #3b352f; stroke-opacity: .42; stroke-width: 2.2; stroke-linejoin: round; } #bosnia .bcloud .str { fill: none; stroke: #3b352f; stroke-opacity: .22; stroke-width: 1.8; stroke-linecap: round; }
+@keyframes bdrift { from { transform: translateX(-110%); } to { transform: translateX(calc(1700px * var(--u))); } }
+
+/* ---- the pins ---- */
+#bosnia .pin { position: absolute; width: calc(96px * var(--k)); height: calc(96px * var(--k)); margin: calc(-48px * var(--k)); padding: 0; border: 0; background: none; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#bosnia .pin > svg:not(.loop) { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
+#bosnia .pop { transform: scale(0); opacity: 0; } #bosnia .pname { opacity: 0; }
+#bosnia .pin.up .pop { transform: none; opacity: 1; animation: bpop .34s var(--pop); transition: transform .22s var(--pop); } #bosnia .pin.up .pname { opacity: 1; transition: opacity .2s; }
+#bosnia.still .pin.up .pop { animation: none; }
+@keyframes bpop { from { transform: scale(.2); opacity: 0; } 40% { opacity: 1; } }
+#bosnia .under { fill: #3b352f; opacity: .16; } #bosnia .paper { fill: #fffaf0; } #bosnia .disc { fill: #fffaf0; } #bosnia .tint { opacity: .3; } #bosnia .pin.done .tint { opacity: .46; } #bosnia .rim { fill: none; stroke: var(--ink); stroke-width: 2.6; }
+#bosnia .ring .bed { stroke: #3b352f1c; } #bosnia .ring .arc { stroke-dasharray: 1 2; transition: stroke-dasharray .95s var(--out); } #bosnia .pin.waits .arc { stroke-dasharray: var(--w) 2; }
+#bosnia .pin.waits .tick { opacity: 0; } #bosnia .pin.won .tick { transform-box: fill-box; transform-origin: center; animation: btick .42s var(--pop) .7s both; } @keyframes btick { from { scale: 0; opacity: 0; } 30% { opacity: 1; } }
+#bosnia .lvl path { fill: #fffaf0; stroke: var(--ink); stroke-width: 2; } #bosnia .lvl text { font-size: 21px; fill: var(--ink); }
+#bosnia .tick path { fill: #ffd34a; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } #bosnia .tick .in { fill: none; stroke-width: 3.4; stroke-linecap: round; }
+#bosnia .lk { fill: #fffaf0; stroke: var(--ink); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#bosnia .pname { font-family: 'Caveat', cursive; font-size: 40px; font-weight: 700; fill: var(--red); paint-order: stroke; stroke: #fffaf0; stroke-width: 7px; stroke-linejoin: round; }
+#bosnia .new path { fill: var(--yellow); } #bosnia .new text { font-size: 22px; fill: var(--ink); } #bosnia .pin.on .new { display: none; }
+/* a locked town is still a pencil sketch */
+#bosnia .pin.locked .ic *, #bosnia .pin.soon .ic * { fill: #fffaf0; stroke: #8f8574; } #bosnia .pin.locked .ic [fill="none"], #bosnia .pin.soon .ic [fill="none"] { fill: none; } #bosnia .pin.locked .ic [fill="#3b352f"], #bosnia .pin.soon .ic [fill="#3b352f"] { fill: #8f857466; }
+#bosnia .pin.locked .rim, #bosnia .pin.soon .rim { stroke: #8f8574; stroke-dasharray: 7 5; stroke-width: 2.2; } #bosnia .pin.locked .pname, #bosnia .pin.soon .pname { fill: #7d7363; } #bosnia .pin.locked .lvl path, #bosnia .pin.soon .lvl path, #bosnia .pin.locked .lk, #bosnia .pin.soon .lk { stroke: #7d7363; } #bosnia .pin.locked .lvl text, #bosnia .pin.soon .lvl text { fill: #6d6455; }
+/* the next town breathes; the one under the hand lifts a little and says more */
+#bosnia .loop { position: absolute; inset: calc(-22px * var(--k)); width: auto; height: auto; fill: none; stroke: var(--blue); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; animation: bbreathe 3.4s ease-in-out .8s infinite; }
+#bosnia .loop path { stroke-dasharray: 1 2; stroke-dashoffset: 0; transition: stroke-dashoffset .5s var(--out) .12s; } #bosnia .loop .thin { stroke-width: 1.6; opacity: .75; } #bosnia .pin:not(.up) .loop path { stroke-dashoffset: 1.05; }
+@keyframes bbreathe { 50% { transform: scale(1.06) rotate(2deg); } }
+#bosnia .ptag { position: absolute; left: 50%; top: calc(100% + 2px); z-index: 2; transform: translate(calc(-50% + var(--dx, 0px)), 4px) rotate(-1deg); padding: 2px 11px 4px; font-size: 16px; white-space: nowrap; background: var(--card); border: 2px solid var(--ink); border-radius: 12px 5px 14px 6px / 6px 13px 5px 12px; box-shadow: var(--sh1); opacity: 0; pointer-events: none; transition: opacity .15s, transform .2s var(--out); }
+#bosnia .pin.b .ptag { top: calc(100% + 40px * var(--k)); } #bosnia .ptag b { font-family: 'Caveat', cursive; font-size: 20px; line-height: .8; }
+#bosnia .pin:focus-visible { z-index: 3; } #bosnia .pin.on { z-index: 2; }
+#bosnia .pin.up.on .pop { transform: scale(1.06); } #bosnia .pin.up.on .rim { stroke-width: 3.6; stroke-dasharray: none; }
+#bosnia .pin.up:active .pop { transform: scale(.96); }
+@media (hover: hover) { #bosnia .pin:hover { z-index: 4; } #bosnia .pin.up:hover .pop { transform: scale(1.09) rotate(-2deg); } #bosnia .pin:hover .ptag { opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), 0) rotate(-1deg); } }
+@media (hover: hover) { #bosnia .pin.on:hover .ptag { opacity: 0; } }      /* (its card says the same: the note would only cover the next town) */
+#bosnia .pin:focus-visible .ptag { opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), 0) rotate(-1deg); }
+#bosnia.fresh .bfly:focus-visible { outline: none; }
+
+/* ---- the nightingale ---- */
+#bosnia .bbird, #bosnia .bshadow { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 5; }
+#bosnia .bbird { width: calc(82px * var(--k)); height: calc(82px * var(--k)); margin: calc(-68.3px * var(--k)) 0 0 calc(-41px * var(--k)); }
+#bosnia .bbird { transform-origin: calc(41px * var(--k)) calc(68.3px * var(--k)); } #bosnia .bbird.fly { z-index: 7; }
+#bosnia .bshadow { width: calc(44px * var(--k)); height: calc(16px * var(--k)); margin: calc(-8px * var(--k)) 0 0 calc(-22px * var(--k)); border-radius: 50%; background: var(--ink); opacity: 0; z-index: 1; }
+#bosnia .bturn { position: absolute; inset: 0; transform-origin: 50% 58%; } #bosnia .bturn svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#bosnia .bwing { opacity: 0; transform-origin: 52% 53%; scale: 1.34; } #bosnia .fly .bwing { opacity: 1; animation: bflap .075s ease-in-out infinite alternate; } #bosnia .bwing.far { translate: 11% -2%; }
+@keyframes bflap { from { transform: rotate(14deg); } to { transform: rotate(-4deg) scaleY(-.66); } }
+#bosnia .lean { transform-origin: 50px 56px; transition: transform .16s; } #bosnia .fly .lean { transform: rotate(30deg); } #bosnia .fly .legs, #bosnia .fly .folded { opacity: 0; } #bosnia .bbird .head { transform-origin: 57px 43px; }
+#bosnia .land .bturn { animation: bland .4s var(--out); } @keyframes bland { from { translate: 0 0; } 30% { translate: 0 3px; scale: 1.05 .93; } }
+
+/* ---- the title ---- */
+#bosnia .bside { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 0; bottom: 0; width: var(--side); display: flex; flex-direction: column; justify-content: center; gap: 26px; z-index: 6; } #bosnia .bunder { margin-top: -12px; } #bosnia.tall .bunder, #bosnia.short .bunder { margin-top: 0; }
+#bosnia h1 { position: relative; display: inline-block; font-family: 'Caveat', cursive; font-size: clamp(66px, 7vw, 112px); line-height: .82; color: var(--blue); } #bosnia h1 > span { position: relative; display: block; }
+#bosnia .bsketch { position: absolute; width: .6em; height: .6em; right: -.24em; top: -.225em; overflow: visible; }      /* (the bird is the dot of the j) */
+#bosnia .bsub { font-size: clamp(17px, 1.45vw, 22px); line-height: 1.2; margin-top: 10px; opacity: .85; } #bosnia .bhead { padding-left: clamp(24px, 3vw, 44px); }
+
+/* ---- the postcard of the chosen town ---- */
+#bosnia .bcard { position: relative; background: var(--card); border: 2.5px solid var(--ink); border-radius: 5px 7px 4px 8px; box-shadow: var(--sh3); padding: 14px 16px 18px; rotate: 1.1deg; }
+#bosnia .bcard > .btape { left: 50%; top: -17px; margin-left: -52px; transform: rotate(-3deg); }
+#bosnia .bpic { position: relative; aspect-ratio: 16 / 9; } #bosnia .bart { position: absolute; inset: 0; background: #fff; } #bosnia .bart img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#bosnia .bart::after { content: ''; position: absolute; inset: 0; background: var(--card); mix-blend-mode: multiply; }      /* (the white paper of the paintings takes the colour of the card) */
+#bosnia .bart .pencil { filter: grayscale(1) contrast(1.45) brightness(1.22); opacity: 0; transition: opacity .22s; } #bosnia .bart.in .pencil { opacity: .5; } #bosnia .bart.in .paint { visibility: visible; }
+/* the paint follows the words, in the strokes of a broad brush */
+#bosnia .bart .paint { position: absolute; inset: 0; visibility: hidden; background: #fff; --e: calc(3% + var(--p) * 105%); transition: clip-path 1s var(--out); clip-path: polygon(-4% -4%, calc(var(--e) - 2.8%) -4%, calc(var(--e) - 0.4%) 2.7%, calc(var(--e) - 0.3%) 7.0%, calc(var(--e) - 0.2%) 11.7%, calc(var(--e) - 1.6%) 15.0%, calc(var(--e) - 0.2%) 17.0%, calc(var(--e) + 2.2%) 19.3%, calc(var(--e) + 2.4%) 23.7%, calc(var(--e) + 2.4%) 28.3%, calc(var(--e) + 1.3%) 31.7%, calc(var(--e) - 4.4%) 33.7%, calc(var(--e) - 2.5%) 36.0%, calc(var(--e) - 2.0%) 40.3%, calc(var(--e) - 1.9%) 45.0%, calc(var(--e) - 3.4%) 48.3%, calc(var(--e) - 1.4%) 50.3%, calc(var(--e) + 0.4%) 52.7%, calc(var(--e) + 1.2%) 57.0%, calc(var(--e) + 1.0%) 61.7%, calc(var(--e) + 0.4%) 65.0%, calc(var(--e) - 5.5%) 67.0%, calc(var(--e) - 3.8%) 69.3%, calc(var(--e) - 3.0%) 73.7%, calc(var(--e) - 2.8%) 78.3%, calc(var(--e) - 4.4%) 81.7%, calc(var(--e) - 1.9%) 83.7%, calc(var(--e) - 0.2%) 86.0%, calc(var(--e) + 0.7%) 90.3%, calc(var(--e) + 0.2%) 95.0%, calc(var(--e) - 0.6%) 98.3%, calc(var(--e) - 2.0%) 104%, -4% 104%); }
+#bosnia .bstamp { position: absolute; right: -4px; top: -4px; width: 21%; transform: rotate(4deg); } #bosnia .bstamp svg { display: block; width: 100%; overflow: visible; }
+#bosnia .bstamp .back { fill: #3b352f; opacity: .2; } #bosnia .bstamp .face { fill: #fffdf7; stroke: #3b352f55; stroke-width: .8; } #bosnia .bstamp .field { opacity: .62; } #bosnia .bstamp .em { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; fill: #fffaf0; } #bosnia .bstamp text { font-family: 'Caveat', cursive; font-weight: 700; font-size: 25px; fill: var(--ink); }
+#bosnia .bstamp .empty { fill: #fffaf0d9; stroke: #8f8574; stroke-width: 2; stroke-dasharray: 5 4; } #bosnia .bstamp .postmark circle, #bosnia .bstamp .postmark .in { fill: none; stroke: #c98d12; stroke-width: 2.6; stroke-linecap: round; } #bosnia .bstamp .postmark circle.in { stroke-width: 1.4; } #bosnia .bstamp .postmark circle:first-child { fill: #fff3c4d0; } #bosnia .bstamp .lily { fill: #c98d12; } #bosnia .bstamp .postmark { transform-box: fill-box; transform-origin: center; animation: bthump .3s cubic-bezier(.5, 0, .8, .5) .16s backwards; } @keyframes bthump { from { scale: 1.9; opacity: 0; } }
+#bosnia .brow { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; } #bosnia h2 { font-family: 'Caveat', cursive; font-weight: 700; font-size: clamp(46px, 4.4vw, 66px); font-size: clamp(30px, 16.2cqw, 66px); line-height: 52px; color: var(--red); white-space: nowrap; } #bosnia .bbody2 { container-type: inline-size; min-width: 0; }
+#bosnia .bwalk { display: flex; margin-right: -8px; } #bosnia .bwalk button { width: 46px; height: 46px; padding: 9px; background: none; border: 0; border-radius: 50%; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .18s var(--pop), opacity .2s; } #bosnia .bwalk svg { display: block; width: 100%; height: 100%; fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+#bosnia .bwalk button[aria-disabled="true"] { opacity: .22; cursor: default; } @media (hover: hover) { #bosnia .bwalk button[aria-disabled="false"]:hover { transform: scale(1.15); } #bosnia .bwalk button[aria-disabled="false"]:hover svg { stroke: var(--blue); } } #bosnia .bwalk button[aria-disabled="false"]:active { transform: scale(.92); }
+#bosnia .bmeta { font-size: 18px; } #bosnia .bmeta b { font-family: 'Caveat', cursive; font-size: 24px; line-height: .8; margin-right: 2px; } #bosnia .bbar { margin: 9px 0 4px; } #bosnia .bcount { font-size: 17px; opacity: .8; } #bosnia .bcard.shut .bbar { opacity: .6; }
+#bosnia .bfly { width: 100%; box-sizing: border-box; margin-top: 12px; padding: 6px 12px 10px; font-size: 30px; font-size: clamp(26px, 9.6cqw, 34px); min-height: 58px; white-space: nowrap; } #bosnia .bfly.shut { font-family: 'Patrick Hand', cursive; font-weight: 400; font-size: 18px; white-space: normal; text-align: left; background: none; border-style: dashed; border-color: #8f8574; box-shadow: none; cursor: default; transform: none; color: #5d5447; } #bosnia .bfly .lk { width: 21px; height: 25px; flex: none; stroke: #7d7363; }
+#bosnia .bfly kbd { font: 400 15px/1.35 'Patrick Hand', cursive; padding: 0 7px 1px; margin: 4px -8px 0 2px; border-width: 1.6px; box-shadow: none; background: #fffaf0b0; } @container (max-width: 262px) { #bosnia .bfly kbd { display: none; } }
+#bosnia .bunder { display: flex; align-items: center; justify-content: space-between; min-height: 26px; padding: 4px 4px 0; font-size: 16px; } #bosnia .bkeys { opacity: .8; } #bosnia .bkeys kbd { font-size: 15px; padding: 0 5px; margin-right: 4px; border-width: 1.6px; box-shadow: none; } #bosnia .bfoot { margin-left: auto; } #bosnia .bfoot a { position: relative; color: #1a4fc0; } #bosnia .bfoot a::after { content: ''; position: absolute; inset: -12px -10px; }
+
+/* ---- leaving: a sheet of paper is drawn over the page ---- */
+#bosnia .bwipe { position: fixed; inset: -4vh -14vw; z-index: 30; background: var(--paper); border-right: 3px solid var(--ink); transform: translateX(-104%) skewX(-6deg); pointer-events: none; visibility: hidden; } #bosnia .bwipe.on { visibility: visible; pointer-events: auto; transform: skewX(-6deg); transition: transform .27s cubic-bezier(.5, .1, .3, 1); }
+#bosnia .bsay { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* title and postcard beside the map: in a low window (a small laptop, the site's frame) the painting on the card gives way */
+#bosnia.beside .bside { padding: 28px 0 8px; box-sizing: border-box; } #bosnia.beside .bside > *, #bosnia.beside .bcard > * { flex: none; }
+#bosnia.beside .bcard { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; } #bosnia.beside .bcard > .bpic { flex: 0 1 auto; min-height: 90px; }
+
+/* a tablet held upright, a narrow window: the postcard lies on its side under the map */
+#bosnia.tall .bside { left: 0; right: 0; width: auto; }
+#bosnia.tall .bhead { position: absolute; left: 22px; right: 22px; top: 24px; padding-left: 40px; display: flex; align-items: flex-end; gap: 46px; } #bosnia.tall h1 { font-size: clamp(54px, 9vw, 84px); } #bosnia.tall .bsub { margin: 0 0 4px; }
+#bosnia.tall .bcard { position: absolute; left: 0; right: 0; margin: 0 auto; bottom: 46px; width: min(720px, calc(100% - 64px)); box-sizing: border-box; rotate: -.5deg; display: grid; grid-template-columns: 46% 1fr; gap: 22px; align-items: center; } #bosnia.tall .bunder { position: absolute; right: 26px; bottom: 8px; gap: 26px; }
+
+@media (max-width: 620px) { #bosnia.tall .bhead { left: 14px; right: 14px; padding-left: 26px; gap: 24px; } #bosnia.tall .bcard { display: block; width: calc(100% - 28px); padding: 12px 14px 14px; } #bosnia.tall .bpic { aspect-ratio: auto; height: 104px; } #bosnia.tall .bstamp { width: 58px; } #bosnia.tall .btape.one { scale: .7; } }
+
+/* a phone on its side */
+#bosnia.short { --side: clamp(236px, 34.5vw, 316px); }
+#bosnia.short .bside { right: max(10px, env(safe-area-inset-right)); justify-content: center; } #bosnia.short .bcard { padding: 8px 12px 11px; border-width: 2px; rotate: .5deg; display: flex; flex-direction: column; max-height: calc(100% - 26px); box-sizing: border-box; } #bosnia.short .bcard > .btape { width: 78px; height: 22px; top: -11px; margin-left: -39px; }
+#bosnia.short .bpic { flex: 0 1 auto; min-height: 0; } #bosnia.short h2 { font-size: 30px; font-size: clamp(30px, 15.6cqw, 42px); line-height: 44px; } #bosnia.short .brow { margin-top: 0; } #bosnia.short .bwalk button { width: 44px; height: 44px; } #bosnia.short .bmeta { font-size: 15px; } #bosnia.short .bmeta b { font-size: 20px; } #bosnia.short .bbar { margin: 5px 0 1px; } #bosnia.short .brush { height: 11px; } #bosnia.short .bcount { font-size: 15px; } #bosnia.short .bfly { font-size: 24px; font-size: clamp(24px, 12.4cqw, 28px); min-height: 46px; margin-top: 7px; padding: 3px 10px 6px; } #bosnia.short .bfly.shut { font-size: 16px; }
+#bosnia.short .bhead { position: fixed; left: calc(8px + env(safe-area-inset-left)); top: 8px; padding: 11px 22px 7px 13px; background: var(--card); border: 2px solid var(--ink); border-radius: 5px 8px 4px 7px / 7px 4px 8px 5px; box-shadow: var(--sh1); rotate: -1.4deg; pointer-events: none; } #bosnia.short h1 { font-size: 40px; } #bosnia.short .bsub { display: none; } #bosnia.short .bunder { position: fixed; left: calc(15px + env(safe-area-inset-left)); top: 60px; padding: 0; font-size: 15px; min-height: 0; rotate: -1.4deg; } #bosnia.short .bfoot { opacity: 1; background: var(--card); padding: 2px 8px 3px; border-radius: 0 0 5px 7px; box-shadow: var(--sh1); } #bosnia.short .bkeys { display: none; }
+@media (max-height: 250px) { #bosnia.short .bstamp { display: none; } }      /* (it would lie over the arrow to the next town) */
+
+@media (prefers-reduced-motion: reduce) { #bosnia *, #bosnia .pin.up .pop { animation: none !important; transition: none !important; } }
+/* a tablet can show the map upright too: the note to turn it over is for the towns */
+@media (orientation: portrait) and (min-width: 600px) { html.onmap.touch #turn { display: none; } }

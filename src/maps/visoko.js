@@ -48,8 +48,10 @@ export default townModule({
     shots: [
       { t0: 0, t1: 7, from: V(30, 92, -90), to: V(40, 84, -70), lookFrom: V(0, 74, -120), lookTo: V(0, 20, 40) },
       { t0: 7, t1: 13.4, from: V(60, 30, 0), to: V(50, 22, 20), lookFrom: V(0, 40, -100), lookTo: V(24, 2, -50) },
-      { t0: 13.4, t1: 22, from: V(10, 12, 50), to: V(46, 12, 60), lookFrom: V(30, 1, 34), lookTo: V(-20, 4, 76) },
-      { t0: 22, t1: 26, from: V(-40, 22, 50), to: V(-56, 26, 48), lookFrom: V(-80, 4, 90), lookTo: V(-130, 10, 90) },
+      // the two rivers meet below, the footbridge, the shops, behind them the pyramid and the rainbow; then round to the mosque and the stalls
+      { t0: 13.4, t1: 22, from: V(46, 13.5, 82), to: V(41, 14, 98), lookFrom: V(-4, 11, 20), lookTo: V(-24, 6, 80) },
+      // at the end the whole of it: the labyrinth, the town, the Bosna, the pyramid and the rainbow
+      { t0: 22, t1: 26, from: V(-62, 21, 122), to: V(-76, 26, 116), lookFrom: V(-12, 16, 10), lookTo: V(-8, 24, -40) },
     ],
     cry: 'monastery-bell',
   },

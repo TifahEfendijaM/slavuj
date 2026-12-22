@@ -2,7 +2,8 @@
 import { Vector3, Mesh, MeshBasicMaterial, IcosahedronGeometry, SphereGeometry } from 'three';
 import { buildSarajevoWorld, sarajevoGroundY, TOWN_Y, CANNON } from './sarajevo-world.js';
 import { WORDS, ORDER, CULTURE } from './sarajevo-words.js';
-import { tag } from '../paper.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tag, paintGeo, washMat, addHull } from '../paper.js';
 import { createAutumnLeaves } from '../autumn-leaves.js';
 import art from '../../assets/journal-sarajevo.webp';
 
@@ -140,27 +141,28 @@ function updateTramAndCabins(dt, time, life, ctx) {
 }
 
 // The iftar cannon on Žuta tabija fires at sunset as the finale begins: a flash, a rolling cloud of smoke out over the town, the boom
-let cannonFired = false;
+let cannonFired = false, puffGeo = null, puffMat = null;
 const FIRE_AT = 1.9, ZT_Y = 30.0;
 function fireCannon(ctx) {
   const { yaw, el } = CANNON, dir = V(Math.cos(el) * Math.sin(yaw), Math.sin(el), Math.cos(el) * Math.cos(yaw));
   const mz = V(CANNON.x + Math.sin(yaw) * 0.25, ZT_Y + 0.8, CANNON.z + Math.cos(yaw) * 0.25).addScaledVector(dir, 1.0);
   ctx.audio.boom(1.4);
-  const sphere = new SphereGeometry(1, 14, 10), ico = new IcosahedronGeometry(1, 1);
-  for (const [col, size, life] of [['#fff3c4', 1.9, 0.32], ['#f6a23a', 1.3, 0.22]]) {
+  const sphere = new SphereGeometry(1, 14, 10);
+  for (const [col, size, life] of [['#fff3c4', 0.85, 0.3], ['#f6a23a', 0.55, 0.22]]) {
     const m = new Mesh(sphere, new MeshBasicMaterial({ color: col, transparent: true, depthWrite: false })); m.position.copy(mz).addScaledVector(dir, 0.5); ctx.scene.add(m);
     ctx.fx.push({ t: 0, life, step() { const q = this.t / this.life; m.scale.setScalar(0.3 + q * size); m.material.opacity = 1 - q; }, end() { ctx.scene.remove(m); } });
   }
-  for (let i = 0; i < 16; i++) {
-    const m = new Mesh(ico, new MeshBasicMaterial({ color: i % 3 ? '#efebe2' : '#d9d3c6', transparent: true, opacity: 0, depthWrite: false }));
-    m.position.copy(mz); m.rotation.set(Math.random() * 6, Math.random() * 6, 0); ctx.scene.add(m);
-    const v = dir.clone().multiplyScalar(5 + Math.random() * 7).add(V((Math.random() - 0.5) * 2.4, Math.random() * 1.2, (Math.random() - 0.5) * 2.4));
-    const s0 = 0.25 + Math.random() * 0.2, s1 = 1.1 + Math.random() * 1.5;
-    ctx.fx.push({ t: -i * 0.03, life: 6.5 + Math.random() * 2, step(dt) {
+  puffGeo ||= ['#f6f1e7', '#e2dacd'].map((col) => mergeGeometries([[0, 0, 0, 0.74], [0.58, -0.16, 0.14, 0.5], [-0.56, -0.1, -0.12, 0.54], [0.12, 0.46, -0.06, 0.5]].map(([x, y, z, r]) => paintGeo(new IcosahedronGeometry(r, 2).translate(x, y, z), { col, bleed: '#b9ada0', hatch: 0.2 }))));
+  puffMat ||= washMat('zuta');      // (the gun's own paint: at the finale it is there)
+  for (let i = 0; i < 13; i++) {      // (little clouds, drawn and painted like the smoke over the chimneys, strung out along the shot: small ones near the muzzle, bigger ones farther out)
+    const far = (i + 1) / 13, side = 0.8 + far * 4.5, m = new Mesh(puffGeo[i % 2], puffMat); addHull(m, 1.3);
+    m.position.copy(mz); m.rotation.set(0, i * 2.4, (i % 3 - 1) * 0.5); m.scale.setScalar(1e-3); ctx.scene.add(m);
+    const v = dir.clone().multiplyScalar(2 + far * 15).add(V((Math.random() - 0.5) * side, (Math.random() - 0.35) * side * 0.8, (Math.random() - 0.5) * side));
+    const s0 = 0.12 + Math.random() * 0.08, s1 = 0.3 + far * 0.62 + Math.random() * 0.2;
+    ctx.fx.push({ t: -i * 0.035, life: 5.5 + Math.random() * 2, step(dt) {
       if (this.t < 0) return;
       v.multiplyScalar(Math.exp(-1.7 * dt)); m.position.addScaledVector(v, dt); m.position.y += 0.3 * dt; m.position.x -= 0.25 * dt;      // slows, rises, drifts west on the evening breeze
-      m.scale.setScalar(s0 + (s1 - s0) * (1 - Math.exp(-this.t * 1.2)));
-      m.material.opacity = Math.min(1, this.t * 9) * 0.92 * Math.pow(Math.max(0, 1 - this.t / this.life), 1.3);
+      m.scale.setScalar((s0 + (s1 - s0) * (1 - Math.exp(-this.t * 1.2))) * sm(this.t * 9) * sm((this.life - this.t) / 2.2) + 1e-3); m.rotation.y += 0.12 * dt;
     }, end() { ctx.scene.remove(m); } });
   }
 }
@@ -238,11 +240,11 @@ export default {
     ],
     shots: [
       // 0 to 4.4 s: on Žuta tabija beside the iftar cannon as it fires into the sunset (at FIRE_AT)
-      { t0: 0, t1: 4.4, from: V(81.1, 31.3, -55.7), to: V(80.5, 31.6, -54.6), lookFrom: V(76.6, 30.9, -55.1), lookTo: V(71, 31.9, -51.5) },
+      { t0: 0, t1: 4.4, from: V(81.1, 31.3, -55.7), to: V(80.5, 31.6, -54.6), lookFrom: V(76.6, 30.9, -55.1), lookTo: V(71, 31.9, -54.2) },
       // 4.4 to 7.5 s: from above Žuta tabija, the smoke drifting, sky & low autumn sun colour over the valley
       { t0: 4.4, t1: 7.5, from: V(102, 43, -60), to: V(94, 40, -56), lookFrom: V(-10, 14, 14), lookTo: V(-56, 20, 26) },
-      // 7.5 to 13.4 s: high over the mahala roofs looking down on Baščaršija as golden light sweeps the town
-      { t0: 7.5, t1: 13.4, from: V(46, 44, -44), to: V(24, 30, -22), lookFrom: V(0, 8, 8), lookTo: V(2, 7, 2) },
+      // 7.5 to 13.4 s: high over the mahala roofs looking down on Baščaršija as golden light sweeps the town (ending where the fountain, the poplar and the mosque stand side by side)
+      { t0: 7.5, t1: 13.4, from: V(50, 42, -32), to: V(32, 23.5, 0), lookFrom: V(0, 8, 6), lookTo: V(-2, 7, 1) },
       // 13.4 to 22.8 s: Pigeon Square; at 15 s pigeons burst up & golden poplar leaves swirl together
       { t0: 13.4, t1: 22.8, from: V(16, 11.5, 11.0), to: V(-12, 13.5, 10.5), lookFrom: V(2, 9, -2), lookTo: V(5, 13, -5) },
       // 22.8 to 26 s: out over the Miljacka with the rolling tram & sunset down the valley
