@@ -1,6 +1,6 @@
 // Jahorina (winter): map module, 26 s alpenglow finale, moving chairlift & snow groomer, snowfall, and mountain sounds.
 import { Vector3 } from 'three';
-import { buildJahorinaWorld, jahorinaGroundY, PLATEAU_Y } from './jahorina-world.js';
+import { buildJahorinaWorld, dress, pose, jahorinaGroundY, PLATEAU_Y } from './jahorina-world.js';
 import { WORDS, ORDER, CULTURE } from './jahorina-words.js';
 import { createWinterSnow } from '../winter-snow.js';
 import art from '../../assets/journal-jahorina.webp';
@@ -34,6 +34,9 @@ function updateMountain(dt, time, life, ctx) {
   const { world, audio, running, nearGain } = ctx;
   const alive = life > 0.5;
   world.movers.length = 0;
+  if (!world.flakes && ctx.people) { world.flakes = dress(ctx.people.list); world.pose = pose(ctx.people.list); }
+  world.pose?.(dt, time, alive, ctx.asked?.id);      // (the skaters' stride, the woodcutter's axe)
+  if (alive) world.flakes?.forEach((f, i) => { f.m.position.y = 2.1 - ((time * 0.22 + 2.1 - f.y) % 2); f.m.rotation.y = Math.sin(time * 0.9 + i) * 0.5; });      // (the snow round the man who is cold)
 
   // Chairlift seats gliding smoothly up & down Ogorjelica once awake
   // (round the whole loop: up one side, round the top wheel, down the other, round the bottom wheel; the skiers ride it, see jahorina-world.js)
@@ -140,11 +143,11 @@ export default {
       // 0 to 7.5 s: Ogorjelica summit & alpenglow winter sky sweeping over the peaks
       { t0: 0, t1: 7.5, from: V(24, 44, 116), to: V(-18, 42, 114), lookFrom: V(0, 26, 76), lookTo: V(-12, 12, 10) },
       // 7.5 to 14 s: gliding down the Olympic ski run & moving chairlift
-      { t0: 7.5, t1: 14, from: V(28, 28, 72), to: V(24, 16, 28), lookFrom: V(-2, 18, 60), lookTo: V(0, 8, 14) },
+      { t0: 7.5, t1: 14, from: V(-21, 33, 80), to: V(-17, 16, 32), lookFrom: V(5, 19, 54), lookTo: V(8, 8, 12) },      // (from the west side: the piste, and the lift behind it)
       // 14 to 21 s: Poljice plaza, sledding hill & frozen pond as soft snow begins falling at 15 s
-      { t0: 14, t1: 21, from: V(18, 14, 18), to: V(56, 14, 18), lookFrom: V(0, 6, -2), lookTo: V(46, 5, -4) },
+      { t0: 14, t1: 21, from: V(8, 13, 14.5), to: V(54, 14, 18), lookFrom: V(-4, 6, -5), lookTo: V(46, 5, -4) },
       // 21 to 26 s: Planinarski dom, warm hearth fire, chimney smoke & snowy pines
-      { t0: 21, t1: 26, from: V(4, 14, 16), to: V(-4, 18, -22), lookFrom: V(-22, 8, -4), lookTo: V(-26, 12, -38) },
+      { t0: 21, t1: 26, from: V(2, 11, -13), to: V(20, 21, -33), lookFrom: V(-22, 7, -4), lookTo: V(-6, 14, 36) },      // (and at the end the whole mountain)
     ],
     climax(ctx) {
       snow?.show();

@@ -2,6 +2,10 @@
 // finale brings the town to life; then they walk, talk, sell, play, ride, paddle, applaud and wave.
 import * as THREE from 'three';
 import { paintGeo, washMat, addHull, tag, inkMaterial } from './paper.js';
+import * as small from './maps/small.js';
+import { BEASTS, part } from './beasts.js';
+import { nearest } from './rays.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 
@@ -111,14 +115,39 @@ const G = {
   neckScarf: new THREE.TorusGeometry(0.115, 0.042, 7, 14).rotateX(Math.PI / 2),
   uarm: cap(0.052, 0.2), farm: cap(0.048, 0.2),
   fes: new THREE.CylinderGeometry(0.085, 0.1, 0.13, 10), cap: new THREE.SphereGeometry(0.137, 10, 5, 0, Math.PI * 2, 0, 1.1), bloom: new THREE.IcosahedronGeometry(0.07, 0),
-  catBody: new THREE.SphereGeometry(1, 12, 10), catLeg: new THREE.CylinderGeometry(0.04, 0.035, 0.26, 6).translate(0, -0.13, 0), catTail: new THREE.CylinderGeometry(0.035, 0.05, 0.6, 6).translate(0, 0.3, 0), ear: new THREE.ConeGeometry(0.07, 0.14, 4),
-  box: new THREE.BoxGeometry(1, 1, 1), disc: new THREE.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2), rod: new THREE.CylinderGeometry(1, 1, 1, 6), ball: new THREE.IcosahedronGeometry(1, 1),
+  catBody: new THREE.SphereGeometry(1, 12, 10),
+  box: new THREE.BoxGeometry(1, 1, 1), disc: new THREE.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2), rod: new THREE.CylinderGeometry(1, 1, 1, 6), seat: new THREE.CylinderGeometry(1, 0.95, 1, 12), ball: new THREE.IcosahedronGeometry(1, 1),
   wheel: new THREE.TorusGeometry(0.34, 0.03, 6, 20).rotateY(Math.PI / 2), cone: new THREE.ConeGeometry(0.05, 0.17, 8), tube: cap(0.2, 2.5).rotateX(Math.PI / 2), tubeX: cap(0.2, 0.8).rotateZ(Math.PI / 2),
 };
+// a coffee cup standing on y = 0, open, a handle on its right side (-x): he holds it from the other side, so that nothing hides it
+const CUP = lathe([[0.001, 0], [0.036, 0], [0.04, 0.008], [0.056, 0.05], [0.064, 0.106], [0.067, 0.116], [0.06, 0.116], [0.056, 0.1], [0.05, 0.088], [0.001, 0.088]]), CUPEAR = new THREE.TorusGeometry(0.031, 0.0095, 6, 12, 4.0).rotateZ(Math.PI - 2.0);
+const CANGRIP = new THREE.TorusGeometry(0.095, 0.013, 5, 12, Math.PI).rotateY(Math.PI / 2), BASKET = lathe([[0.001, -0.5], [0.55, -0.5], [0.85, -0.2], [1, 0.3], [1.02, 0.5], [0.95, 0.5], [0.001, 0.3]]), RIM = new THREE.TorusGeometry(1, 0.05, 5, 16).rotateX(Math.PI / 2), POT = lathe([[0.001, 0], [0.075, 0], [0.112, 0.07], [0.105, 0.13], [0.07, 0.185], [0.085, 0.22], [0.07, 0.22], [0.055, 0.18], [0.001, 0.1]]);
+const SACK = small.hose([[0, 0, -0.27, 0.1], [0, 0.015, -0.14, 0.145], [0, 0, 0.06, 0.15], [0, -0.02, 0.2, 0.1], [0, -0.03, 0.27, 0.035], [0, -0.03, 0.33, 0.065]], { n: 10, m: 2, high: 0.86 });
+// a stick between two points, as a part to be welded
+const bar = (a, b, r, col, bleed) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), l = d.length(); return { geo: G.rod, col, bleed, m: new THREE.Matrix4().compose(A.addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l)), new THREE.Vector3(r, l, r)) }; };
+// who sits needs something to sit on: a stool where the town has no chair for them, or the ground (a blanket, the grass, the rim of a wall)
+const STOOL = ['blDraw', 'blDrum', 'bihPotter', 'jajFish', 'neuLifeguard', 'trvTailor', 'trvWriter', 'tuzAccordion', 'visAuthor'], GROUND = ['neuRead', 'jajGuitar', 'jajSing', 'sarRimSit'];
 const BLOCK = new THREE.MeshBasicMaterial();
 const UPY = new THREE.Vector3(0, 1, 0);
 const k = (rate, dt) => 1 - Math.exp(-rate * dt);
 const sm = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+// ---- hands that hold what they hold ----
+const rP = new THREE.Vector3(), rD = new THREE.Vector3(), rW = new THREE.Vector3(), rN = new THREE.Vector3(), rH = new THREE.Vector3(), rU = new THREE.Vector3(), rX = new THREE.Vector3(1, 0, 0), rM = new THREE.Matrix4(), rO = new THREE.Matrix4(), rQ = new THREE.Quaternion();
+// an arm bends so that its hand comes to a point of the chest's own space (as far as it reaches, 0.56 m from the shoulder); out: how far its elbow is held off the body (0: it hangs straight down)
+function reach(a, x, y, z, out = 0.5) {
+  rD.set(x - a.s * 0.2, y - 0.56, z); const l = Math.min(Math.max(rD.length(), 0.08), 0.565), bend = Math.PI - Math.acos((0.27 * 0.27 + 0.3 * 0.3 - l * l) / (2 * 0.27 * 0.3)); rD.normalize();
+  rH.set(0, -0.27 - 0.3 * Math.cos(bend), 0.3 * Math.sin(bend)).normalize();      // where the hand is when only the elbow bends; that plane is laid on the one through the shoulder, the point and the elbow's side
+  rW.set(a.s * out, -1, -0.25); rW.addScaledVector(rD, -rW.dot(rD)).normalize(); rN.crossVectors(rD, rW);
+  a.sh.quaternion.setFromRotationMatrix(rM.makeBasis(rN, rD, rW).multiply(rO.makeBasis(rX, rH, rU.set(0, -rH.z, rH.y)).transpose())); a.el.rotation.x = -bend;
+}
+// the same for a point of a thing (a group that belongs to the chest, the head or the whole figure), wherever it has got to
+function hold(p, i, thing, x, y, z, out) {
+  let g = thing; for (rP.set(x, y, z); g !== p.torso && g !== p.root; g = g.parent) rP.multiply(g.scale).applyQuaternion(g.quaternion).add(g.position);
+  if (g === p.root) rP.sub(p.hips.position).applyQuaternion(rQ.copy(p.torso.quaternion).invert());
+  reach(p.arms[i], rP.x, rP.y, rP.z, out);
+}
+const aim = (g, x, y, z) => g.quaternion.setFromUnitVectors(UPY, rD.set(x, y, z).normalize());      // a long thing, made along its own y, points that way
 
 export function createPeople(scene, world, R) {
   const pick = (a) => a[Math.floor(R() * a.length)], list = [], mats = {};
@@ -127,7 +156,7 @@ export function createPeople(scene, world, R) {
     const src = tag(tagName).source, d = first ? 0 : src ? pos.distanceTo(src) : 0;
     tag(tagName).subs.push({ box: new THREE.Box3().setFromCenterAndSize(pos.clone().setY(pos.y + 1), new THREE.Vector3(1, 2, 1)), ranges: [], hranges: [] });
     const tm = paintAt !== undefined ? { delay: paintAt, dur: 2.2 } : d < 5 ? { delay: 0, dur: 3.2 } : { delay: 2.6 + Math.min(d, 150) / 150 * 2.5, dur: 2.2 };
-    const T = tag(tagName); T.end = Math.max(T.end || 0, tm.delay + tm.dur); if (!tm.delay) T.nearEnd = Math.max(T.nearEnd || 0, tm.dur); return tm;
+    const T = tag(tagName); T.end = Math.max(T.end || 0, tm.delay + tm.dur); return tm;
   };
   const block = (x, y, z, w, h, d, data) => {
     const c = new THREE.Mesh(G.box, BLOCK); c.matrixAutoUpdate = false; c.matrix.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
@@ -135,12 +164,23 @@ export function createPeople(scene, world, R) {
   };
   // a painter for one figure: every part shares the figure's place and moment in the colouring wave
   const painter = (tagName, pos, radius = 2.6, first, paintAt) => {
-    const tm = timing(tagName, pos, first, paintAt), seed = [pos.x, pos.y + 1.2, pos.z];
-    return (geo, col, parent, x, y, z, bleed, otherTag) => {
-      const m = new THREE.Mesh(paintGeo(geo, { col, bleed: bleed ?? col, seed, radius, delay: tm.delay, dur: tm.dur, hatch: 0.5 }), matOf(otherTag || tagName));
+    const tm = timing(tagName, pos, first, paintAt), seed = [pos.x, pos.y + Math.min(1.2, radius / 2), pos.z], bake = (geo, col, bleed) => paintGeo(geo, { col, bleed: bleed ?? col, seed, radius, delay: tm.delay, dur: tm.dur, hatch: 0.5 });
+    const P = (geo, col, parent, x, y, z, bleed, otherTag) => {
+      const m = new THREE.Mesh(bake(geo, col, bleed), matOf(otherTag || tagName));
       m.position.set(x, y, z); addHull(m, 1.3); parent.add(m); return m;
     };
+    // many parts that do not move against each other, as one piece: { geo, col, bleed, m: where it is and how it is turned } (src/beasts.js)
+    P.weld = (parent, ...parts) => P.weldAs(tagName, parent, ...parts);
+    P.weldAs = (t, parent, ...parts) => {
+      const m = new THREE.Mesh(mergeGeometries(parts.flat(9).filter(Boolean).map((q) => { const g = bake(q.geo, q.col, q.bleed); return q.m ? g.applyMatrix4(q.m) : g; })), matOf(t));
+      addHull(m, 1.3); parent.add(m); return m;
+    };
+    return P;
   };
+  // the ground below a spot (what one stands on: no person, no animal), and whether the way there is free at the height of the knees
+  const ray = new THREE.Raycaster(), rayD = new THREE.Vector3(), rayO = new THREE.Vector3(), thing = (c) => !c.userData.person;
+  const groundAt = (x, y, z, up = 1.2, deep = 2.4) => { ray.set(rayO.set(x, y + up, z), rayD.set(0, -1, 0)); ray.far = up + deep; const h = nearest(ray, world.colliders, thing); return h ? h.point.y : null; };
+  const freeWay = (a, b, h) => { rayD.subVectors(b, a); const len = rayD.length(); if (len < 0.01) return true; ray.set(rayO.copy(a).setY(a.y + h), rayD.divideScalar(len)); ray.far = len; return !nearest(ray, world.colliders, thing); };
   const grp = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
   // a thin rod between two points
   const rod = (P, parent, a, b, r, col) => {
@@ -160,7 +200,7 @@ export function createPeople(scene, world, R) {
     if ((!gown || seated || winterTrousers || (skirtC && sc < 1) || o.coatTag || o.topTag) && o.kind !== 'girl' && o.kind !== 'raft' && o.kind !== 'sarNana') for (const s of [-1, 1]) {
       const hip = grp(hips, s * 0.09, 0, 0); P(G.thigh, legC, hip, 0, -0.2, 0);
       const knee = grp(hip, 0, -0.42, 0); P(G.calf, (skirtC && seated) || o.sport ? skin : bottom, knee, 0, -0.2, 0);      // (shorts: bare calves)
-      const f = P(G.foot, o.trunks ? skin : '#3a322c', knee, 0, -0.42, 0.06); f.rotation.x = Math.PI / 2;
+      const f = P(G.foot, o.trunks ? skin : '#3a322c', knee, 0, -0.42, 0.06); f.rotation.x = Math.PI / 2; f.visible = o.kind !== 'jahSkater';      // (his skates are drawn further down)
       legs.push({ hip, knee, foot: f });
     }
     const torso = grp(hips, 0, 0, 0);
@@ -221,19 +261,16 @@ export function createPeople(scene, world, R) {
     if (moving && o.to) { p.from = pos.clone(); p.to = new THREE.Vector3(o.to[0], o.y, o.to[1]); root.rotation.y = Math.atan2(p.to.x - p.from.x, p.to.z - p.from.z); }
     if (moving && o.to && o.dog) { p.loopS = 0; loopAt(p, 0); }
     if (seated || o.kind === 'raft') { hips.position.y = 0.5; for (const l of legs) { l.hip.rotation.x = -1.5; l.knee.rotation.x = o.kind === 'raft' ? 0.55 : 1.45; } }
+    if (STOOL.includes(o.kind)) P.weldAs('props', root, part(G.seat, '#9a6c42', 0, 0.385, -0.05, [0.19, 0.05, 0.17], undefined, '#5f3e24'), [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => part(G.rod, '#7d5633', x * 0.125, 0.18, -0.05 + z * 0.105, [0.018, 0.37, 0.018], [-z * 0.09, 0, x * 0.1], '#4d3320')));
+    if (GROUND.includes(o.kind)) { hips.position.y = 0.11; for (const l of legs) { l.hip.rotation.x = -1.45; l.knee.rotation.x = 0.1; } }
     if (o.kind === 'girl') torso.rotation.x = 0.5;
     if (o.kind === 'boy' && !o.kite) for (const [dx, dy, c] of [[0, 0.1, '#e0453a'], [0.07, 0.03, '#f2c230'], [-0.07, 0.04, '#f08fb0'], [0, -0.02, '#5a9148']]) P(G.bloom, c, arms[1].el, dx, -0.41 - dy, 0.02);
 
     if (o.dog) {       // the dog trots beside him on a leash
-      const d = p.dog = grp(root, 0.55, 0, 0.75), C = '#b9834a', C2 = '#8f5f30', P = painter('dog', pos);
-      const b = P(G.catBody, C, d, 0, 0.42, 0, C2); b.scale.set(0.17, 0.17, 0.36);
-      const hd = p.dogHead = grp(d, 0, 0.58, 0.36); const hm = P(G.catBody, C, hd, 0, 0, 0, C2); hm.scale.set(0.13, 0.13, 0.15);
-      const sn = P(G.catBody, '#f3e6cf', hd, 0, -0.03, 0.15); sn.scale.set(0.07, 0.06, 0.09);
-      p.dogJaw = grp(hd, 0, -0.07, 0.08); const jw = P(G.catBody, '#e8d3b4', p.dogJaw, 0, -0.008, 0.08, '#c9a882'); jw.scale.set(0.05, 0.022, 0.08);      // the lower jaw: it opens to bark
-      p.barkT = 9;
-      for (const s of [-1, 1]) { const e = P(G.catBody, C2, hd, s * 0.11, 0.03, -0.02); e.scale.set(0.035, 0.09, 0.06); }
-      p.dogLegs = [[0.09, 0.22], [-0.09, 0.22], [0.09, -0.22], [-0.09, -0.22]].map(([x, z]) => { const g = grp(d, x, 0.3, z); const m = P(G.catLeg, C, g, 0, 0, 0, C2); m.scale.y = 1.15; return g; });
-      p.dogTail = grp(d, 0, 0.5, -0.33); const tl = P(G.catTail, C, p.dogTail, 0, 0, 0, C2); tl.scale.set(0.8, 0.55, 0.8); p.dogTail.rotation.x = -0.9;
+      const d = p.dog = grp(root, 0.55, 0, 0.75), P = painter('dog', pos);
+      const hd = p.dogHead = grp(d, 0, 0.58, 0.36), jaw = p.dogJaw = grp(hd, 0, -0.07, 0.08), tl = p.dogTail = grp(d, 0, 0.5, -0.33); tl.rotation.x = -0.9; p.barkT = 9;
+      p.dogLegs = [[0.09, 0.22], [-0.09, 0.22], [0.09, -0.22], [-0.09, -0.22]].map(([x, z]) => grp(d, x, 0.3, z));
+      BEASTS.dog({ body: d, hd, jaw, tl, legs: p.dogLegs, weld: P.weld });
       rod(P, torso, [0.2, 0.08, 0.27], [0.55, -0.34, 1.0], 0.012, '#5a3a22');
       arms[1].sh.rotation.x = -0.5;
     }
@@ -243,10 +280,9 @@ export function createPeople(scene, world, R) {
       P(G.cone, '#d9a25a', w, 0, -0.03, 0.02, '#b97f3a').scale.setScalar(1.1);      // (gripped low in her fist, the scoops just above it)
       P(G.ball, '#f08fb0', w, 0, -0.14, 0.02).scale.setScalar(0.075); P(G.ball, '#f6e3b0', w, 0.01, -0.23, 0.02).scale.setScalar(0.062);
     }
-    if (o.kind === 'photo') {     // a camera held in both hands, lifted to the eye
-      const e = arms[1].el, cam = P(G.box, '#3a3632', e, -0.08, -0.34, -0.03, '#22201e'); cam.scale.set(0.22, 0.14, 0.1);
-      const lens = P(G.rod, '#6a6a68', e, -0.08, -0.34, -0.1); lens.scale.set(0.045, 0.07, 0.045); lens.rotation.x = Math.PI / 2;
-      for (const a of arms) a.sh.rotation.z = a.s * -0.3;
+    if (o.kind === 'photo' || o.kind === 'blPhoto') {     // a camera held in both hands, lifted to the eye
+      p.camera = grp(torso, 0, 0.87, 0.21);
+      P.weld(p.camera, part(G.box, '#3a3632', 0, 0, 0, [0.22, 0.14, 0.09], undefined, '#22201e'), part(G.box, '#5d5850', 0.01, 0.082, 0, [0.08, 0.03, 0.06]), part(G.seat, '#6a6a68', 0, 0, 0.075, [0.05, 0.07, 0.05], [Math.PI / 2, 0, 0], '#3d3c3a'), part(G.seat, '#2a2c30', 0, 0, 0.115, [0.04, 0.012, 0.04], [Math.PI / 2, 0, 0]));
     }
     if (o.kind === 'bike') {
       const F = '#b8452c', D = '#3a3632', P = painter('bike', pos);
@@ -258,10 +294,9 @@ export function createPeople(scene, world, R) {
       for (const a of arms) { a.sh.rotation.x = -1.05; a.sh.rotation.z = a.s * -0.1; }
     }
     if (o.kind === 'raft') {       // sitting in the kayak (built in world.js) with a double paddle
-      const pd = p.paddle = grp(torso, 0, 0.36, 0.5);       // the paddle is coloured with the paddler
+      const pd = p.paddle = grp(torso, 0, 0.36, 0.38);       // the paddle is coloured with the paddler
       rod(P, pd, [-1.05, 0, 0], [1.05, 0, 0], 0.018, '#3a3632');
       for (const s of [-1, 1]) { const bl = P(G.box, '#e8792e', pd, s * 1.15, 0, 0, '#c85a1e'); bl.scale.set(0.34, 0.2, 0.03); }
-      for (const a of arms) { a.sh.rotation.set(-0.85, 0, a.s * 0.3); a.el.rotation.x = -0.7; }
     }
     if (o.kind === 'swing') {      // the child's seat hangs from the bar and swings with her
       const pv = p.pivot = new THREE.Group(); pv.position.copy(pos); scene.add(pv); scene.remove(root); pv.add(root); root.position.set(0, -1.88 - 0.36 * sc, 0);
@@ -279,7 +314,11 @@ export function createPeople(scene, world, R) {
       for (const a of arms) { a.sh.rotation.set(-0.8, 0, a.s * -0.25); a.el.rotation.x = -0.75; }
       const hat = P(G.fes, '#c9b48a', head, 0, 0.13, 0, '#a8905a'); hat.scale.set(1.9, 0.5, 1.9);
     }
-    if (o.kind === 'drink') { p.cup = painter('coffee', pos)(G.fes, '#f8f4ea', root, 0.12, 0.66, 0.47, '#d9d2c2'); p.cup.scale.set(0.38, 0.45, 0.38); p.cup.rotation.x = Math.PI; }
+    if (o.kind === 'drink') {      // a red cup with a pale rim and dark coffee in it. Put down, it stands on the table before him, on its saucer if there is one: as near to him as there is a table under all of it
+      const c = p.cup = grp(root, 0, 0, 0), ry = o.ry || 0, top = (x, z) => ((groundAt(o.x + (x * Math.cos(ry) + z * Math.sin(ry)) * 1.05 * sc, o.y, o.z + (z * Math.cos(ry) - x * Math.sin(ry)) * 1.05 * sc) ?? -9) - o.y) / (1.05 * sc);
+      painter('coffee', pos).weld(c, part(CUP, '#d23a2a', 0, 0, 0, 1, undefined, '#96241a'), part(CUPEAR, '#d23a2a', -0.066, 0.06, 0, 1, undefined, '#96241a'), part(G.disc, '#fbf6ea', 0, 0.112, 0, [0.0685, 0.0685, 0.012], [Math.PI / 2, 0, 0], '#d9d0bd'), part(G.disc, '#3a2114', 0, 0.114, 0, [0.057, 0.057, 0.012], [Math.PI / 2, 0, 0], '#23130b'));
+      const z = [0.44, 0.47, 0.5, 0.53, 0.56, 0.59, 0.62].find((z) => [0, -0.045, 0.045].every((e) => Math.abs(top(0.12, z + e) - 0.72) < 0.25)); p.rest = z ? [0.12, top(0.12, z) + 0.004, z] : [0.12, 0.63, 0.47];
+    }
     if (o.kind === 'post') {      // a satchel on a strap, and a letter in the other hand
       const bag = P(G.box, '#7a4a26', hips, -0.25, 0.02, 0.02, '#5a3418'); bag.scale.set(0.1, 0.3, 0.32);
       rod(P, torso, [-0.2, 0.0, 0.05], [0.17, 0.64, 0.06], 0.014, '#5a3418');
@@ -342,12 +381,9 @@ export function createPeople(scene, world, R) {
       const KP = painter('kukuruz', pos);
       const corn = KP(G.ball, '#f0be2d', arms[0].el, 0, -0.34, 0.03, '#d49a1a'); corn.scale.set(0.042, 0.025, 0.042);
     }
-    if (o.kind === 'sarSweep') {
-      // broom parented to left forearm at the hand, angled down so right hand grips the upper shaft
-      const br = grp(arms[1].el, 0, -0.3, 0); br.rotation.set(0.35, 0, 0.35);
-      rod(P, br, [0, 0.45, 0], [0, -0.95, 0], 0.017, '#8c6a42');
-      const headB = P(G.box, '#c9a252', br, 0, -0.97, 0, '#9c7834'); headB.scale.set(0.38, 0.14, 0.09);
-      p.broom = br;
+    if (o.kind === 'sarSweep') {      // a broom in both hands: it swings from its upper end
+      const br = p.broom = grp(root, 0, 1.3, 0.2);
+      P.weld(br, bar([0, 0.05, 0], [0, -1.2, 0], 0.017, '#8c6a42', '#5d4529'), part(G.seat, '#8c4a2c', 0, -1.17, 0, [0.045, 0.07, 0.045]), part(small.BRISTLES, '#c9a252', 0, -1.3, 0, [0.42, 0.07, 0.24], [Math.PI / 2, 0, 0], '#9c7834'));
     }
     if (o.kind === 'sarHammer') {
       const h = grp(arms[0].el, 0, -0.3, 0);
@@ -362,13 +398,10 @@ export function createPeople(scene, world, R) {
         loaf.scale.set(0.15, 0.038, 0.15);
       }
     }
-    if (o.kind === 'sarWaiter') {
-      const tr = grp(arms[0].el, 0.06, -0.32, 0.06); tr.rotation.x = Math.PI / 2;
-      const tray = P(G.disc, '#c48d56', tr, 0, 0, 0, '#9a6838'); tray.scale.set(0.105, 0.105, 0.014);
-      const DP = painter('dzezva', pos);
-      const pot = DP(G.fes, '#c97848', tr, 0, 0.02, -0.06, '#99522c'); pot.scale.set(0.45, 0.62, 0.45); pot.rotation.x = -Math.PI / 2;
-      rod(DP, tr, [0, 0.02, -0.07], [0.13, 0.02, -0.11], 0.007, '#99522c');
-      p.tray = tr;
+    if (o.kind === 'sarWaiter') {      // the tray on his open hand, level, the pot and a cup on it
+      const tr = p.tray = grp(torso, -0.32, 0.62, 0.24);
+      P.weld(tr, part(G.seat, '#c48d56', 0, 0, 0, [0.15, 0.016, 0.15], undefined, '#9a6838'), part(G.seat, '#f8f4ea', -0.07, 0.03, 0.04, [0.03, 0.045, 0.03], [Math.PI, 0, 0], '#d2cbb8'));
+      painter('dzezva', pos).weld(tr, part(G.fes, '#c97848', 0.02, 0.05, -0.01, [0.45, 0.62, 0.45], undefined, '#99522c'), bar([0.05, 0.07, -0.01], [0.18, 0.1, -0.01], 0.008, '#99522c'));
       if (o.loop) p.loopPts = o.loop.map(([x, z]) => new THREE.Vector3(x, o.y, z));
     }
     if (o.kind === 'sarChestnutSell') {
@@ -387,7 +420,7 @@ export function createPeople(scene, world, R) {
     if (o.kind === 'sarUmbrellaWait') {
       // closed umbrella hanging cleanly from her bent right hand/wrist; coloured ONLY by 'kisobran'
       const UP = painter('kisobran', pos);
-      const ug = p.umb = grp(arms[0].el, 0, -0.3, 0.01); ug.rotation.set(0.25, 0, 0);
+      const ug = p.umb = grp(arms[0].el, 0, -0.3, 0.01); ug.rotation.set(1.55, 0, 0);
       rod(UP, ug, [0, 0.02, 0], [0, -0.78, 0], 0.013, '#4a382c');
       const furled = UP(G.cone, '#2f5878', ug, 0, -0.44, 0, '#1f3e58'); furled.scale.set(0.95, 3.6, 0.95); furled.rotation.x = Math.PI;
       const hook = UP(G.box, '#4a382c', ug, 0, 0.04, -0.03, '#33261d'); hook.scale.set(0.022, 0.055, 0.075);
@@ -423,15 +456,9 @@ export function createPeople(scene, world, R) {
       p.isTramDriver = true;
     }
     // ---- Jajce spring activities ----
-    if (o.kind === 'jajBinoc') {
-      const BP = painter('dvogled', pos);
-      const bg = grp(arms[0].el, -0.05, -0.30, 0.03);
-      for (const sx of [-0.045, 0.045]) {
-        const tube = BP(G.rod, '#33363b', bg, sx, 0, 0.07, '#222428');
-        tube.scale.set(0.032, 0.14, 0.032); tube.rotation.x = Math.PI / 2;
-      }
-      const bridge = BP(G.box, '#4a4e54', bg, 0, 0, 0.05, '#2f3236');
-      bridge.scale.set(0.07, 0.025, 0.035);
+    if (o.kind === 'jajBinoc') {      // the glasses at her eyes, a hand on either side
+      p.glasses = grp(head, 0, 0.02, 0.135);
+      painter('dvogled', pos).weld(p.glasses, [-0.045, 0.045].flatMap((x) => [part(G.seat, '#33363b', x, 0, 0.05, [0.03, 0.1, 0.03], [Math.PI / 2, 0, 0], '#222428'), part(G.seat, '#3f434a', x * 1.1, 0, 0.125, [0.04, 0.07, 0.04], [Math.PI / 2, 0, 0], '#222428')]), part(G.box, '#4a4e54', 0, 0, 0.06, [0.07, 0.028, 0.045], undefined, '#2f3236'));
     }
     if (o.kind === 'jajHiker') {
       const RP = painter('ruksak', pos);
@@ -442,34 +469,29 @@ export function createPeople(scene, world, R) {
       const pocket = RP(G.box, '#a84422', torso, 0, 0.20, -0.33, '#7d2f16');
       pocket.scale.set(0.22, 0.18, 0.06);
     }
-    if (o.kind === 'jajMiller') {
-      const VP = painter('vreca', pos);
-      const sk = VP(G.catBody, '#dfd3b8', torso, 0.12, 0.56, -0.04, '#bfb090');
-      sk.scale.set(0.22, 0.24, 0.36); sk.rotation.z = -0.35;
+    if (o.kind === 'jajMiller') {      // a white cap and a white apron, dusty with flour, and a full sack on his shoulder, tied at the neck
+      const W = '#f7f3e8', D = '#cfc6b2'; P.weld(head, part(G.cap, W, 0, 0.045, 0, [1.1, 0.95, 1.1], undefined, D), part(G.seat, W, 0, 0.165, 0, [0.155, 0.075, 0.155], undefined, D));
+      P.weld(torso, part(G.box, W, 0, 0.33, 0.15, [0.22, 0.3, 0.02], [0.03, 0, 0], D), part(G.box, W, 0, 0.17, 0.125, [0.34, 0.05, 0.03], undefined, D), [-1, 1].map((s) => bar([s * 0.1, 0.47, 0.15], [s * 0.1, 0.64, 0.07], 0.012, W, D)));
+      P.weld(hips, part(G.box, W, 0, -0.1, 0.125, [0.34, 0.5, 0.022], [-0.05, 0, 0], D));
+      p.sack = grp(torso, -0.27, 0.745, -0.05); painter('vreca', pos).weld(p.sack, { geo: SACK, col: '#cfab72', bleed: '#97733f' }, part(RIM, '#8c5a32', 0, -0.03, 0.265, 0.045, [Math.PI / 2, 0, 0]));
     }
-    if (o.kind === 'jajFish') {
-      const UP = painter('udica', pos);
-      const rodG = p.rod = grp(arms[0].el, 0, -0.30, 0.02);
-      rod(UP, rodG, [0, 0, 0], [0, 0.45, 2.3], 0.014, '#7d5a34');
-      rod(UP, rodG, [0, 0.45, 2.3], [0, -1.65, 2.55], 0.005, '#d8e4ea');
-      const bob = UP(G.ball, '#d94232', rodG, 0, -1.52, 2.55, '#a82c20');
-      bob.scale.set(0.045, 0.075, 0.045);
+    if (o.kind === 'jajFish') {      // a rod held in both hands, out over the water, a line and a float on it
+      const UP = painter('udica', pos), rodG = p.rodG = grp(torso, -0.04, 0.38, 0.5);
+      UP.weld(rodG, bar([0, -0.17, -0.34], [0, 0.95, 1.9], 0.016, '#7d5a34', '#4f361c'), bar([0, 0.95, 1.9], [0, -1.28, 2.02], 0.007, '#5d6b72'), part(G.ball, '#d94232', 0, -1.24, 2.02, [0.055, 0.09, 0.055], undefined, '#a82c20'));
     }
-    if (o.kind === 'jajGarden') {
-      const WP = painter('zalijevati', pos);
-      const can = grp(arms[0].el, 0, -0.32, 0.05);
-      const body = WP(G.rod, '#4f8a68', can, 0, -0.06, 0.08, '#38694c'); body.scale.set(0.11, 0.22, 0.11);
-      rod(WP, can, [0, -0.10, 0.16], [0, 0.04, 0.38], 0.018, '#4f8a68');
-      const rose = WP(G.cone, '#c9a648', can, 0, 0.05, 0.40, '#9c7c2c'); rose.scale.set(0.55, 0.45, 0.55); rose.rotation.x = Math.PI / 2;
+    if (o.kind === 'jajGarden') {      // a watering can, held by the handle on top; out of its rose the water falls
+      const WP = painter('zalijevati', pos), cn = p.can = grp(torso, -0.17, 0.3, 0.4), up = new THREE.Vector3(0, 0.21, 0.26).normalize();
+      WP.weld(cn, part(G.seat, '#4f8a68', 0, -0.19, 0.02, [0.11, 0.2, 0.11], [Math.PI, 0, 0], '#38694c'), [-0.095, -0.28].map((y) => part(RIM, '#3b6e52', 0, y, 0.02, 0.11, undefined, '#274c38')), part(CANGRIP, '#3b6e52', 0, -0.1, 0.02, 1, undefined, '#274c38'), bar([0, -0.24, 0.1], [0, -0.03, 0.36], 0.019, '#4f8a68', '#38694c'), { geo: G.cone, col: '#c9a648', bleed: '#9c7c2c', m: new THREE.Matrix4().compose(new THREE.Vector3(0, -0.015, 0.378), new THREE.Quaternion().setFromUnitVectors(UPY, up.negate()), new THREE.Vector3(1.1, 0.5, 1.1)) });
+      for (let i = 0; i < 3; i++) R();      // (as many throws of the dice as the woman took who used to stand here: whoever comes after him keeps his clothes)
+      p.drops = Array.from({ length: 7 }, (_, i) => { const d = WP(G.ball, i % 2 ? '#8fd0ee' : '#5fb4e4', root, 0, 0, 0, '#3f8fc4'); d.scale.set(0.014, 0.026, 0.014); return d; });
     }
     if (o.kind === 'jajGuitar') {
       const GP = painter('gitara', pos);
-      const gg = p.guitar = grp(torso, 0.04, 0.22, 0.24);
+      const gg = p.guitar = grp(torso, 0.08, 0.25, 0.15);
       gg.rotation.set(0.08, 0.15, -0.32);
-      const lo = GP(G.disc, '#c97e38', gg, -0.08, 0, 0, '#965820'); lo.scale.set(0.17, 0.19, 0.065);
-      const up = GP(G.disc, '#c97e38', gg, 0.08, 0.04, 0, '#965820'); up.scale.set(0.13, 0.14, 0.065);
-      const hole = GP(G.disc, '#3a2416', gg, 0.01, 0.01, 0.036, '#22140c'); hole.scale.set(0.055, 0.055, 0.008);
-      rod(GP, gg, [0.16, 0.06, 0], [0.56, 0.16, 0], 0.024, '#5e3a20');
+      const gi = grp(gg, -0.02, 0.015, 0), on = (geo, col, x, y, z, w, h, d, bleed) => GP(geo, col, gi, x, y, z, bleed).scale.set(w, h, d); gi.rotation.z = -1.33;      // (its neck goes up in here, and lies across him)
+      on(small.GUITAR, '#cf8840', 0, 0, 0, 0.36, 0.46, 0.075, '#965820'); on(G.disc, '#3a2416', 0, 0.05, 0.036, 0.05, 0.05, 0.008, '#22140c'); on(G.box, '#5e3a20', 0, -0.11, 0.042, 0.13, 0.024, 0.014, '#3c2412');
+      on(G.box, '#5e3a20', 0, 0.38, 0.034, 0.044, 0.42, 0.022, '#3c2412'); on(G.box, '#5e3a20', 0, 0.635, 0.028, 0.064, 0.1, 0.02, '#3c2412'); for (const x of [-0.012, 0, 0.012]) on(G.box, '#f3ead6', x, 0.24, 0.05, 0.003, 0.7, 0.003, '#cbbd9c');
     }
     // ---- Jahorina winter figures (all brand-new jah* kinds) ----
     if (o.kind === 'jahThrow') {
@@ -477,16 +499,12 @@ export function createPeople(scene, world, R) {
       const sb = p.snowball = GP(G.ball, '#f4f8fc', arms[0].el, 0, -0.32, 0.03, '#c8d6e6'); sb.scale.setScalar(0.068);
     }
     if (o.kind === 'jahChop') {
-      const AP = painter('sjekira', pos);
-      const ax = grp(arms[0].el, 0, -0.3, 0);
-      rod(AP, ax, [0, 0, -0.05], [0, 0, 0.56], 0.018, '#7a5434');
-      const bl = AP(G.box, '#586068', ax, 0, 0.04, 0.54, '#363c42'); bl.scale.set(0.04, 0.2, 0.14);
+      const ax = p.axe = grp(torso, 0, 0.2, 0.25);
+      painter('sjekira', pos).weld(ax, bar([0, 0, -0.06], [0, 0, 0.56], 0.018, '#7a5434', '#4e351f'), { geo: small.AXE, col: '#6b7680', bleed: '#363c42', m: new THREE.Matrix4().compose(new THREE.Vector3(0, -0.065, 0.5), new THREE.Quaternion(0.5, 0.5, 0.5, 0.5), new THREE.Vector3(0.2, 0.17, 0.035)) });      // (its edge goes ahead when he strikes)
     }
-    if (o.kind === 'jahShovel') {
-      const SP = painter('lopata', pos);
-      const sh = p.shovel = grp(root, 0, 0, 0.52);
-      rod(SP, sh, [0, 1.05, -0.22], [0, 0.08, 0.22], 0.018, '#7a5434');
-      const scoop = SP(G.box, '#b84834', sh, 0, 0.08, 0.30, '#8a3222'); scoop.scale.set(0.36, 0.04, 0.28); scoop.rotation.x = 0.25;
+    if (o.kind === 'jahShovel') {      // both hands on the shaft: one at its end, one further down
+      p.shovel = grp(root, 0, 0, 0);
+      painter('lopata', pos).weld(p.shovel, bar([0, 1.28, 0.2], [0, 0.08, 0.84], 0.018, '#7a5434', '#4e351f'), bar([-0.07, 1.29, 0.195], [0.07, 1.29, 0.195], 0.018, '#7a5434'), part(G.box, '#b84834', 0, 0.075, 0.95, [0.38, 0.03, 0.3], [0.2, 0, 0], '#8a3222'), part(G.box, '#b84834', 0, 0.115, 0.81, [0.38, 0.1, 0.03], [0.2, 0, 0], '#8a3222'));
     }
     if (o.kind === 'jahSledRide') {
       const KP = painter(o.sledTag || 'sanke', pos);
@@ -511,8 +529,8 @@ export function createPeople(scene, world, R) {
     if (o.kind === 'jahSkater') {
       const BP = painter('klizaljke', pos);
       for (const l of legs) {
-        const boot = BP(G.box, '#f2eee6', l.knee, 0, -0.40, 0.05, '#c8c2b6'); boot.scale.set(0.095, 0.14, 0.22);
-        const blade = BP(G.box, '#788490', l.knee, 0, -0.49, 0.06, '#48525c'); blade.scale.set(0.018, 0.04, 0.26);
+        BP(small.hose([[0, -0.27, 0, 0.088], [0, -0.37, 0, 0.082], [0, -0.42, 0.05, 0.068], [0, -0.435, 0.15, 0.048]], { n: 8 }), '#b5503a', l.knee, 0, 0, 0, '#74281c');      // (not white: they stand on snow and ice)
+        const blade = BP(G.box, '#788490', l.knee, 0, -0.505, 0.05, '#48525c'); blade.scale.set(0.022, 0.045, 0.3);
       }
       if (o.orbit) p.orbit = o.orbit;
     }
@@ -543,9 +561,8 @@ export function createPeople(scene, world, R) {
     }
     // ---- Travnik summer activities ----
     if (o.kind === 'trvWaitress') {
-      const tr = grp(arms[0].el, 0.06, -0.32, 0.06); tr.rotation.x = Math.PI / 2;
-      const tray = P(G.disc, '#c99358', tr, 0, 0, 0, '#996a38'); tray.scale.set(0.11, 0.11, 0.014);
-      const gl = P(G.rod, '#f5db4c', tr, 0, 0.02, -0.05, '#c9ae26'); gl.scale.set(0.032, 0.08, 0.032); gl.rotation.x = Math.PI / 2;
+      p.tray = grp(torso, -0.32, 0.62, 0.24);
+      P.weld(p.tray, part(G.seat, '#c99358', 0, 0, 0, [0.16, 0.016, 0.16], undefined, '#996a38'), [[-0.05, 0.05, '#f5db4c'], [0.06, -0.03, '#e8663c']].map(([x, z, c]) => part(G.seat, c, x, 0.058, z, [0.035, 0.1, 0.035], [Math.PI, 0, 0])));
     }
     if (o.kind === 'trvChef') {
       const hat = P(G.rod, '#faf8f2', head, 0, 0.24, 0, '#dcd8ce'); hat.scale.set(0.13, 0.22, 0.13);
@@ -553,17 +570,20 @@ export function createPeople(scene, world, R) {
       const sp = grp(arms[0].el, 0, -0.30, 0);
       rod(P, sp, [0, 0, -0.02], [0, 0, 0.34], 0.012, '#7d5634');
     }
+    if (o.kind === 'trvTailor') {      // a piece of cloth on his knees, a needle and a thread
+      P.weld(torso, part(G.box, '#3f78b0', 0, 0.1, 0.3, [0.37, 0.03, 0.42], undefined, '#2a527a'), part(G.box, '#3f78b0', 0, -0.06, 0.515, [0.37, 0.33, 0.028], [-0.05, 0, 0], '#2a527a'), part(G.box, '#f2d27a', 0, -0.2, 0.533, [0.37, 0.03, 0.01]));
+      p.thread = grp(torso, 0.02, 0.115, 0.34); P(G.rod, '#f6efdf', p.thread, 0, 0.5, 0, '#cbbd9c').scale.set(0.005, 1, 0.005);
+      p.needle = grp(torso, 0, 0, 0); rod(P, p.needle, [0, -0.02, 0], [0, 0.1, 0], 0.006, '#aeb8c2');
+    }
     if (o.kind === 'trvWriter') {
       const PP = painter('pero', pos);
       const q = grp(arms[0].el, 0, -0.30, 0.02);
-      rod(PP, q, [0, 0, 0], [0.06, 0.24, 0.10], 0.009, '#f7f4ec');
-      const fl = PP(G.box, '#ffffff', q, 0.05, 0.18, 0.08, '#dde2e8'); fl.scale.set(0.05, 0.16, 0.015);
+      const fl = PP(small.QUILL, '#f4f7fc', q, 0.035, 0.0, 0.13, '#9db4d6'); fl.scale.set(0.11, 0.01, 0.36); fl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0.25, 0.08, 0.94).normalize());      // (upright: his arm lies along the table)
     }
     if (o.kind === 'trvShepherd') {
       const SP = painter('stap', pos);
-      const st = grp(arms[0].el, 0, -0.28, 0.03);
-      rod(SP, st, [0, 0.65, 0], [0, -0.92, 0], 0.020, '#7a5430');
-      const hk = SP(G.box, '#7a5430', st, 0, 0.68, 0.05, '#593b1f'); hk.scale.set(0.04, 0.05, 0.12);
+      const st = grp(arms[0].el, 0, -0.28, 0.03); st.rotation.set(1.23, 0, 0.16);      // (upright beside him, whatever his arm does)
+      SP(small.hose([[0, -1.08, 0, 0.022], [0, -0.2, 0, 0.026], [0, 0.6, 0, 0.026], [0, 0.76, 0.03, 0.026], [0, 0.83, 0.12, 0.025], [0, 0.79, 0.21, 0.023], [0, 0.7, 0.24, 0.02]], { n: 7 }), '#b0713a', st, 0, 0, 0, '#6f4120');
     }
     if (o.kind === 'trvVizier') {
       const turb = P(G.ball, '#f5efe2', head, 0, 0.18, 0, '#d9d0be'); turb.scale.set(0.21, 0.14, 0.21);
@@ -591,10 +611,7 @@ export function createPeople(scene, world, R) {
     if (o.kind === 'neuRead') {
       const BP = o.bookTag ? painter(o.bookTag, pos, undefined, false, o.bookAt) : P;
       const bk = p.book = grp(torso, 0, 0.42, 0.38); bk.rotation.x = -0.48;
-      const lft = BP(G.box, '#f6f1e4', bk, -0.11, 0, 0, '#dcd4c0'); lft.scale.set(0.20, 0.26, 0.02); lft.rotation.y = 0.22;
-      const rgt = BP(G.box, '#f6f1e4', bk, 0.11, 0, 0, '#dcd4c0'); rgt.scale.set(0.20, 0.26, 0.02); rgt.rotation.y = -0.22;
-      const cov = BP(G.box, o.bookCol || '#2b78a8', bk, 0, 0, -0.014, '#1b5478'); cov.scale.set(0.42, 0.28, 0.012);
-      for (const a of arms) { a.sh.rotation.set(-0.85, 0, a.s * -0.18); a.el.rotation.x = -0.85; }
+      BP.weld(bk, part(G.box, '#f6f1e4', -0.11, 0, 0, [0.2, 0.26, 0.02], [0, 0.22, 0], '#dcd4c0'), part(G.box, '#f6f1e4', 0.11, 0, 0, [0.2, 0.26, 0.02], [0, -0.22, 0], '#dcd4c0'), part(G.box, o.bookCol || '#2b78a8', 0, 0, -0.014, [0.42, 0.28, 0.012], undefined, '#1b5478'));
     }
     if (o.kind === 'neuFan') {
       const fn = p.fan = grp(arms[1].el, 0, -0.32, 0.06);
@@ -614,10 +631,8 @@ export function createPeople(scene, world, R) {
       }
       if (o.orbit) p.orbit = o.orbit;
     }
-    if (o.kind === 'neuLifeguard') {
-      const tube = P(G.box, '#d9382c', torso, 0, 0.24, 0.30, '#a3241c'); tube.scale.set(0.54, 0.10, 0.11);
-      arms[0].sh.rotation.set(-2.2, 0, -0.35); arms[0].el.rotation.x = -1.25;
-      arms[1].sh.rotation.set(-0.7, 0, 0.12); arms[1].el.rotation.x = -0.6;
+    if (o.kind === 'neuLifeguard') {      // the rescue tube on his lap, a hand over his eyes against the sun
+      P(G.tubeX, '#f0862e', torso, 0, 0.15, 0.3, '#b85a16').scale.set(0.42, 0.3, 0.3);
     }
     if (o.kind === 'neuSailor') {
       rod(P, arms[0].el, [0, -0.3, 0], [0, -0.3, -0.55], 0.018, '#7a5230');
@@ -626,82 +641,70 @@ export function createPeople(scene, world, R) {
       const gl = P(G.rod, '#f2da5e', arms[1].el, 0, -0.32, 0.06, '#d4b838'); gl.scale.set(0.038, 0.11, 0.038);
     }
     // ---- Banja Luka figures (all brand-new bl* kinds) ----
-    if (o.kind === 'blDajak') {
+    if (o.kind === 'blDajak') {      // his pole goes down into the water past the side of the boat
       const MP = o.poleTag ? painter(o.poleTag, pos, undefined, false, o.poleAt) : P;
-      const pole = p.pole = grp(torso, 0.24, 0.36, 0.18);
-      rod(MP, pole, [0, 1.35, 0.28], [0, -2.15, -0.65], 0.028, '#a67b48');
-      const tip = MP(G.cone, '#5a6066', pole, 0, -2.2, -0.68, '#363b40'); tip.scale.set(0.55, 1.2, 0.55); tip.rotation.x = Math.PI;
+      p.pole = grp(torso, 0.3, 0.36, 0.22); MP.weld(p.pole, bar([0, -2.6, 0], [0, 0.85, 0], 0.036, '#a67b48', '#6f4d28'), part(G.cone, '#5a6066', 0, -2.66, 0, [0.8, 1.2, 0.8], [Math.PI, 0, 0], '#363b40'));
     }
     if (o.kind === 'blViolin') {
       const VP = o.violinTag ? painter(o.violinTag, pos) : P;
-      const vl = grp(torso, -0.14, 0.62, 0.28); vl.rotation.set(0.15, 0.45, 0.25);
-      VP(G.disc, '#9c4c24', vl, 0, 0, 0, '#6e3214').scale.set(0.11, 0.17, 0.05);
-      rod(VP, vl, [0, 0.14, 0], [0, 0.42, 0], 0.018, '#4a2614');
-      rod(VP, arms[1].el, [0, -0.3, -0.04], [0, -0.3, 0.52], 0.010, '#d8be8a');
+      const vl = grp(torso, -0.204, 0.687, 0.269); vl.rotation.set(-1.068, 0.33, 2.233);      // (under her chin)
+      VP(small.VIOLIN, '#a9562a', vl, 0, 0, 0, '#6e3214').scale.set(0.22, 0.36, 0.05); rod(VP, vl, [0, 0.14, 0.012], [0, 0.41, 0.012], 0.014, '#3b2014');      // the body and the neck, its scroll, what the strings lie on, the strings and the two holes
+      VP(G.ball, '#3b2014', vl, 0, 0.425, 0.01, '#24120a').scale.set(0.022, 0.026, 0.026); VP(G.box, '#3b2014', vl, 0, 0.17, 0.032, '#24120a').scale.set(0.03, 0.24, 0.012); VP(G.box, '#3b2014', vl, 0, -0.125, 0.032, '#24120a').scale.set(0.036, 0.09, 0.014);
+      VP(G.box, '#e6cfa0', vl, 0, -0.045, 0.036, '#b0925a').scale.set(0.07, 0.012, 0.026); for (const x of [-0.009, 0, 0.009]) VP(G.box, '#f3ead6', vl, x, 0.09, 0.05, '#cbbd9c').scale.set(0.003, 0.5, 0.003);
+      for (const x of [-0.055, 0.055]) { const f = VP(G.box, '#2c130a', vl, x, -0.04, 0.026, '#1a0a05'); f.scale.set(0.01, 0.075, 0.006); f.rotation.z = x * 3; }
+      p.bow = grp(vl, -0.3, 0, 0.078); rod(VP, p.bow, [-0.03, 0, 0], [0.52, 0, 0.012], 0.008, '#8a5a30'); rod(VP, p.bow, [0, 0, -0.018], [0.51, 0, -0.012], 0.004, '#f3ead6');      // (its end in her other hand)
     }
-    if (o.kind === 'blDrum') {
-      const DP = o.drumTag ? painter(o.drumTag, pos) : P;
-      const dr = DP(G.rod, '#cc3e32', root, 0, 0.56, 0.56, '#96281e'); dr.scale.set(0.32, 0.42, 0.32);
-      const topD = DP(G.disc, '#f4eedc', root, 0, 0.78, 0.56, '#d8d0be'); topD.scale.set(0.31, 0.31, 0.02); topD.rotation.x = Math.PI / 2;
-      for (const a of arms) rod(DP, a.el, [0, -0.3, 0], [0, -0.3, 0.34], 0.012, '#d8be8a');
+    if (o.kind === 'blDrum') {      // the drum on its three legs between his knees, a stick in each hand
+      const DP = o.drumTag ? painter(o.drumTag, pos) : P; for (const l of legs) l.hip.rotation.z = (l === legs[0] ? -1 : 1) * 0.75;
+      DP.weld(root, part(G.seat, '#cc3e32', 0, 0.56, 0.56, [0.32, 0.42, 0.32], [Math.PI, 0, 0], '#96281e'), part(G.seat, '#f4eedc', 0, 0.774, 0.56, [0.31, 0.02, 0.31], undefined, '#d8d0be'), [0.36, 0.765].map((y) => part(RIM, '#e3c36a', 0, y, 0.56, 0.318, undefined, '#a98a3a')), [0.5, 2.6, 4.7].map((a) => bar([Math.sin(a) * 0.26, 0.4, 0.56 + Math.cos(a) * 0.26], [Math.sin(a) * 0.34, 0, 0.56 + Math.cos(a) * 0.34], 0.015, '#8a949e', '#59616a')));
+      p.sticks = [-1, 1].map((s) => { const g = grp(torso, s * 0.2, 0.42, 0.3); g.rotation.order = 'YXZ'; DP.weld(g, bar([0, 0, -0.07], [0, 0, 0.32], 0.012, '#d8be8a', '#a08850'), part(G.ball, '#d8be8a', 0, 0, 0.33, 0.02)); return g; });
     }
     if (o.kind === 'blTrumpet') {
       const TP2 = o.trumpetTag ? painter(o.trumpetTag, pos) : P;
       const tr = grp(head, 0, -0.06, 0.14);
-      rod(TP2, tr, [0, 0, 0], [0, 0.04, 0.44], 0.02, '#e8bc38');
-      const bell = TP2(G.cone, '#e8bc38', tr, 0, 0.05, 0.50, '#b88e1e'); bell.scale.set(1.4, 1.4, 1.4); bell.rotation.x = -Math.PI / 2;
+      TP2(small.hose([[0, 0, 0, 0.02], [0, 0.005, 0.05, 0.014], [0, 0.03, 0.34, 0.016], [0, 0.035, 0.42, 0.03], [0, 0.04, 0.47, 0.06], [0, 0.042, 0.5, 0.1]], { n: 10, round: 0.1 }), '#e8bc38', tr, 0, 0, 0, '#a87c14');      // the tube with its bell, the loop under it, three valves
+      TP2(small.hose([[0, 0.012, 0.1, 0.012], [0, -0.05, 0.09, 0.012], [0, -0.075, 0.13, 0.012], [0, -0.065, 0.3, 0.012], [0, -0.03, 0.34, 0.012], [0, 0.025, 0.32, 0.012]], { n: 7 }), '#e8bc38', tr, 0, 0, 0, '#a87c14');
+      for (const z of [0.17, 0.205, 0.24]) rod(TP2, tr, [0, -0.06, z], [0, 0.075, z], 0.012, '#f6dc7c');
     }
     if (o.kind === 'blWaitress') {
-      const tr = P(G.disc, '#c8ced4', arms[1].el, 0, -0.30, 0.08, '#969ea6'); tr.scale.set(0.24, 0.24, 0.022); tr.rotation.x = Math.PI / 2;
-      P(G.rod, '#f8f4ea', arms[1].el, -0.06, -0.24, 0.08).scale.set(0.036, 0.08, 0.036);
-      P(G.rod, '#f8f4ea', arms[1].el, 0.07, -0.24, 0.09).scale.set(0.036, 0.08, 0.036);
+      p.tray = grp(torso, 0.32, 0.62, 0.24);
+      P.weld(p.tray, part(G.seat, '#c8ced4', 0, 0, 0, [0.2, 0.018, 0.2], undefined, '#969ea6'), [[-0.08, 0.03], [0.07, -0.06], [0.05, 0.08]].map(([x, z]) => part(G.seat, '#f8f4ea', x, 0.045, z, [0.036, 0.07, 0.036], [Math.PI, 0, 0], '#cfc8b6')));
     }
     if (o.kind === 'blScooter') {
-      const SP = o.scooterTag ? painter(o.scooterTag, pos) : P;
-      const scG = grp(root, 0, 0, 0);
-      SP(G.box, '#e24a38', scG, 0, 0.10, 0.02, '#aa2e20').scale.set(0.18, 0.04, 0.72);
-      for (const z of [-0.32, 0.34]) { const w = SP(G.disc, '#2e343a', scG, 0, 0.09, z); w.scale.set(0.09, 0.09, 0.04); w.rotation.y = Math.PI / 2; }
-      rod(SP, scG, [0, 0.12, 0.34], [0, 0.88, 0.28], 0.022, '#e24a38');
-      rod(SP, scG, [-0.22, 0.88, 0.28], [0.22, 0.88, 0.28], 0.02, '#2e343a');
+      const SP = o.scooterTag ? painter(o.scooterTag, pos) : P; p.scooter = grp(root, -0.06, 0, 0);
+      SP.weld(p.scooter, part(G.box, '#e24a38', 0, 0.1, 0.02, [0.19, 0.04, 0.72], undefined, '#aa2e20'), [-0.32, 0.34].map((z) => part(G.seat, '#2e343a', 0, 0.09, z, [0.09, 0.04, 0.09], [0, 0, Math.PI / 2])), bar([0, 0.1, 0.35], [0, 1.1, 0.28], 0.022, '#e24a38', '#aa2e20'), bar([-0.25, 1.1, 0.28], [0.25, 1.1, 0.28], 0.02, '#2e343a'));
     }
     if (o.kind === 'blFrisbee') {
       const FP = o.frisbeeTag ? painter(o.frisbeeTag, pos) : P;
-      const fb = p.frisbee = FP(G.disc, '#f25c38', arms[1].el, 0, -0.32, 0.12, '#c03c1e'); fb.scale.set(0.18, 0.18, 0.024); fb.rotation.x = Math.PI / 2;
+      const fb = p.frisbee = FP(G.disc, '#f25c38', arms[1].el, 0, -0.44, -0.09, '#c03c1e'); fb.scale.set(0.18, 0.18, 0.028); fb.rotation.x = 0.7;      // (held by its rim, its face to the one who catches)
     }
     if (o.kind === 'blTennis') {
       const RP = o.racketTag ? painter(o.racketTag, pos) : P;
       const rk = grp(arms[1].el, 0, -0.30, 0);
       rod(RP, rk, [0, 0, 0], [0, 0, 0.34], 0.016, '#2a3440');
-      const hd = RP(G.disc, '#e8e4da', rk, 0, 0, 0.50, '#2a6cb8'); hd.scale.set(0.16, 0.21, 0.025);
+      const hd = RP(small.RACKET, '#2a6cb8', rk, 0, 0, 0.42, '#1c4d86'); hd.scale.set(0.3, 0.66, 0.035); hd.rotation.x = Math.PI / 2;
+      const net = RP(small.STRINGS, '#e8d8a8', rk, 0, 0, 0.545, '#b8a064'); net.scale.set(0.23, 0.41, 0.012); net.rotation.x = Math.PI / 2;
     }
     if (o.kind === 'blBasket') {
       const BP = o.ballTag ? painter(o.ballTag, pos) : P;
       const bb = p.bball = BP(G.ball, '#e07228', arms[1].el, -0.06, -0.36, 0.12, '#a84c14'); bb.scale.setScalar(0.13);
     }
     if (o.kind === 'blStroller') {
-      const CP = o.strollerTag ? painter(o.strollerTag, pos) : P;
-      const st = grp(root, 0, 0, 0.82);
-      CP(G.box, '#2b6ea8', st, 0, 0.56, 0.12, '#1c4d78').scale.set(0.56, 0.38, 0.78);
-      const hood = CP(G.cap, '#2b6ea8', st, 0, 0.74, -0.10, '#1c4d78'); hood.scale.set(2.2, 1.8, 2.2);
-      for (const sx of [-0.26, 0.26]) for (const sz of [-0.26, 0.34]) {
-        const w = CP(G.disc, '#2e343a', st, sx, 0.14, sz); w.scale.set(0.14, 0.14, 0.05); w.rotation.y = Math.PI / 2;
-        rod(CP, st, [sx, 0.14, sz], [sx, 0.45, sz * 0.5], 0.018, '#8a949e');
-      }
-      for (const sx of [-0.26, 0.26]) rod(CP, st, [sx, 0.55, -0.22], [sx, 0.92, -0.52], 0.018, '#8a949e');
-      rod(CP, st, [-0.26, 0.92, -0.52], [0.26, 0.92, -0.52], 0.02, '#2e343a');
+      const CP = o.strollerTag ? painter(o.strollerTag, pos) : P, st = p.stroller = grp(root, 0, 0, 0.8), w = 0.24;
+      CP.weld(st, part(BASKET, '#2b6ea8', 0, 0.6, 0.12, [0.3, 0.26, 0.42], undefined, '#1c4d78'), { geo: G.cap, col: '#245d90', bleed: '#173f61', m: new THREE.Matrix4().compose(new THREE.Vector3(0, 0.6, -0.04), new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.75, 0, 0)), new THREE.Vector3(2.15, 2.3, 2.15)) }, part(G.ball, '#f6f1e4', 0, 0.6, 0.18, [0.24, 0.07, 0.32], undefined, '#d6ceba'),
+        [-w, w].flatMap((x) => [[-0.26, 0.4], [0.4, -0.12]].map(([z, z1]) => bar([x, 0.13, z], [x * 0.95, 0.5, z1 * 0.6], 0.016, '#8a949e', '#59616a')).concat([-0.26, 0.4].map((z) => part(G.wheel, '#2e343a', x * 1.12, 0.13, z, 0.36)), bar([x, 0.5, 0.1], [x, 1.02, -0.5], 0.016, '#8a949e', '#59616a'))), bar([-w, 1.02, -0.5], [w, 1.02, -0.5], 0.021, '#2e343a'));
     }
-    if (o.kind === 'blPhoto') {
-      const e = arms[1].el;
-      const cam = P(G.box, '#2e3238', e, -0.08, -0.34, -0.02, '#1a1d20'); cam.scale.set(0.24, 0.15, 0.12);
-      const lens = P(G.rod, '#58606a', e, -0.08, -0.34, -0.12); lens.scale.set(0.05, 0.10, 0.05); lens.rotation.x = Math.PI / 2;
-    }
-    if (o.kind === 'blDraw') {
-      const pad = P(G.box, '#faf6ea', torso, 0, 0.44, 0.38, '#d8d2c2'); pad.scale.set(0.38, 0.28, 0.025); pad.rotation.x = -0.55;
-      rod(P, arms[1].el, [0, -0.30, 0], [0, -0.30, 0.22], 0.01, '#e8a828');
+    
+    if (o.kind === 'blDraw') {      // a board on her lap, a sheet on it, and on the sheet what she draws
+      const bd = p.board = grp(torso, 0, 0.21, 0.34); bd.rotation.x = -0.42;
+      P.weld(bd, part(G.box, '#b98a54', 0, 0, 0, [0.42, 0.016, 0.32], undefined, '#85602f'), part(G.box, '#faf6ea', 0, 0.011, 0, [0.35, 0.008, 0.27], undefined, '#d8d2c2'), [0, 1].map((i) => part(small.BUTTERFLY[i], '#3a7fd0', (i ? 0.055 : -0.055) - 0.05, 0.018, 0.01, [0.11, 0.004, 0.13], undefined, '#2a5fa0')));
+      p.pencil = grp(bd, 0.1, 0.018, 0.02); P.weld(p.pencil, bar([0, 0.02, 0], [0, 0.2, 0], 0.01, '#e8a828', '#b07a18'), part(G.cone, '#3a3026', 0, 0.011, 0, [0.2, 0.13, 0.2], [Math.PI, 0, 0]));
     }
     // ---- Bihać figures ----
-    if (o.kind === 'bihPotter') {
-      const clay = P(G.ball, '#b86c48', torso, 0, 0.42, 0.36, '#8c4c2e'); clay.scale.set(0.16, 0.14, 0.16);
+    if (o.kind === 'bihPotter') {      // at his wheel: a pot grows between his hands
+      const w = p.wheel = grp(root, 0, 0, 0.47); for (const l of legs) l.hip.rotation.z = (l === legs[0] ? -1 : 1) * 0.5;
+      P.weld(w, part(G.seat, '#9a6c42', 0, 0.655, 0, [0.2, 0.035, 0.2], undefined, '#5f3e24'), bar([0, 0.02, 0], [0, 0.64, 0], 0.028, '#7d5633', '#4d3320'), part(G.seat, '#8a5f3a', 0, 0.15, 0, [0.2, 0.05, 0.2], undefined, '#553821'));
+      p.pot = P(POT, '#b86c48', w, 0, 0.672, 0, '#8c4c2e');
     }
     if (o.kind === 'bihGuard') {
       const sp = grp(arms[1].el, 0, -0.32, 0);
@@ -712,12 +715,12 @@ export function createPeople(scene, world, R) {
     }
     if (o.kind === 'bihTambura') {
       const TP = painter(o.tamburaTag || 'tambura', pos);
-      const tb = p.tambura = grp(torso, 0.02, 0.36, 0.28);
-      tb.rotation.z = -0.26;
+      const tb = p.tambura = grp(torso, 0.02, 0.28, 0.17);
+      tb.rotation.z = 0.12;
       TP(G.ball, '#c47b3b', tb, -0.14, 0, 0, '#8c501d').scale.set(0.19, 0.14, 0.07);
       TP(G.disc, '#3b2414', tb, -0.14, 0, 0.068).scale.set(0.045, 0.045, 0.015);
       TP(G.box, '#6e421c', tb, 0.18, 0, 0.01, '#4a2a0f').scale.set(0.46, 0.045, 0.03);
-      TP(G.box, '#3b2414', tb, 0.42, 0, 0.01).scale.set(0.08, 0.07, 0.035);
+      TP(G.box, '#3b2414', tb, 0.42, 0, 0.01).scale.set(0.08, 0.07, 0.035); for (const y of [-0.012, 0, 0.012]) TP(G.box, '#f3ead6', tb, 0.09, y, 0.08, '#cbbd9c').scale.set(0.62, 0.003, 0.003);
     }
     // ---- Tuzla figures (all brand-new tuz* kinds) ----
     if (o.kind === 'tuzFloat') {
@@ -740,29 +743,26 @@ export function createPeople(scene, world, R) {
       const housing = LP(G.rod, '#2e343c', head, 0, 0.11, 0.15, '#1c2026'); housing.scale.set(0.055, 0.06, 0.055); housing.rotation.x = Math.PI / 2;
       const lens = LP(G.ball, '#fff29c', head, 0, 0.11, 0.185, '#f2c830'); lens.scale.setScalar(0.058);
       const KP = o.pickTag ? painter(o.pickTag, pos, undefined, false, o.pickAt) : P;
-      const pk = grp(arms[1].el, 0, -0.30, 0);
-      rod(KP, pk, [0, 0, -0.10], [0, 0, 0.72], 0.022, '#8a623c');
-      const headBar = KP(G.box, '#586068', pk, 0, 0, 0.70, '#383e44'); headBar.scale.set(0.56, 0.055, 0.065);
-      for (const s of [-1, 1]) {
-        const pt = KP(G.cone, '#586068', pk, s * 0.34, 0, 0.67, '#383e44'); pt.scale.set(0.45, 0.9, 0.45); pt.rotation.z = s * -1.45;
-      }
+      p.tool = grp(torso, -0.15, 0.34, 0.3); aim(p.tool, -0.07, 0.56, -0.55);      // over the shoulder
+      KP.weld(p.tool, bar([0, -0.14, 0], [0, 0.86, 0], 0.022, '#8a623c', '#5b3f24'), part(G.box, '#586068', 0, 0.82, 0, [0.16, 0.07, 0.065], undefined, '#383e44'), [-1, 1].map((s) => part(G.cone, '#6b747d', s * 0.2, 0.805, 0, [0.62, 1.7, 0.5], [0, 0, -s * 1.7], '#383e44')));
     }
     if (o.kind === 'tuzStudent') {
       const nb = P(G.box, '#2b6cb8', arms[0].el, 0.06, -0.28, 0.10, '#1c4a82'); nb.scale.set(0.24, 0.30, 0.055);
       const nb2 = P(G.box, '#e89b32', arms[0].el, 0.07, -0.27, 0.15, '#b8721c'); nb2.scale.set(0.22, 0.28, 0.04);
       const bag = P(G.box, '#6e4c30', torso, 0, 0.26, -0.19, '#4a301c'); bag.scale.set(0.32, 0.42, 0.14);
     }
-    if (o.kind === 'tuzAccordion') {
+    if (o.kind === 'tuzAccordion') {      // keys on one side, buttons on the other, the folds open and close between them
       const AP = o.accordionTag ? painter(o.accordionTag, pos, undefined, false, o.accordionAt) : P;
-      const ac = p.accordion = grp(torso, 0, 0.34, 0.26);
-      AP(G.box, '#c8342c', ac, -0.16, 0, 0, '#8f201a').scale.set(0.10, 0.34, 0.20);
-      AP(G.box, '#c8342c', ac, 0.16, 0, 0, '#8f201a').scale.set(0.10, 0.34, 0.20);
-      AP(G.box, '#f6f2e8', ac, 0.22, 0, 0.02).scale.set(0.025, 0.30, 0.14);
-      const bel = p.bellows = AP(G.box, '#2e3238', ac, 0, 0, 0, '#181a1e'); bel.scale.set(0.24, 0.30, 0.17);
+      const ac = p.accordion = grp(torso, 0, 0.33, 0.25);
+      p.ends = [-1, 1].map((s) => { const g = grp(ac, s * 0.17, 0, 0); AP.weld(g, part(G.box, '#c8342c', 0, 0, 0, [0.1, 0.34, 0.2], undefined, '#8f201a'), s < 0 ? [part(G.box, '#f6f2e8', -0.03, 0, 0.107, [0.055, 0.31, 0.016], undefined, '#cfc8b6'), [-0.12, -0.08, -0.02, 0.02, 0.06, 0.12].map((y) => part(G.box, '#23262b', -0.02, y, 0.117, [0.034, 0.016, 0.012]))] : [-0.1, -0.05, 0, 0.05, 0.1].map((y) => part(G.ball, '#f6f2e8', 0.02, y, 0.103, 0.014))); return g; });
+      p.bellows = grp(ac, 0, 0, 0); AP.weld(p.bellows, part(G.box, '#2e3238', 0, 0, 0, [1, 0.29, 0.16], undefined, '#181a1e'), [-0.4, -0.2, 0, 0.2, 0.4].map((x) => part(G.box, '#6b737d', x, 0, 0, [0.07, 0.315, 0.185], undefined, '#3b4148')));
     }
     if (o.kind === 'tuzFlute') {
       const FP = o.fluteTag ? painter(o.fluteTag, pos, undefined, false, o.fluteAt) : P;
-      rod(FP, head, [-0.06, -0.05, 0.15], [0.58, -0.09, 0.15], 0.015, '#d8e2ea');
+      rod(FP, head, [-0.09, -0.047, 0.155], [0.56, -0.088, 0.155], 0.015, '#c3d2df');      // (the tube, the plate at her lips, the rings where it comes apart, the keys)
+      const on = (x, r, w, col) => { const m = FP(G.rod, col, head, x, -0.053 - 0.063 * x, 0.155, '#6f87a0'); m.scale.set(r, w, r); m.rotation.z = Math.PI / 2 - 0.063; };
+      on(0, 0.021, 0.05, '#e8eef3'); on(0.13, 0.019, 0.02, '#8fa5ba'); on(0.46, 0.019, 0.02, '#8fa5ba');
+      for (const x of [0.2, 0.24, 0.28, 0.33, 0.37, 0.41]) FP(G.ball, '#e8eef3', head, x, -0.039 - 0.063 * x, 0.158, '#6f87a0').scale.set(0.013, 0.007, 0.013);
     }
     if (o.kind === 'tuzSing') {
       const NP = o.noteTag ? painter(o.noteTag, pos, undefined, false, o.noteAt) : P;
@@ -780,41 +780,38 @@ export function createPeople(scene, world, R) {
       const hood = HP(G.cap, o.coatCol || '#eab824', head, 0, 0.04, -0.03, o.coatBleed || '#be8e12'); hood.scale.set(1.22, 1.24, 1.26);
     }
     // ---- Višegrad figures ----
-    if (o.kind === 'visMason') {
-      const mh = grp(arms[1].el, 0, -0.30, 0);
-      rod(P, mh, [0, 0, 0], [0, 0, 0.34], 0.016, '#8f6438');
-      P(G.box, '#4a5059', mh, 0, 0, 0.34, '#2e3338').scale.set(0.14, 0.08, 0.09);
+    if (o.kind === 'visMason') {      // the chisel set on the block, a mallet in the other hand
+      p.chisel = grp(root, 0.06, 0.845, 0.52); aim(p.chisel, 0.12, 1, -0.45); P.weld(p.chisel, bar([0, 0, 0], [0, 0.26, 0], 0.014, '#69727d', '#3c434a'), part(G.box, '#69727d', 0, 0.025, 0, [0.045, 0.05, 0.014], undefined, '#3c434a'));
+      p.hammer = grp(torso, 0, 0, 0); P.weld(p.hammer, bar([0, 0, -0.04], [0, 0, 0.26], 0.017, '#8f6438', '#5f4122'), part(G.box, '#4a5059', 0, 0, 0.27, [0.08, 0.16, 0.09], undefined, '#2e3338'));
     }
     if (o.kind === 'visAuthor') {
       rod(P, arms[1].el, [0, -0.28, 0], [0, -0.28, 0.24], 0.011, '#2a2a30');
       P(G.cap, '#4a3d33', head, 0, 0.08, 0, '#2e251e').scale.set(1.06, 0.72, 1.06);
     }
-    if (o.kind === 'visSmith') {
-      const sh = grp(arms[1].el, 0, -0.32, 0);
-      rod(P, sh, [0, 0, 0], [0, 0, 0.42], 0.018, '#6e4c2e');
-      P(G.box, '#383d45', sh, 0, 0, 0.42, '#1f2226').scale.set(0.18, 0.11, 0.12);
+    if (o.kind === 'visSmith') {      // a hammer in one hand, in the other the tongs with a glowing iron that lies on the anvil
       P(G.box, '#5c3c28', torso, 0, 0.18, 0.14, '#3d2618').scale.set(0.36, 0.56, 0.05);
+      p.hammer = grp(torso, 0, 0, 0); P.weld(p.hammer, bar([0, 0, -0.05], [0, 0, 0.42], 0.018, '#6e4c2e', '#46301c'), part(G.box, '#383d45', 0, 0, 0.42, [0.09, 0.19, 0.1], undefined, '#1f2226'));
+      p.tongs = grp(root, 0, 1.06, 1.08); P.weld(p.tongs, part(G.box, '#ff9a3c', 0, 0, 0.03, [0.06, 0.04, 0.26], undefined, '#d4481c'), bar([0.03, 0, -0.06], [0.115, 0.05, -0.62], 0.013, '#4a4f57', '#26292e'), bar([-0.03, 0, -0.06], [0.145, 0.05, -0.62], 0.013, '#4a4f57', '#26292e'));
     }
-    if (o.kind === 'visLumber') {
+    if (o.kind === 'visLumber') {      // his axe over the shoulder
       P(G.cap, '#9e3828', head, 0, 0.07, 0, '#6e2216').scale.set(1.06, 0.9, 1.06);
+      p.tool = grp(torso, -0.15, 0.34, 0.3); aim(p.tool, -0.07, 0.56, -0.55);
+      P.weld(p.tool, bar([0, -0.14, 0], [0, 0.88, 0], 0.02, '#8f6438', '#5f4122'), part(small.AXE, '#79848e', -0.055, 0.8, 0, [0.2, 0.19, 0.04], undefined, '#3d444b'));
     }
     if (o.kind === 'visConductor') {
       P(G.cap, '#222b3d', head, 0, 0.08, 0, '#121824').scale.set(1.10, 0.85, 1.16);
       const WP = painter(o.whistleTag || 'zvizdaljka', pos);
       const wh = grp(torso, 0.02, 0.54, 0.22);
-      WP(G.rod, '#e8be3a', wh, 0, 0, 0, '#b58d18').scale.set(0.055, 0.18, 0.055);
-      WP(G.ball, '#e8be3a', wh, 0, -0.08, 0.04, '#b58d18').scale.setScalar(0.068);
+      WP(G.disc, '#e8be3a', wh, 0, 0, 0.01, '#a87c14').scale.set(0.052, 0.052, 0.04); WP(G.box, '#e8be3a', wh, 0.055, 0.032, 0.01, '#a87c14').scale.set(0.105, 0.04, 0.036); WP(G.box, '#4a3a12', wh, 0.022, 0.053, 0.012, '#2c220a').scale.set(0.026, 0.012, 0.03);
+      WP(small.hose([[-0.05, 0.01, 0, 0.007], [-0.1, 0.1, -0.04, 0.007], [-0.12, 0.2, -0.12, 0.007], [-0.02, 0.25, -0.3, 0.007], [0.08, 0.2, -0.12, 0.007], [0.05, 0.1, -0.03, 0.007], [-0.04, 0.03, 0.01, 0.007]], { n: 5 }), '#c8402f', wh, 0, 0, 0, '#8e2418');      // (on a cord round his neck)
     }
-    if (o.kind === 'visRaftsman') {
-      const pl = grp(arms[1].el, 0, -0.32, 0);
-      pl.rotation.x = 1.25;
-      rod(P, pl, [0, -1.1, 0], [0, 1.45, 0], 0.024, '#8f6438');
+    if (o.kind === 'visRaftsman') {      // a long pole over the edge of the raft
+      p.pole = grp(torso, 0.28, 0.34, 0.3); rod(P, p.pole, [0, -2.9, 0], [0, 0.44, 0], 0.028, '#8f6438');
     }
-    if (o.kind === 'visRower') {
-      for (const s of [0, 1]) {
-        const oar = grp(arms[s].el, 0, -0.30, 0);
-        rod(P, oar, [0, 0, -0.25], [(s ? 1 : -1) * 1.15, -0.38, 0.45], 0.020, '#8f6438');
-      }
+    if (o.kind === 'visRower') {      // two oars on the edges of the boat (rim: how far out they lie and how high), or one paddle across the tube of a rubber raft (paddle: 1 or -1, the side)
+      const oar = (g, a, b, l) => P.weld(g, bar([0, a, 0], [0, b, 0], 0.02, '#8f6438', '#5f4122'), part(G.box, '#a87a48', 0, b + l / 2 - 0.03, 0, [0.15, l, 0.024], undefined, '#6f4a26'));
+      if (o.paddle) oar(p.paddle = grp(torso, 0, 0.35, 0.34), -0.3, 1.25, 0.36);
+      else { const [rx, ry] = o.rim || [0.84, 0.46]; p.oars = [-1, 1].map((s) => { const g = grp(root, s * rx, ry, 0.38); oar(g, -0.74, 1.24, 0.42); rod(P, root, [s * rx, ry - 0.14, 0.38], [s * rx, ry - 0.015, 0.38], 0.024, '#5a4632'); return g; }); }
     }
     if (o.kind === 'visTraveller') {
       const st = grp(arms[1].el, 0, -0.32, 0);
@@ -865,36 +862,20 @@ export function createPeople(scene, world, R) {
     list.push(p); return p;
   }
   function a0pose(arms, x0, x1) { arms[0].sh.rotation.x = x0; arms[1].sh.rotation.x = x1; }
-  for (const o of world.people) person(o);
+  // (some towns name their animals among the people: a fox, a heron. Each goes to the list below that knows how to draw it)
+  const WILD = { jahAnimals: ['fox', 'hare', 'owl', 'roe', 'wolf', 'crow'], neuAnimals: ['gull', 'dolphin', 'crab', 'octopus', 'jellyfish', 'lizard'], blAnimals: ['heron', 'otter', 'hedgehog', 'sparrow', 'ladybug', 'goose'], tuzAnimals: ['woodpecker', 'mole', 'snail', 'firefly', 'dragonfly'] }, beasts = Object.values(WILD).flat();
+  const wild = (k) => [...(world[k] || []), ...world.people.filter((o) => WILD[k].includes(o.kind))];
+  // the ones that stand on the ground are as solid as a person is: [how wide, how high]
+  const BODY = { fox: [0.7, 0.7], hare: [0.45, 0.6], owl: [0.42, 0.8], roe: [0.85, 1.6], wolf: [0.9, 1.1], crow: [0.35, 0.45], gull: [0.4, 0.5], crab: [0.55, 0.3], lizard: [0.4, 0.2], heron: [0.5, 1.5], otter: [0.7, 0.45], hedgehog: [0.5, 0.42], sparrow: [0.24, 0.3], ladybug: [0.5, 0.35], goose: [0.5, 0.95], mole: [0.45, 0.35], snail: [0.35, 0.35] };
+  const solid = (o) => { const [w, h] = (!o.fly && BODY[o.kind]) || []; return w ? Object.assign(block(o.x, o.y + h / 2, o.z, w, h, w, { wall: true, person: true }), { half: h / 2 }) : null; };
+  const along = (a) => a.block?.matrixWorld.setPosition(a.g.position.x, a.g.position.y + a.block.half, a.g.position.z);      // (it goes where the animal goes)
+  for (const o of world.people) if (!beasts.includes(o.kind)) person(o);
 
   // ---- animals: a horse and sheep on the outer meadows, pigeons on the square, a fish in the river ----
   const animals = world.animals.map((o) => {
-    const pos = new THREE.Vector3(o.x, o.y, o.z), P = painter(o.tag, pos, 2), root = new THREE.Group(); root.position.copy(pos); root.rotation.y = o.ry; scene.add(root);
-    const E = (col, parent, x, y, z, sx, sy, sz, bleed) => { const m = P(G.catBody, col, parent, x, y, z, bleed); m.scale.set(sx, sy, sz); return m; };
-    const a = { o, root, legs: [] };
-    if (o.kind === 'deer') {      // a red deer: like the horse, slighter, with antlers
-      const C = '#8a5530', C2 = '#5f3a20', D = '#e8dcc4';
-      E(C, root, 0, 1.0, 0, 0.26, 0.3, 0.62, C2);
-      a.neck = grp(root, 0, 1.18, 0.5); E(C, a.neck, 0, 0.28, 0.16, 0.11, 0.34, 0.15, C2).rotation.x = 0.45; E(C, a.neck, 0, 0.56, 0.36, 0.09, 0.1, 0.22, C2).rotation.x = 0.4;
-      for (const s of [-1, 1]) { rod(P, a.neck, [s * 0.05, 0.64, 0.3], [s * 0.3, 1.05, 0.22], 0.018, '#6a4a30'); rod(P, a.neck, [s * 0.2, 0.86, 0.26], [s * 0.34, 0.98, 0.42], 0.014, '#6a4a30'); }
-      for (const [x, z] of [[0.13, 0.4], [-0.13, 0.4], [0.13, -0.4], [-0.13, -0.4]]) { const g = grp(root, x, 0.85, z); const m = P(G.catLeg, C, g, 0, 0, 0, C2); m.scale.set(1.1, 3.3, 1.1); a.legs.push(g); }
-      a.tail = grp(root, 0, 1.12, -0.6); P(G.catTail, D, a.tail, 0, 0, 0).scale.set(0.8, 0.35, 0.8);
-      a.block = block(o.x, o.y + 0.9, o.z, 1.2, 1.8, 1.4, { wall: true, person: true });
-    } else if (o.kind === 'horse') {
-      const C = '#8a5a34', C2 = '#5f3a20', D = '#2f241c';
-      E(C, root, 0, 1.2, 0, 0.34, 0.38, 0.8, C2);
-      a.neck = grp(root, 0, 1.4, 0.62); E(C, a.neck, 0, 0.32, 0.2, 0.15, 0.42, 0.2, C2).rotation.x = 0.55; E(C, a.neck, 0, 0.68, 0.52, 0.12, 0.14, 0.3, C2).rotation.x = 0.5;
-      for (const s of [-1, 1]) E(C2, a.neck, s * 0.07, 0.86, 0.36, 0.03, 0.08, 0.04); E(D, a.neck, 0, 0.42, 0.06, 0.05, 0.4, 0.1).rotation.x = 0.55;
-      for (const [x, z] of [[0.18, 0.5], [-0.18, 0.5], [0.18, -0.5], [-0.18, -0.5]]) { const g = grp(root, x, 1.0, z); const m = P(G.catLeg, C, g, 0, 0, 0, C2); m.scale.set(1.5, 3.85, 1.5); a.legs.push(g); }
-      a.tail = grp(root, 0, 1.36, -0.8); const t = P(G.catTail, D, a.tail, 0, 0, 0); t.scale.set(1.2, 1.3, 1.2); a.tail.rotation.x = Math.PI + 0.55;      // (hangs down and back, clear of the hindquarters)
-      a.block = block(o.x, o.y + 1, o.z, 1.7, 2, 1.7, { wall: true, person: true });
-    } else {
-      const W = '#f4f0e4', W2 = '#d6cfbc', D = '#3a342e';
-      for (const [x, y, z, r] of [[0, 0.66, 0, 0.3], [0, 0.7, 0.24, 0.26], [0, 0.68, -0.26, 0.27], [0.14, 0.62, 0.05, 0.22], [-0.14, 0.62, -0.05, 0.22]]) E(W, root, x, y, z, r, r * 0.92, r * 1.15, W2);
-      a.neck = grp(root, 0, 0.74, 0.4); E(D, a.neck, 0, 0.06, 0.14, 0.1, 0.11, 0.16); for (const s of [-1, 1]) E(D, a.neck, s * 0.11, 0.1, 0.08, 0.05, 0.025, 0.035);
-      for (const [x, z] of [[0.13, 0.26], [-0.13, 0.26], [0.13, -0.26], [-0.13, -0.26]]) { const g = grp(root, x, 0.44, z); const m = P(G.catLeg, D, g, 0, 0, 0); m.scale.set(1, 1.7, 1); a.legs.push(g); }
-      a.block = block(o.x, o.y + 0.5, o.z, 1, 1, 1, { wall: true, person: true });
-    }
+    const pos = new THREE.Vector3(o.x, o.y, o.z), P = painter(o.tag, pos, 2), root = new THREE.Group(), big = o.kind === 'horse' || o.kind === 'deer'; root.position.copy(pos); root.rotation.y = o.ry; scene.add(root);
+    const a = { o, root, big, ...(BEASTS[o.kind] || BEASTS.sheep)({ o, root, grp, weld: P.weld }) };
+    a.block = o.kind === 'horse' ? block(o.x, o.y + 1, o.z, 1.7, 2, 1.7, { wall: true, person: true }) : big ? block(o.x, o.y + 0.9, o.z, 1.2, 1.8, 1.4, { wall: true, person: true }) : block(o.x, o.y + 0.5, o.z, 1, 1, 1, { wall: true, person: true });
     a.size = o.kind === 'horse' ? 1.1 : o.kind === 'deer' ? 0.8 : 0.55;      // how close another animal may come (about half its length)
     a.phase = R() * 6; a.home = pos.clone(); a.to = pos.clone(); a.rest = 2 + R() * 5; a.walk = 0; return a;
   });
@@ -904,11 +885,8 @@ export function createPeople(scene, world, R) {
   for (let i = 0; i < pCount; i++) {
     const ang = (i / pCount) * 6.28 + R(), rad = 0.5 + R() * (PG.spread || 1.5), home = new THREE.Vector3(PG.x + Math.cos(ang) * rad, PG.y, PG.z + Math.sin(ang) * rad);
     const P = painter(pTag, home, 1.2), g = new THREE.Group(); g.position.copy(home); g.rotation.y = R() * 6.28; scene.add(g);
-    const col = ['#8f9aa6', '#a7aeb5', '#7d8794', '#c9c4bc'][i % 4], b = P(G.catBody, col, g, 0, 0.11, 0, '#6a7480'); b.scale.set(0.07, 0.075, 0.13);
-    const hd = grp(g, 0, 0.2, 0.09); P(G.catBody, '#6f8a84', hd, 0, 0, 0).scale.set(0.045, 0.045, 0.045); const bk = P(G.cone, '#d9a25a', hd, 0, 0, 0.055); bk.scale.set(0.3, 0.3, 0.3); bk.rotation.x = Math.PI / 2;
-    const tl = P(G.box, '#6a7480', g, 0, 0.1, -0.15); tl.scale.set(0.07, 0.015, 0.12);
-    const wings = [-1, 1].map((s) => { const w = grp(g, s * 0.05, 0.14, 0); const m = P(G.box, col, w, s * 0.11, 0, 0, '#6a7480'); m.scale.set(0.22, 0.012, 0.12); w.visible = false; return w; });
-    pigeons.push({ g, hd, wings, home, mode: 'ground', t: 0, phase: R() * 6, r: 3 + R() * 2.5, h: 3 + R() * 2.5, yaw: g.rotation.y });
+    const { hd, wings, rest } = BEASTS.pigeon({ o: { col: ['#8f9aa6', '#a7aeb5', '#7d8794', '#c9c4bc'][i % 4] }, root: g, grp, weld: P.weld });
+    pigeons.push({ g, hd, wings, rest, home, mode: 'ground', t: 0, phase: R() * 6, r: 3 + R() * 2.5, h: 3 + R() * 2.5, yaw: g.rotation.y });
   }
   let pigeonsForced = 0;
 
@@ -916,12 +894,7 @@ export function createPeople(scene, world, R) {
   const ducks = (world.ducks || []).map((dk, i) => {
     const dp = new THREE.Vector3(dk.x, dk.y, dk.z), DP = painter(dk.tag || 'patke', dp, 1.4), g = new THREE.Group();
     g.position.copy(dp); g.rotation.y = dk.ry || 0; scene.add(g);
-    const drake = i === 0, bodyC = drake ? '#9e978c' : '#8f7254', headC = drake ? '#2b6b4c' : '#7b6046';
-    const b = DP(G.catBody, bodyC, g, 0, 0.13, 0, '#6a5b48'); b.scale.set(0.16, 0.12, 0.24);
-    const neck = grp(g, 0, 0.22, 0.18);
-    DP(G.catBody, headC, neck, 0, 0.08, 0.02, '#1e4a34').scale.set(0.085, 0.085, 0.095);
-    const bill = DP(G.box, '#e2a332', neck, 0, 0.07, 0.13, '#c4831e'); bill.scale.set(0.06, 0.026, 0.09);
-    const tail = DP(G.cone, '#5a4e42', g, 0, 0.18, -0.24); tail.scale.set(1.2, 0.8, 1.2); tail.rotation.x = -0.9;
+    const { neck } = BEASTS.duck({ o: { drake: i === 0 }, root: g, grp, weld: DP.weld });
     return { g, neck, home: dp.clone(), r: dk.r || 1.6, phase: i * 2.1, speed: 0.38 + i * 0.08 };
   });
 
@@ -929,14 +902,7 @@ export function createPeople(scene, world, R) {
   if (world.squirrel) {
     const SQ = world.squirrel, sp = new THREE.Vector3(SQ.x, SQ.y, SQ.z), SP = painter(SQ.tag || 'vjeverica', sp, 1.2), g = new THREE.Group();
     g.position.copy(sp); g.rotation.y = SQ.ry || 0; scene.add(g);
-    const C1 = '#a85124', C2 = '#7a3615';
-    const bd = SP(G.catBody, C1, g, 0, 0.14, 0, C2); bd.scale.set(0.09, 0.11, 0.16);
-    const hd = grp(g, 0, 0.24, 0.12); SP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.07, 0.068, 0.08);
-    for (const s of [-1, 1]) SP(G.ear, C2, hd, s * 0.04, 0.07, -0.01).scale.set(0.35, 0.4, 0.35);
-    const nut = SP(G.ball, '#7a5230', hd, 0, -0.05, 0.09, '#57381e'); nut.scale.setScalar(0.032);
-    const tl = grp(g, 0, 0.15, -0.14);
-    const t1 = SP(G.catBody, C1, tl, 0, 0.14, -0.05, C2); t1.scale.set(0.07, 0.17, 0.09); t1.rotation.x = -0.4;
-    const t2 = SP(G.catBody, '#c96832', tl, 0, 0.28, -0.02, C1); t2.scale.set(0.075, 0.13, 0.08); t2.rotation.x = 0.45;
+    const { hd, tl } = BEASTS.squirrel({ root: g, grp, weld: SP.weld });
     squirrel = { g, hd, tl, home: sp.clone(), dir: new THREE.Vector3(Math.sin(SQ.ry || 0), 0, Math.cos(SQ.ry || 0)), span: SQ.span || 1.2 };
   }
 
@@ -944,264 +910,31 @@ export function createPeople(scene, world, R) {
   if (world.kitten) {
     const KT = world.kitten, kp = new THREE.Vector3(KT.x, KT.y, KT.z), KP = painter(KT.tag || 'mace', kp, 1.2), g = new THREE.Group();
     g.position.copy(kp); g.rotation.y = KT.ry || 0; g.scale.setScalar(0.62); scene.add(g);
-    const C1 = '#e39a4a', C2 = '#c9752f';
-    const body = grp(g, 0, 0, 0);
-    KP(G.catBody, C1, body, 0, 0.34, 0, C2).scale.set(0.19, 0.21, 0.36);
-    const hd = grp(body, 0, 0.56, 0.34); KP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.18, 0.17, 0.18);
-    for (const s of [-1, 1]) KP(G.ear, C2, hd, s * 0.1, 0.18, 0.02).scale.setScalar(0.95);
-    const tl = grp(body, 0, 0.38, -0.35); KP(G.catTail, C1, tl, 0, 0, 0, C2); tl.rotation.x = -0.5;
-    const legs = [[0.1, 0.2], [-0.1, 0.2], [0.1, -0.2], [-0.1, -0.2]].map(([x, z]) => { const lg = grp(body, x, 0.24, z); KP(G.catLeg, C1, lg, 0, 0, 0, C2); return lg; });
+    const body = grp(g, 0, 0, 0), hd = grp(body, 0, 0.56, 0.34), tl = grp(body, 0, 0.38, -0.35), legs = [[0.1, 0.2], [-0.1, 0.2], [0.1, -0.2], [-0.1, -0.2]].map(([x, z]) => grp(body, x, 0.24, z)); tl.rotation.x = -0.5;
+    BEASTS.cat({ body, hd, tl, legs, weld: KP.weld });
     kitten = { g, body, hd, tl, legs, home: kp.clone(), ry: KT.ry || 0 };
   }
-  // ---- Jahorina mountain wildlife: fox, hare, owl, roe deer, wolf, crow ----
-  const jahAnimals = (world.jahAnimals || []).map((o) => {
-    const ap = new THREE.Vector3(o.x, o.y, o.z), AP = painter(o.tag, ap, 1.8), g = new THREE.Group();
-    g.position.copy(ap); g.rotation.y = o.ry || 0; scene.add(g);
-    const body = grp(g, 0, 0, 0); let hd = null, tl = null, neck = null; const legs = [], wings = [];
-    if (o.kind === 'fox') {
-      const C1 = '#d45c26', C2 = '#a34014', W = '#f4efe4';
-      AP(G.catBody, C1, body, 0, 0.42, 0, C2).scale.set(0.18, 0.2, 0.42);
-      AP(G.catBody, W, body, 0, 0.38, 0.22).scale.set(0.14, 0.14, 0.18);
-      hd = grp(body, 0, 0.58, 0.4); AP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.14, 0.13, 0.18);
-      AP(G.cone, C1, hd, 0, -0.02, 0.22, C2).rotation.x = Math.PI / 2;
-      for (const s of [-1, 1]) AP(G.ear, C2, hd, s * 0.08, 0.15, -0.02).scale.set(1.1, 1.35, 1.1);
-      tl = grp(body, 0, 0.44, -0.4); AP(G.catBody, C1, tl, 0, 0.04, -0.22, C2).scale.set(0.12, 0.13, 0.28);
-      AP(G.ball, W, tl, 0, 0.06, -0.44).scale.setScalar(0.1);
-      for (const [x, z] of [[0.1, 0.24], [-0.1, 0.24], [0.1, -0.24], [-0.1, -0.24]]) { const lg = grp(body, x, 0.3, z); AP(G.catLeg, '#362e2a', lg, 0, 0, 0).scale.set(0.95, 1.15, 0.95); legs.push(lg); }
-    } else if (o.kind === 'hare') {
-      const C1 = '#dcd6ca', C2 = '#b2aa9c';
-      AP(G.catBody, C1, body, 0, 0.24, 0, C2).scale.set(0.16, 0.18, 0.26);
-      hd = grp(body, 0, 0.42, 0.22); AP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.12, 0.12, 0.14);
-      for (const s of [-1, 1]) { const e = AP(G.catLeg, C2, hd, s * 0.06, 0.20, -0.03); e.scale.set(0.85, 0.95, 0.6); e.rotation.z = s * -0.14; }
-      tl = grp(body, 0, 0.22, -0.26); AP(G.ball, '#f8f8f4', tl, 0, 0, 0).scale.setScalar(0.085);
-    } else if (o.kind === 'owl') {
-      const C1 = '#7c624a', C2 = '#543f2d', W = '#e8dfd0';
-      AP(G.catBody, C1, body, 0, 0.34, 0, C2).scale.set(0.2, 0.28, 0.18);
-      AP(G.catBody, W, body, 0, 0.30, 0.08).scale.set(0.14, 0.2, 0.12);
-      hd = grp(body, 0, 0.62, 0.02); AP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.17, 0.16, 0.16);
-      AP(G.cone, '#d99a26', hd, 0, -0.02, 0.17).scale.set(0.38, 0.45, 0.38);
-      for (const s of [-1, 1]) {
-        AP(G.ear, C2, hd, s * 0.1, 0.15, 0.01);
-        AP(G.ball, '#f0c438', hd, s * 0.065, 0.02, 0.14).scale.setScalar(0.035);
-        const w = grp(body, s * 0.18, 0.38, -0.02); AP(G.catBody, C2, w, 0, -0.06, 0).scale.set(0.06, 0.22, 0.14); wings.push(w);
-      }
-    } else if (o.kind === 'roe') {
-      const C1 = '#9c6e44', C2 = '#704b2c', W = '#f0eadc';
-      AP(G.catBody, C1, body, 0, 0.88, 0, C2).scale.set(0.22, 0.25, 0.52);
-      AP(G.ball, W, body, 0, 0.88, -0.5).scale.set(0.15, 0.17, 0.1);
-      neck = grp(body, 0, 1.04, 0.42); AP(G.catBody, C1, neck, 0, 0.26, 0.1, C2).scale.set(0.095, 0.32, 0.12);
-      hd = grp(neck, 0, 0.52, 0.2); AP(G.catBody, C1, hd, 0, 0, 0.06, C2).scale.set(0.09, 0.1, 0.2);
-      for (const s of [-1, 1]) { const e = AP(G.ear, C2, hd, s * 0.08, 0.12, -0.04); e.scale.set(1.0, 1.5, 1.0); e.rotation.z = s * -0.35; }
-      for (const [x, z] of [[0.12, 0.34], [-0.12, 0.34], [0.12, -0.34], [-0.12, -0.34]]) { const lg = grp(body, x, 0.72, z); AP(G.catLeg, C2, lg, 0, 0, 0).scale.set(0.95, 2.8, 0.95); legs.push(lg); }
-    } else if (o.kind === 'wolf') {
-      const C1 = '#7b8088', C2 = '#4d525a', W = '#d8dce0';
-      AP(G.catBody, C1, body, 0, 0.66, 0, C2).scale.set(0.24, 0.26, 0.55);
-      AP(G.catBody, W, body, 0, 0.60, 0.26).scale.set(0.20, 0.20, 0.22);
-      neck = grp(body, 0, 0.82, 0.44);
-      hd = grp(neck, 0, 0.14, 0.14); AP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.16, 0.15, 0.22);
-      AP(G.catBody, W, hd, 0, -0.03, 0.22).scale.set(0.085, 0.075, 0.14);
-      for (const s of [-1, 1]) AP(G.ear, C2, hd, s * 0.1, 0.16, -0.04).scale.set(1.1, 1.35, 1.1);
-      tl = grp(body, 0, 0.66, -0.52); AP(G.catBody, C2, tl, 0, -0.14, -0.14).scale.set(0.09, 0.24, 0.11);
-      for (const [x, z] of [[0.13, 0.34], [-0.13, 0.34], [0.13, -0.34], [-0.13, -0.34]]) { const lg = grp(body, x, 0.52, z); AP(G.catLeg, C2, lg, 0, 0, 0).scale.set(1.1, 2.0, 1.1); legs.push(lg); }
-    } else if (o.kind === 'crow') {
-      const C1 = '#24272c', C2 = '#14161a';
-      AP(G.catBody, C1, body, 0, 0.22, 0, C2).scale.set(0.12, 0.13, 0.24);
-      hd = grp(body, 0, 0.34, 0.18); AP(G.ball, C1, hd, 0, 0, 0, C2).scale.setScalar(0.095);
-      const bk = AP(G.cone, '#3a3e44', hd, 0, -0.01, 0.14); bk.scale.set(0.32, 0.7, 0.32); bk.rotation.x = Math.PI / 2;
-      tl = grp(body, 0, 0.2, -0.24); AP(G.box, C2, tl, 0, 0, -0.06).scale.set(0.12, 0.03, 0.18);
-      for (const s of [-0.05, 0.05]) rod(AP, body, [s, 0.12, 0], [s, 0, 0], 0.01, '#3a3e44');
-    }
-    return { o, g, body, hd, tl, neck, legs, wings, home: ap.clone(), phase: R() * 6 };
+  // ---- the wild ones of the mountain, the sea, the river and the lake ----
+  const drawn = (k, radius) => wild(k).map((o) => {
+    const home = new THREE.Vector3(o.x, o.y, o.z), P = painter(o.tag, home, radius), g = new THREE.Group(), body = grp(g, 0, 0, 0); g.position.copy(home); g.rotation.y = o.ry || 0; scene.add(g);
+    return { o, g, body, hd: null, neck: null, tl: null, legs: [], wings: [], armsA: [], glow: [], ...BEASTS[o.kind]({ o, root: g, body, grp, weld: P.weld }), home, phase: R() * 6, block: solid(o) };
   });
-  // ---- Neum Adriatic coastal & marine wildlife: seagull, dolphin, crab, octopus, jellyfish, lizard ----
-  const neuAnimals = (world.neuAnimals || []).map((o) => {
-    const ap = new THREE.Vector3(o.x, o.y, o.z), AP = painter(o.tag, ap, 2.2), g = new THREE.Group();
-    g.position.copy(ap); g.rotation.y = o.ry || 0; scene.add(g);
-    const body = grp(g, 0, 0, 0); let hd = null, tl = null; const legs = [], wings = [], armsA = [];
-    if (o.kind === 'gull') {
-      const W = '#fbfaf6', G1 = '#8e9aa6', BK = '#e6a828';
-      AP(G.catBody, W, body, 0, 0.24, 0, '#dce2e8').scale.set(0.13, 0.13, 0.28);
-      hd = grp(body, 0, 0.36, 0.22); AP(G.ball, W, hd, 0, 0, 0).scale.setScalar(0.095);
-      const bk = AP(G.cone, BK, hd, 0, -0.01, 0.15); bk.scale.set(0.32, 0.72, 0.32); bk.rotation.x = Math.PI / 2;
-      tl = grp(body, 0, 0.24, -0.28); AP(G.box, W, tl, 0, 0, -0.08).scale.set(0.14, 0.025, 0.18);
-      for (const s of [-1, 1]) {
-        const w = grp(body, s * 0.10, 0.28, 0.02);
-        const wm = AP(G.box, G1, w, s * 0.30, 0, -0.02, '#6c7884'); wm.scale.set(0.62, 0.026, 0.19);
-        const wt = AP(G.box, '#2b3036', w, s * 0.58, 0, -0.04); wt.scale.set(0.16, 0.024, 0.13);
-        if (!o.fly) { w.rotation.z = s * -1.15; w.scale.set(0.55, 1, 0.85); }
-        wings.push(w);
-      }
-      if (!o.fly) for (const s of [-0.05, 0.05]) rod(AP, body, [s, 0.14, 0], [s, 0, 0], 0.011, BK);
-    } else if (o.kind === 'dolphin') {
-      const C1 = '#6f8ea8', C2 = '#4a6680', BL = '#d8e4ee';
-      AP(G.catBody, C1, body, 0, 0, 0, C2).scale.set(0.28, 0.30, 0.92);
-      AP(G.catBody, BL, body, 0, -0.09, 0.05).scale.set(0.22, 0.18, 0.74);
-      const snout = AP(G.cone, C1, body, 0, -0.04, 1.02, C2); snout.scale.set(1.1, 1.4, 1.1); snout.rotation.x = Math.PI / 2;
-      const dorsal = AP(G.ear, C2, body, 0, 0.34, -0.06); dorsal.scale.set(0.9, 2.2, 1.8); dorsal.rotation.x = -0.35;
-      for (const s of [-1, 1]) { const fl = AP(G.box, C2, body, s * 0.34, -0.10, 0.24); fl.scale.set(0.32, 0.04, 0.16); fl.rotation.z = s * -0.45; }
-      tl = grp(body, 0, 0, -0.92);
-      AP(G.catBody, C2, tl, 0, 0, -0.22).scale.set(0.12, 0.12, 0.32);
-      const fluke = AP(G.box, C2, tl, 0, 0, -0.52); fluke.scale.set(0.62, 0.045, 0.24);
-    } else if (o.kind === 'crab') {
-      const C1 = '#d94c2c', C2 = '#a33218';
-      AP(G.catBody, C1, body, 0, 0.15, 0, C2).scale.set(0.24, 0.11, 0.19);
-      for (const s of [-1, 1]) {
-        AP(G.ball, '#1e2024', body, s * 0.08, 0.25, 0.12).scale.setScalar(0.028);
-        const cl = grp(body, s * 0.18, 0.16, 0.18);
-        AP(G.catBody, C1, cl, s * 0.06, 0.02, 0.10, C2).scale.set(0.08, 0.065, 0.12);
-        armsA.push(cl);
-        for (const z of [-0.10, 0, 0.09]) { const lg = grp(body, s * 0.22, 0.13, z); rod(AP, lg, [0, 0, 0], [s * 0.18, -0.12, z * 0.3], 0.018, C2); legs.push(lg); }
-      }
-    } else if (o.kind === 'octopus') {
-      const C1 = '#c45848', C2 = '#8f3a2e';
-      AP(G.catBody, C1, body, 0, 0.34, 0, C2).scale.set(0.24, 0.28, 0.26);
-      for (const s of [-1, 1]) AP(G.ball, '#f2e8c8', body, s * 0.12, 0.26, 0.20).scale.setScalar(0.045);
-      for (let i = 0; i < 6; i++) {
-        const ang = (i / 6) * Math.PI * 2;
-        const tn = grp(body, Math.cos(ang) * 0.16, 0.14, Math.sin(ang) * 0.16);
-        tn.rotation.y = -ang;
-        rod(AP, tn, [0, 0, 0], [0.32, -0.08, 0.06], 0.042, C1);
-        rod(AP, tn, [0.32, -0.08, 0.06], [0.56, 0.04, -0.04], 0.026, C2);
-        armsA.push(tn);
-      }
-    } else if (o.kind === 'jellyfish') {
-      const C1 = '#d89ce6', C2 = '#b372c4';
-      const dome = AP(G.cap, C1, body, 0, 0.22, 0, C2); dome.scale.set(2.2, 1.9, 2.2);
-      for (let i = 0; i < 5; i++) {
-        const ang = (i / 5) * Math.PI * 2;
-        const tn = grp(body, Math.cos(ang) * 0.10, 0.14, Math.sin(ang) * 0.10);
-        rod(AP, tn, [0, 0, 0], [Math.cos(ang) * 0.05, -0.44, Math.sin(ang) * 0.05], 0.015, '#e8c4f2');
-        armsA.push(tn);
-      }
-    } else if (o.kind === 'lizard') {
-      const C1 = '#589c42', C2 = '#396e28';
-      AP(G.catBody, C1, body, 0, 0.08, 0, C2).scale.set(0.08, 0.06, 0.22);
-      hd = grp(body, 0, 0.09, 0.24); AP(G.catBody, C1, hd, 0, 0, 0.04, C2).scale.set(0.065, 0.05, 0.10);
-      tl = grp(body, 0, 0.07, -0.22); rod(AP, tl, [0, 0, 0], [0, -0.02, -0.36], 0.022, C2);
-      for (const [x, z] of [[0.08, 0.12], [-0.08, 0.12], [0.08, -0.10], [-0.08, -0.10]]) {
-        const lg = grp(body, x, 0.06, z); rod(AP, lg, [0, 0, 0], [Math.sign(x) * 0.09, -0.06, 0.02], 0.014, C2); legs.push(lg);
-      }
-    }
-    return { o, g, body, hd, tl, legs, wings, armsA, home: ap.clone(), phase: R() * 6 };
-  });
-  // ---- Banja Luka river & park wildlife: heron, otter, hedgehog, sparrow, ladybug, goose ----
-  const blAnimals = (world.blAnimals || []).map((o) => {
-    const ap = new THREE.Vector3(o.x, o.y, o.z), AP = painter(o.tag, ap, 2.0), g = new THREE.Group();
-    g.position.copy(ap); g.rotation.y = o.ry || 0; scene.add(g);
-    const body = grp(g, 0, 0, 0); let hd = null, neck = null, tl = null; const legs = [], wings = [];
-    if (o.kind === 'heron') {
-      const C1 = '#96a4b0', C2 = '#6a7886', W = '#f2f4f6';
-      for (const s of [-0.08, 0.08]) rod(AP, body, [s, 0.72, 0], [s, 0, 0], 0.018, '#5a5244');
-      AP(G.catBody, C1, body, 0, 0.84, 0, C2).scale.set(0.18, 0.22, 0.38);
-      neck = grp(body, 0, 0.96, 0.28);
-      rod(AP, neck, [0, 0, 0], [0, 0.42, 0.08], 0.042, W);
-      hd = grp(neck, 0, 0.46, 0.10);
-      AP(G.catBody, W, hd, 0, 0, 0, C1).scale.set(0.08, 0.08, 0.13);
-      const bk = AP(G.cone, '#e4a828', hd, 0, -0.01, 0.24); bk.scale.set(0.32, 1.4, 0.32); bk.rotation.x = Math.PI / 2;
-    } else if (o.kind === 'otter') {
-      const C1 = '#6e4a30', C2 = '#4a301d';
-      AP(G.catBody, C1, body, 0, 0.22, 0, C2).scale.set(0.18, 0.16, 0.46);
-      hd = grp(body, 0, 0.34, 0.42); AP(G.catBody, C1, hd, 0, 0, 0, C2).scale.set(0.13, 0.11, 0.15);
-      AP(G.catBody, '#d8c8b0', hd, 0, -0.03, 0.12).scale.set(0.08, 0.06, 0.07);
-      tl = grp(body, 0, 0.18, -0.44); rod(AP, tl, [0, 0, 0], [0, -0.06, -0.46], 0.05, C2);
-    } else if (o.kind === 'hedgehog') {
-      const C1 = '#6e5848', C2 = '#4a3a2e';
-      AP(G.catBody, C1, body, 0, 0.18, 0, C2).scale.set(0.20, 0.18, 0.25);
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        coneH(AP, C2, body, Math.cos(a) * 0.14, 0.26, Math.sin(a) * 0.16);
-      }
-      hd = grp(body, 0, 0.14, 0.24); AP(G.cone, '#c8b49a', hd, 0, 0, 0.06).rotation.x = Math.PI / 2;
-    } else if (o.kind === 'sparrow') {
-      const C1 = '#8e6844', C2 = '#5e4228';
-      AP(G.catBody, C1, body, 0, 0.14, 0, C2).scale.set(0.085, 0.09, 0.14);
-      hd = grp(body, 0, 0.22, 0.10); AP(G.ball, C2, hd, 0, 0, 0).scale.setScalar(0.065);
-      const bk = AP(G.cone, '#d4a238', hd, 0, -0.01, 0.09); bk.scale.set(0.24, 0.45, 0.24); bk.rotation.x = Math.PI / 2;
-      for (const s of [-0.035, 0.035]) rod(AP, body, [s, 0.07, 0], [s, 0, 0], 0.008, '#4a3828');
-    } else if (o.kind === 'ladybug') {
-      AP(G.cap, '#d92e28', body, 0, 0.05, 0, '#9e1c18').scale.set(2.2, 2.0, 2.6);
-      AP(G.ball, '#1e2024', body, 0, 0.12, 0.24).scale.setScalar(0.095);
-      for (const [sx, sz] of [[-0.10, 0.06], [0.10, 0.06], [-0.11, -0.08], [0.11, -0.08], [0, -0.14]]) {
-        AP(G.ball, '#1e2024', body, sx, 0.24, sz).scale.setScalar(0.042);
-      }
-    } else if (o.kind === 'goose') {
-      const W = '#faf8f2', B = '#e68c28';
-      AP(G.catBody, W, body, 0, 0.36, 0, '#dcd6c6').scale.set(0.20, 0.20, 0.36);
-      neck = grp(body, 0, 0.48, 0.26);
-      rod(AP, neck, [0, 0, 0], [0, 0.34, 0.06], 0.052, W);
-      hd = grp(neck, 0, 0.36, 0.08); AP(G.ball, W, hd, 0, 0, 0).scale.setScalar(0.085);
-      const bk = AP(G.box, B, hd, 0, -0.01, 0.12); bk.scale.set(0.06, 0.036, 0.12);
-      for (const s of [-0.08, 0.08]) rod(AP, body, [s, 0.20, 0], [s, 0, 0], 0.018, B);
-    }
-    return { o, g, body, hd, neck, tl, legs, wings, home: ap.clone(), phase: R() * 6 };
-  });
-  // ---- Tuzla park & lakeside wildlife: woodpecker, mole, snail, firefly, dragonfly ----
-  const tuzAnimals = (world.tuzAnimals || []).map((o) => {
-    const ap = new THREE.Vector3(o.x, o.y, o.z), AP = painter(o.tag, ap, 2.0), g = new THREE.Group();
-    g.position.copy(ap); g.rotation.y = o.ry || 0; scene.add(g);
-    const body = grp(g, 0, 0, 0); let hd = null, tl = null; const wings = [], glow = [];
-    if (o.kind === 'woodpecker') {
-      AP(G.catBody, '#262a30', body, 0, 0, 0, '#14161a').scale.set(0.11, 0.22, 0.12);
-      AP(G.catBody, '#f4f2ec', body, 0, 0.02, 0.07).scale.set(0.085, 0.17, 0.07);
-      hd = grp(body, 0, 0.24, 0.02);
-      AP(G.ball, '#262a30', hd, 0, 0, 0).scale.setScalar(0.085);
-      AP(G.cap, '#d9342c', hd, 0, 0.04, -0.01, '#a01e18').scale.set(0.85, 0.85, 0.85);
-      const bk = AP(G.cone, '#5a6068', hd, 0, 0, 0.14); bk.scale.set(0.28, 0.95, 0.28); bk.rotation.x = Math.PI / 2;
-      tl = AP(G.box, '#262a30', body, 0, -0.22, -0.03); tl.scale.set(0.08, 0.18, 0.03);
-    } else if (o.kind === 'mole') {
-      AP(G.cone, '#7a5a3c', g, 0, 0.16, 0, '#5a3e26').scale.set(5.2, 2.4, 5.2);
-      AP(G.catBody, '#2c2a2e', body, 0, 0.30, 0, '#1a181c').scale.set(0.17, 0.19, 0.18);
-      hd = grp(body, 0, 0.44, 0.06);
-      AP(G.catBody, '#2c2a2e', hd, 0, 0, 0).scale.set(0.13, 0.11, 0.15);
-      AP(G.ball, '#e89ca8', hd, 0, -0.01, 0.16).scale.setScalar(0.045);
-      for (const s of [-1, 1]) {
-        const pw = AP(G.box, '#e098a2', body, s * 0.17, 0.34, 0.12); pw.scale.set(0.09, 0.045, 0.11);
-      }
-    } else if (o.kind === 'snail') {
-      AP(G.catBody, '#d8c49a', body, 0, 0.07, 0.04, '#b8a074').scale.set(0.10, 0.07, 0.28);
-      const sh = AP(G.ball, '#9c6238', body, 0, 0.20, -0.05, '#6e4020'); sh.scale.set(0.14, 0.17, 0.17);
-      const sh2 = AP(G.ball, '#c4864e', body, 0.08, 0.20, -0.05, '#8c582c'); sh2.scale.set(0.09, 0.11, 0.11);
-      for (const s of [-1, 1]) {
-        rod(AP, body, [s * 0.04, 0.11, 0.26], [s * 0.08, 0.26, 0.32], 0.012, '#c8b082');
-        AP(G.ball, '#2a2826', body, s * 0.08, 0.27, 0.32).scale.setScalar(0.022);
-      }
-    } else if (o.kind === 'firefly') {
-      for (let i = 0; i < 5; i++) {
-        const fg = grp(body, (i - 2) * 0.38, 0.4 + (i % 3) * 0.24, Math.sin(i * 1.9) * 0.35);
-        AP(G.catBody, '#36322c', fg, 0, 0, 0.05).scale.set(0.04, 0.04, 0.08);
-        AP(G.ball, '#ffe45e', fg, 0, -0.01, -0.04, '#f2b81e').scale.setScalar(0.075);
-        for (const s of [-1, 1]) {
-          const w = AP(G.box, '#f6f4e8', fg, s * 0.07, 0.04, 0.02); w.scale.set(0.12, 0.012, 0.05);
-          wings.push(w);
-        }
-        glow.push(fg);
-      }
-    } else if (o.kind === 'dragonfly') {
-      AP(G.catBody, '#1c9cb4', body, 0, 0.20, 0.04, '#106c80').scale.set(0.055, 0.055, 0.18);
-      rod(AP, body, [0, 0.20, -0.12], [0, 0.18, -0.58], 0.024, '#24b4cc');
-      AP(G.ball, '#187c94', body, 0, 0.21, 0.22).scale.setScalar(0.068);
-      for (const z of [0.08, -0.04]) for (const s of [-1, 1]) {
-        const w = grp(body, s * 0.04, 0.24, z);
-        const wm = AP(G.box, '#cceef6', w, s * 0.22, 0, 0, '#88d0e4'); wm.scale.set(0.44, 0.012, 0.09);
-        wings.push(w);
-      }
-    }
-    return { o, g, body, hd, tl, wings, glow, home: ap.clone(), phase: R() * 6 };
-  });
-  function coneH(AP, col, parent, x, y, z) { const m = AP(G.cone, col, parent, x, y, z); m.scale.set(0.45, 0.55, 0.45); return m; }
+  const jahAnimals = drawn('jahAnimals', 1.8), neuAnimals = drawn('neuAnimals', 2.2), blAnimals = drawn('blAnimals', 2), tuzAnimals = drawn('tuzAnimals', 2);
   let fishT0 = 0;      // the fish's jumps count from here (the finale sets it so one comes early in the diver's shot)
-  const FS = world.fish || { x: 0, z: 0 }, fishHome = new THREE.Vector3(FS.x, 0.55, FS.z), fish = new THREE.Group(); fish.position.copy(fishHome); fish.rotation.x = -0.7;
-  if (world.fish) {
-    const FP = painter('fish', fishHome, 1); scene.add(fish);
-    FP(G.catBody, '#9fb6c2', fish, 0, 0, 0, '#6f8a9a').scale.set(0.05, 0.1, 0.24);
-    const t = FP(G.ear, '#6f8a9a', fish, 0, 0, -0.27); t.scale.set(0.5, 1.3, 1.6); t.rotation.x = Math.PI / 2;
+  // (where one leaps out of the river, in mid-air in the sketch: world.fish in Mostar, world.leap in a town whose world.fish are the trout that swim in circles)
+  const FS = world.leap || (world.fish?.x !== undefined ? world.fish : null), fishHome = new THREE.Vector3(FS?.x, (FS?.y ?? 0) + 0.55, FS?.z), fish = new THREE.Group(); fish.position.copy(fishHome); fish.rotation.x = -0.7;
+  if (FS) {
+    scene.add(fish); BEASTS.fish({ root: fish, weld: painter('fish', fishHome, 1).weld });
   }
   const birdD = new THREE.Vector3();
 
   // ---- smoke from a chimney: still curls in the sketch, then it rises and drifts ----
   const smokes = (world.smoke || []).map((SM, k) => {
     const SMP = painter('smoke', new THREE.Vector3(SM.x, SM.y + 1.6, SM.z), 3.6);
-    return { SM, k, puffs: Array.from({ length: 9 }, (_, i) => SMP(G.ball, i % 2 ? '#e2dfd8' : '#d0ccc4', scene, 0, 0, 0, '#b4b0a8')) };
+    return { SM, k, puffs: Array.from({ length: 9 }, (_, i) => {      // (each a little cloud of four balls: one alone looks like a ball, not like smoke)
+      const m = SMP.weld(scene, [[0, 0, 0, 0.74], [0.58, -0.16, 0.14, 0.5], [-0.56, -0.1, -0.12, 0.54], [0.12, 0.46, -0.06, 0.5]].map(([x, y, z, r]) => ({ geo: G.ball, col: i % 2 ? '#e2dfd8' : '#d0ccc4', bleed: '#b4b0a8', m: new THREE.Matrix4().makeScale(r, r, r).setPosition(x, y, z) })));
+      m.rotation.set(0, i * 2.4, (i % 3 - 1) * 0.5); return m;
+    }) };
   });
   // ---- the šadrvan: eight thin streams fall from the rim of its upper bowl into the basin (still in the sketch) ----
   const FT = world.fountain || { x: 0, y: 0, z: 0 }, FTP = world.fountain ? painter(world.fountainTag || 'fountain', new THREE.Vector3(FT.x, FT.y + 1.6, FT.z), 2.4) : null;
@@ -1292,6 +1025,7 @@ export function createPeople(scene, world, R) {
   // ---- the football ----
   const kickers = list.filter((p) => p.o.ball !== undefined).sort((a, b) => a.o.ball - b.o.ball);
   const ballHome = new THREE.Vector3(...(world.ball || [31.2, 12.29, 76.2])), ball = kickers.length ? painter('ball', ballHome, 1)(G.ball, '#f8f4ea', scene, 0, 0, 0, '#cfd6d8') : new THREE.Object3D();
+  if (kickers.length) painter('ball', ballHome, 1)(small.PATCHES, '#2f2c2a', ball, 0, 0, 0, '#1c1a18');
   ball.scale.setScalar(0.17); ball.position.copy(ballHome);
   const ballBlock = kickers.length ? block(ballHome.x, ballHome.y, ballHome.z, 0.4, 0.4, 0.4, { wall: true, person: true }) : new THREE.Object3D(), dogP = new THREE.Vector3();
   const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
@@ -1328,25 +1062,18 @@ export function createPeople(scene, world, R) {
   const clegs = [[0.24, 0.1], [0.24, -0.1], [-0.24, 0.1], [-0.24, -0.1]].map(([x, z]) => { const g = new THREE.Group(); g.position.set(x, 0.26, z); cbody.add(g); return g; });
   if (world.cat) {
     scene.add(cat);
-    const ctm = timing('cat', cpos), cmat = washMat('cat');
-    const CP = (geo, parent, x, y, z, sx = 1, sy = 1, sz = 1, col = '#e39a4a') => {
-      const m = new THREE.Mesh(paintGeo(geo, { col, bleed: '#c9752f', seed: [C.x, C.y + 0.4, C.z], radius: 1.4, delay: ctm.delay, dur: 3, hatch: 0.4 }), cmat);
-      m.position.set(x, y, z); m.scale.set(sx, sy, sz); addHull(m, 1.5); parent.add(m); return m;
-    };
-    CP(G.catBody, cbody, 0, 0.36, 0, 0.4, 0.22, 0.19);
-    CP(G.catBody, chead, 0, 0, 0, 0.2, 0.19, 0.2); for (const s of [-1, 1]) CP(G.ear, chead, 0.02, 0.2, s * 0.11);
-    CP(G.catTail, ctail, 0, 0, 0);
-    for (const g of clegs) CP(G.catLeg, g, 0, 0, 0);
+    const along = (g) => { const t = grp(g, 0, 0, 0); t.rotation.y = Math.PI / 2; t.scale.setScalar(1.08); return t; };      // (it faces along its wall, +x)
+    BEASTS.cat({ body: along(cbody), hd: along(chead), tl: along(ctail), legs: clegs.map(along), weld: painter('cat', cpos, 1.4).weld });
   }
   const catS = { walk: 0, x: C.x, dir: 1, rest: 2 };
   const CAT_SIT = { tilt: 0.5, drop: 0.04, front: 1.17, hind: 0.95, walkY: 0.0 };
 
   return {
     flagCloth: cloth, animals,
-    list, cat, ball, ducks,
+    list, cat, ball, ducks, pigeons, squirrel, kitten, fish, beasts: [...jahAnimals, ...neuAnimals, ...blAnimals, ...tuzAnimals],
     fishJumpAt(t) { fishT0 = t; },
     applaud() { for (const p of list) if (p.o.kind === 'watch') p.cheer = true; },
-    launchPigeons(dur = 9) { pigeonsForced = dur; for (const q of pigeons) { q.mode = 'fly'; q.t = 0; q.back = 0; for (const w of q.wings) w.visible = true; } this.onScatter?.(); },
+    launchPigeons(dur = 9) { pigeonsForced = dur; for (const q of pigeons) { q.mode = 'fly'; q.t = 0; q.back = 0; for (const w of q.wings) w.visible = true; q.rest.visible = false; } this.onScatter?.(); },
     update(dt, time, life, bird) {
       const mv = this.movers = [];      // whatever is walking this frame (where, which way, how wide): main.js lifts the bird out of their way
       const go = (pos, ry, r, h, v = 1.2) => mv.push({ x: pos.x, y: pos.y, z: pos.z, fx: Math.sin(ry), fz: Math.cos(ry), r, h, v });      // v: how fast it comes (the faster, the sooner the bird must go)
@@ -1451,7 +1178,8 @@ export function createPeople(scene, world, R) {
           // (arm and wrist found by search: the cone leans 26 degrees towards her face, 10 to the side; at each lick the top scoop reaches her lips, 1 cm short; still, 4 cm off; her arm clear of her chest, nothing in her head)
         } else if (o.kind === 'photo') {     // lowers the camera to look, lifts it again
           const up = alive ? sm(Math.sin(t * 0.6) * 2 + 1.2) : 1;
-          for (const a of p.arms) { a.sh.rotation.x = -0.55 - 0.95 * up; a.el.rotation.x = -1.15 - 0.15 * up; } p.head.rotation.x = 0.12 * up;
+          p.camera.position.set(0, 0.52 + 0.35 * up, 0.32 - 0.11 * up); p.camera.rotation.x = 0.4 * (1 - up); for (const i of [0, 1]) hold(p, i, p.camera, i ? 0.125 : -0.125, -0.02, 0, 0.35);
+          p.head.rotation.x = 0.4 * (1 - up);
         } else if (o.kind === 'swimmer') {   // front crawl, up and down the river
           if (alive) {
             // a lap: up one lane, a U-turn onto a parallel lane (towards the middle of the river), back down it and a U-turn
@@ -1483,12 +1211,11 @@ export function createPeople(scene, world, R) {
           const tug = alive ? Math.max(0, Math.sin(t * 0.7)) ** 6 : 0;
           p.rod.rotation.x = -tug * 0.12 + (alive ? Math.sin(t * 1.3) * 0.01 : 0); p.head.rotation.y = alive ? Math.sin(t * 0.3) * 0.2 : 0; p.float.position.y = -1.62 + (alive ? Math.sin(t * 2.2) * 0.03 : 0);
         } else if (o.kind === 'drink') {     // the cup at his lips, sipping; now and then he lowers it to the saucer and lifts it again
-          // drinking pose: his hand at his mouth (found by search: hand 1 mm from the spot), the cup in his fingers at his lips
-          const sip = alive ? sm(Math.sin(t * 0.7) * 2.6 + 1.1) : 1, held = sm(Math.min(1, sip * 4));
-          a1.sh.rotation.set(-0.9 + (-1.26 + 0.9) * sip, -0.47 * sip, -0.2 + (-0.29 + 0.2) * sip); a1.el.rotation.x = -0.1 + (-2.15 + 0.1) * sip;
-          p.root.updateMatrixWorld(true); a1.hand.getWorldPosition(birdD); p.root.worldToLocal(birdD); birdD.x -= 0.045; birdD.y += 0.03; birdD.z += 0.012;
-          p.cup.position.set(0.12, 0.66, 0.47).lerp(birdD, held); p.cup.rotation.set(Math.PI - 0.95 * sip, 0, 0);      // tipped towards his mouth as he drinks
-          p.head.rotation.x = -0.22 * sip; a0.sh.rotation.x = -0.6; a0.el.rotation.x = -0.9; p.head.rotation.y = alive ? Math.sin(t * 0.4) * 0.3 * (1 - sip) : 0;
+          // the cup leads and his left hand follows it, laid round its far side; its rim is at his lips and it is tipped towards him as he drinks. The other hand rests on his knee
+          const sip = alive ? sm(Math.sin(t * 0.7) * 2.6 + 1.1) : 1, tip = 0.62 * sm(sip * 2 - 1), way = sm(sip * 1.6 - 0.1);
+          p.torso.rotation.x = 0.16 * (1 - sip); p.head.rotation.x = -0.2 * sip; p.head.rotation.y = alive ? Math.sin(t * 0.4) * 0.3 * (1 - sip) : 0;
+          p.cup.position.set(0, 1.318, 0.14).lerp(birdD.set(...p.rest), 1 - way); p.cup.position.y += way < 1 ? 0.06 * Math.sin(Math.PI * way) : 0; p.cup.position.z += (0.067 * Math.cos(tip) + 0.116 * Math.sin(tip)) * way; p.cup.position.y -= (0.116 * Math.cos(tip) - 0.067 * Math.sin(tip)) * way;
+          p.cup.rotation.x = -tip; hold(p, 1, p.cup, 0.098, 0.05, 0.012, 0.75); reach(a0, -0.12, 0.125, 0.2, 0.7);
         } else if (o.kind === 'argue') {     // leaning in, hands flying, taking turns
           const mine = alive ? sm(Math.sin(t * 0.7 + (o.woman ? Math.PI : 0)) * 3) : o.woman ? 0 : 1, w = alive ? Math.sin(t * 9) : 0.5;
           // whoever is speaking throws their hands up and apart; the other sits back with arms crossed, shaking their head
@@ -1548,8 +1275,7 @@ export function createPeople(scene, world, R) {
           a1.sh.rotation.z = alive ? 2.4 + Math.sin(t * 5) * 0.3 : 2.5; a1.el.rotation.z = alive ? Math.sin(t * 5) * 0.3 : 0; a0.sh.rotation.z = -0.15; p.torso.rotation.z = alive ? Math.sin(t * 0.9) * 0.05 : 0; p.head.rotation.y = alive ? Math.sin(t * 0.4) * 0.15 : 0;
         } else if (o.kind === 'raft') {      // one blade in, then the other
           const st = alive ? Math.sin(t * 2.2) : 0.6;
-          p.paddle.rotation.set(0, st * 0.3, st * 0.5); p.torso.rotation.y = st * 0.18; p.torso.rotation.x = 0.1;
-          a0.sh.rotation.x = -0.85 + st * 0.25; a1.sh.rotation.x = -0.85 - st * 0.25;
+          p.paddle.rotation.set(0, st * 0.3, st * 0.5); p.torso.rotation.y = st * 0.18; p.torso.rotation.x = 0.1; hold(p, 0, p.paddle, -0.27, 0, 0, 0.6); hold(p, 1, p.paddle, 0.27, 0, 0, 0.6);
         } else if (o.kind === 'swing') {
           const a = alive ? Math.sin(t * 2.3) * 0.6 : 0.3;
           p.pivot.rotation.x = a; for (const l of p.legs) l.knee.rotation.x = 1.1 - (alive ? Math.cos(t * 2.3) * 0.6 : 0.4); p.torso.rotation.x = alive ? -Math.cos(t * 2.3) * 0.2 : 0;
@@ -1588,10 +1314,8 @@ export function createPeople(scene, world, R) {
           p.head.rotation.x = alive && pigeonsForced > 0 ? -0.42 : 0.22;
         } else if (o.kind === 'sarSweep') {
           const w = alive ? Math.sin(t * 2.2) : 0.35;
-          p.torso.rotation.y = w * 0.24; p.torso.rotation.x = 0.14;
-          a1.sh.rotation.set(-0.88, 0, 0.16); a1.el.rotation.x = -0.48;
-          a0.sh.rotation.set(-0.62, 0, -0.26); a0.el.rotation.x = -0.78;
-          if (p.broom) p.broom.rotation.z = 0.35 + w * 0.22;
+          p.torso.rotation.y = w * 0.2; p.torso.rotation.x = 0.22; p.broom.rotation.set(-0.5, 0, w * 0.2);
+          hold(p, 0, p.broom, 0, -0.02, 0); hold(p, 1, p.broom, 0, -0.3, 0);
           p.head.rotation.x = alive && pigeonsForced > 0 ? -0.35 : 0.28;
         } else if (o.kind === 'sarDrinkSpout') {
           const c = alive ? (time + p.phase) % 6.0 : 0.5;
@@ -1640,7 +1364,7 @@ export function createPeople(scene, world, R) {
           }
           const sw = alive ? Math.sin(t * 4.4) * 0.36 : 0.22;
           p.legs.forEach((l, i) => { const s = i ? sw : -sw; l.hip.rotation.x = s; l.knee.rotation.x = Math.max(0, -s) * 0.75; });
-          a0.sh.rotation.set(-1.35, 0, -0.22); a0.el.rotation.x = -1.55;
+          hold(p, 0, p.tray, 0, -0.064, 0, 0.25);
           a1.sh.rotation.set(sw * 0.4, 0, 0.08); a1.el.rotation.x = -0.2;
           p.hips.position.y = 0.92 + (alive ? Math.abs(Math.cos(t * 4.4)) * 0.012 : 0);
         } else if (o.kind === 'sarTalk') {
@@ -1714,33 +1438,29 @@ export function createPeople(scene, world, R) {
           p.torso.rotation.x = -0.08 * stepBack; p.head.rotation.y = alive ? Math.sin(t * 0.5) * 0.2 * stepBack : 0;
         } else if (o.kind === 'jajBinoc') {
           const pan = alive ? Math.sin(t * 0.6) * 0.35 : 0;
-          a0.sh.rotation.set(-1.35, 0, -0.18); a0.el.rotation.x = -1.35;
-          a1.sh.rotation.set(-1.35, 0, 0.18); a1.el.rotation.x = -1.35;
-          p.head.rotation.y = pan; p.torso.rotation.y = pan * 0.45;
+          p.head.rotation.y = pan * 0.55; p.torso.rotation.y = pan * 0.9; for (const i of [0, 1]) hold(p, i, p.glasses, i ? 0.085 : -0.085, -0.01, 0.06, 0.4);
         } else if (o.kind === 'jajHiker') {
           a0.sh.rotation.set(-0.35 + (alive ? Math.sin(t * 0.7) * 0.15 : 0), 0, -0.12); a0.el.rotation.x = -0.5;
           a1.sh.rotation.set(-0.25, 0, 0.12); a1.el.rotation.x = -0.4;
           p.head.rotation.y = alive ? Math.sin(t * 0.55) * 0.35 : 0.15;
         } else if (o.kind === 'jajMiller') {
           const bob = alive ? Math.sin(t * 1.8) * 0.08 : 0;
-          a0.sh.rotation.set(-1.55 + bob, 0, -0.25); a0.el.rotation.x = -1.1;
-          a1.sh.rotation.set(-0.35 - bob, 0, 0.12); a1.el.rotation.x = -0.4;
-          p.torso.rotation.x = 0.08; p.head.rotation.y = alive ? Math.sin(t * 0.7) * 0.25 : 0;
+          hold(p, 0, p.sack, -0.02, -0.09, 0.22, 0.5); a1.sh.rotation.set(-0.35 - bob, 0, 0.16); a1.el.rotation.x = -0.4;
+          p.torso.rotation.x = 0.08; p.torso.rotation.z = -0.05 - bob * 0.2; p.head.rotation.y = alive ? Math.sin(t * 0.7) * 0.25 : 0;
         } else if (o.kind === 'jajFish') {
-          const tug = alive ? Math.sin(t * 1.4) * 0.08 : 0;
-          a0.sh.rotation.set(-0.85 + tug, 0, -0.08); a0.el.rotation.x = -0.65;
-          a1.sh.rotation.set(-0.78 + tug * 0.7, 0, 0.12); a1.el.rotation.x = -0.7;
+          p.rodG.rotation.x = alive ? Math.sin(t * 1.4) * 0.025 : 0; hold(p, 0, p.rodG, 0, -0.14, -0.28); hold(p, 1, p.rodG, 0, -0.06, -0.12);
           p.head.rotation.x = 0.18; p.head.rotation.y = alive ? Math.sin(t * 0.4) * 0.18 : 0;
         } else if (o.kind === 'jajGarden') {
-          const pour = alive ? 0.5 + 0.5 * Math.sin(t * 1.4) : 0.65;
-          a0.sh.rotation.set(-0.75 - 0.35 * pour, 0, -0.12); a0.el.rotation.x = -0.55;
+          const pour = alive ? sm(0.5 + 0.9 * Math.sin(t * 0.9)) : 0.8;
+          p.torso.rotation.x = 0.05 + 0.13 * pour; p.head.rotation.x = 0.1 + 0.22 * pour; p.can.rotation.x = 0.05 + 0.6 * pour; hold(p, 0, p.can, 0, 0, 0, 0.3);
           a1.sh.rotation.set(-0.35, 0, 0.15); a1.el.rotation.x = -0.45;
-          p.torso.rotation.x = 0.16 * pour; p.head.rotation.x = 0.28 * pour;
+          rP.set(0, 0, 0.4).applyQuaternion(p.can.quaternion).add(p.can.position).applyQuaternion(p.torso.quaternion).add(p.hips.position);      // where the water leaves it
+          p.drops.forEach((d, i) => { const f = ((alive ? t * 1.7 : 0.1) + i / 7) % 1; d.visible = pour > 0.45; d.position.set(rP.x + ((i % 3) - 1) * 0.022, rP.y + (0.22 - rP.y) * f * f, rP.z + 0.03 + f * 0.14 + (i % 2) * 0.012); });
         } else if (o.kind === 'jajGuitar') {
-          const strum = alive ? Math.sin(t * 7.5) * 0.18 : 0;
-          a0.sh.rotation.set(-0.62 + strum, 0, -0.18); a0.el.rotation.x = -0.95 + strum * 0.5;
-          a1.sh.rotation.set(-0.82, 0, 0.26); a1.el.rotation.x = -0.85;
-          p.head.rotation.x = alive ? Math.sin(t * 3.75) * 0.09 : 0.05;
+          const u = alive ? 0.5 + 0.5 * Math.sin(t * 7.5) : 0.5;      // up and down over the strings, the forearm laid over the body's edge, the other hand round the neck (found by search)
+          a0.sh.rotation.set(1.265 + 0.401 * u, 1.075 - 0.106 * u, -2.411 - 0.345 * u); a0.el.rotation.x = -1.576 + 0.198 * u;
+          a1.sh.rotation.set(0.42, 0.36, 0.58); a1.el.rotation.x = -1.58;
+          p.head.rotation.x = alive ? 0.12 + Math.sin(t * 3.75) * 0.09 : 0.15;
         } else if (o.kind === 'jajSing') {
           const sway = alive ? Math.sin(t * 2.2) : 0;
           a0.sh.rotation.set(-0.72 + sway * 0.18, 0, -0.25); a0.el.rotation.x = -0.75;
@@ -1757,18 +1477,15 @@ export function createPeople(scene, world, R) {
           a0.sh.rotation.set(-1.9 * wind - 0.65 * thr, 0, -0.22); a0.el.rotation.x = -0.85 * wind - 0.15;
           a1.sh.rotation.set(-0.6, 0, 0.25); a1.el.rotation.x = -0.4;
           p.torso.rotation.y = 0.25 * wind - 0.3 * thr;
-        } else if (o.kind === 'jahChop') {
+        } else if (o.kind === 'jahChop') {      // with both hands: up over the head, down on the log
           const c = alive ? (time * 0.85 + p.phase) % 2.2 : 0.2;
           const lift = c < 1.0 ? sm(c / 1.0) : c < 1.35 ? 1 - sm((c - 1.0) / 0.35) : 0;
-          a0.sh.rotation.set(-0.85 - 1.45 * lift, 0, -0.12); a0.el.rotation.x = -0.55 - 0.4 * lift;
-          a1.sh.rotation.set(-0.85 - 1.35 * lift, 0, 0.18); a1.el.rotation.x = -0.55 - 0.4 * lift;
-          p.torso.rotation.x = 0.25 * (1 - lift) - 0.08 * lift;
+          p.torso.rotation.x = 0.25 * (1 - lift) - 0.08 * lift; p.axe.position.set(0, 0.2 + 0.78 * lift, 0.25 - 0.09 * lift); p.axe.rotation.x = -0.14 - 1.95 * lift;
+          hold(p, 0, p.axe, 0, 0, 0.11, 0.7); hold(p, 1, p.axe, 0, 0, 0, 0.7);
         } else if (o.kind === 'jahShovel') {
           const w = alive ? Math.sin(t * 2.0) : 0.4;
-          p.torso.rotation.x = 0.24 - w * 0.12; p.torso.rotation.y = w * 0.28;
-          a0.sh.rotation.set(-0.75 - w * 0.2, 0, -0.16); a0.el.rotation.x = -0.65;
-          a1.sh.rotation.set(-0.92, 0, 0.14); a1.el.rotation.x = -0.45;
-          if (p.shovel) { p.shovel.rotation.y = w * 0.28; p.shovel.position.y = Math.max(0, w) * 0.14; }
+          p.torso.rotation.x = 0.34 - w * 0.08; p.torso.rotation.y = w * 0.24; p.shovel.rotation.y = w * 0.24; p.shovel.position.y = Math.max(0, w) * 0.1;
+          hold(p, 0, p.shovel, 0, 1.22, 0.232); hold(p, 1, p.shovel, 0, 0.95, 0.376);
         } else if (o.kind === 'jahWarm') {
           const rub = alive ? Math.sin(t * 4.5) * 0.08 : 0;
           p.torso.rotation.x = 0.22;
@@ -1882,14 +1599,13 @@ export function createPeople(scene, world, R) {
           p.head.rotation.y = w * 0.28;
         } else if (o.kind === 'trvWaitress') {
           const sw = alive ? Math.sin(t * 1.8) * 0.10 : 0;
-          a0.sh.rotation.set(-1.45 + sw, 0, -0.18); a0.el.rotation.x = -1.25;
+          p.tray.position.y = 0.62 + sw * 0.15; hold(p, 0, p.tray, 0, -0.064, 0, 0.25);
           a1.sh.rotation.set(-0.35 - sw, 0, 0.14); a1.el.rotation.x = -0.45;
           p.head.rotation.y = alive ? Math.sin(t * 0.7) * 0.3 : 0.1;
-        } else if (o.kind === 'trvTailor') {
-          const sew = alive ? Math.sin(t * 3.4) : 0;
-          a0.sh.rotation.set(-0.85 + sew * 0.22, 0, -0.15); a0.el.rotation.x = -0.95 + sew * 0.15;
-          a1.sh.rotation.set(-0.82, 0, 0.18); a1.el.rotation.x = -0.9;
-          p.head.rotation.x = 0.28;
+        } else if (o.kind === 'trvTailor') {      // draws the thread through and up, and goes back for the next stitch
+          const c = alive ? (t * 0.55) % 1 : 0.62, u = c < 0.65 ? sm(c / 0.65) : 1 - sm((c - 0.65) / 0.35), x = 0.02 - 0.2 * u, y = 0.17 + 0.28 * u, z = 0.35 + 0.03 * u;
+          p.needle.position.set(x, y - 0.05, z + 0.055); aim(p.needle, -0.5, 1, -0.2); rP.set(x - 0.02, y - 0.115, z - 0.34 + 0.055); p.thread.scale.y = Math.max(0.02, rP.length()); aim(p.thread, rP.x, rP.y, rP.z);
+          reach(a0, x, y, z, 0.6); reach(a1, 0.15, 0.17, 0.36, 0.4); p.head.rotation.x = 0.34;
         } else if (o.kind === 'trvWriter') {
           const scrib = alive ? Math.sin(t * 5.0) : 0;
           a0.sh.rotation.set(-0.88 + scrib * 0.06, 0, -0.14 + Math.cos(t * 3.1) * 0.05); a0.el.rotation.x = -0.92;
@@ -1915,9 +1631,9 @@ export function createPeople(scene, world, R) {
         } else if (o.kind === 'neuNap') {
           const br = alive ? Math.sin(t * 0.9) * 0.025 : 0;
           p.torso.rotation.x = br;
-        } else if (o.kind === 'neuRead') {
+        } else if (o.kind === 'neuRead') {      // both hands on the book; now and then one turns a page
           const pg = alive ? Math.max(0, Math.sin(t * 0.6)) ** 5 : 0;
-          a1.sh.rotation.set(-0.85 - pg * 0.25, 0, 0.18 - pg * 0.15);
+          hold(p, 0, p.book, -0.2, -0.07, -0.03, 0.4); hold(p, 1, p.book, 0.2 - pg * 0.22, -0.07 + pg * 0.06, -0.03 - pg * 0.03, 0.4);
           p.head.rotation.x = 0.30; p.head.rotation.y = alive ? Math.sin(t * 0.7) * 0.12 : 0;
         } else if (o.kind === 'neuFan') {
           const fw = alive ? Math.sin(t * 6.5) : 0.4;
@@ -1938,8 +1654,8 @@ export function createPeople(scene, world, R) {
           p.legs[0].hip.rotation.x = kk; p.legs[1].hip.rotation.x = -kk;
           a0.sh.rotation.set(-0.3, 0, -0.45); a1.sh.rotation.set(-0.3, 0, 0.45);
         } else if (o.kind === 'neuLifeguard') {
-          p.head.rotation.y = alive ? Math.sin(t * 0.65) * 0.6 : 0.2;
-          a0.sh.rotation.set(-2.2, 0, -0.35); a0.el.rotation.x = -1.25;
+          p.torso.rotation.y = alive ? Math.sin(t * 0.65) * 0.3 : 0.1; p.head.rotation.y = alive ? Math.sin(t * 0.65) * 0.25 : 0.1;
+          reach(a0, -0.07, 0.945, 0.165, 0.7); reach(a1, 0.19, 0.18, 0.3, 0.4);
         } else if (o.kind === 'neuVolley') {
           const jp = o.jump ? (alive ? Math.max(0, Math.sin(t * 2.2)) ** 2 : 0.65) : 0;
           p.root.position.y = p.y0 + jp * 0.75;
@@ -1968,21 +1684,17 @@ export function createPeople(scene, world, R) {
           a1.sh.rotation.set(-0.75 - sip * 0.55, 0, 0.15); a1.el.rotation.x = -0.75 - sip * 0.55;
           a0.sh.rotation.set(-0.6, 0, -0.15); a0.el.rotation.x = -0.65;
           p.head.rotation.y = alive ? Math.sin(t * 0.5) * 0.25 : 0;
-        } else if (o.kind === 'blDajak') {
-          const st = alive ? Math.sin(t * 1.9) : 0.3;
-          p.torso.rotation.x = 0.12 + st * 0.14;
-          a0.sh.rotation.set(-0.75 - st * 0.35, 0, -0.14); a0.el.rotation.x = -0.55;
-          a1.sh.rotation.set(-1.05 - st * 0.45, 0, 0.14); a1.el.rotation.x = -0.45;
-          if (p.pole) p.pole.rotation.x = st * 0.24;
+        } else if (o.kind === 'blDajak') {      // leans on it, and lets it come up again
+          const st = alive ? Math.sin(t * 1.3) : 0.3;
+          p.torso.rotation.x = 0.12 + st * 0.1; p.pole.position.set(0.3, 0.36 - st * 0.07, 0.22 + st * 0.03); aim(p.pole, -0.27, 1, 0.24 - p.torso.rotation.x);
+          hold(p, 0, p.pole, 0, 0.2, 0, 0.3); hold(p, 1, p.pole, 0, -0.16, 0, 0.4);
         } else if (o.kind === 'blViolin') {
           const bw = alive ? Math.sin(t * 5.2) : 0.2;
-          a0.sh.rotation.set(-1.2, 0, -0.25); a0.el.rotation.x = -1.1;
-          a1.sh.rotation.set(-0.85 + bw * 0.22, 0, 0.25 + bw * 0.15); a1.el.rotation.x = -0.95;
+          a0.sh.rotation.set(-1.07, 0.15, -0.66); a0.el.rotation.x = -0.9;
+          a1.sh.rotation.set(-1.42, -0.71, -0.21 + 0.05 * bw); a1.el.rotation.x = -0.74 + 0.23 * bw; p.bow.position.x = -0.3 - 0.08 * bw;
           p.head.rotation.z = 0.22;
-        } else if (o.kind === 'blDrum') {
-          const b0 = alive ? Math.sin(t * 7.5) : 0.3, b1 = alive ? Math.sin(t * 7.5 + Math.PI) : -0.3;
-          a0.sh.rotation.set(-0.65 + b0 * 0.2, 0, -0.16); a0.el.rotation.x = -0.85 - b0 * 0.3;
-          a1.sh.rotation.set(-0.65 + b1 * 0.2, 0, 0.16); a1.el.rotation.x = -0.85 - b1 * 0.3;
+        } else if (o.kind === 'blDrum') {      // left, right
+          p.sticks.forEach((g, i) => { const u = Math.max(0, alive ? Math.sin(t * 7.5 + i * Math.PI) : 0.5 - i * 0.5); g.position.y = 0.42 + u * 0.05; g.rotation.set(0.43 - u * 0.62, i ? -0.42 : 0.42, 0); hold(p, i, g, 0, 0, 0, 0.6); });
         } else if (o.kind === 'blTrumpet') {
           const sw = alive ? Math.sin(t * 2.2) * 0.12 : 0;
           a0.sh.rotation.set(-1.35, 0, -0.28); a0.el.rotation.x = -1.25;
@@ -1999,13 +1711,12 @@ export function createPeople(scene, world, R) {
           a0.sh.rotation.set(-0.55, 0, -0.1); a0.el.rotation.x = -0.85;
           a1.sh.rotation.set(-0.55, 0, 0.1); a1.el.rotation.x = -0.85;
         } else if (o.kind === 'blWaitress') {
-          a1.sh.rotation.set(-0.85, 0, 0.22); a1.el.rotation.x = -1.25;
+          p.tray.position.y = 0.62 + (alive ? Math.sin(t * 1.7) * 0.015 : 0); hold(p, 1, p.tray, 0, -0.065, 0, 0.25);
           a0.sh.rotation.set(-0.25, 0, -0.15); a0.el.rotation.x = -0.35;
           p.head.rotation.y = alive ? Math.sin(t * 0.8) * 0.3 : 0.1;
-        } else if (o.kind === 'blScooter') {
+        } else if (o.kind === 'blScooter') {      // one foot on the board, the other pushes
           const ps = alive ? Math.sin(t * 3.6) : 0.3;
-          a0.sh.rotation.set(-0.95, 0, -0.1); a0.el.rotation.x = -0.35;
-          a1.sh.rotation.set(-0.95, 0, 0.1); a1.el.rotation.x = -0.35;
+          p.hips.position.y = 1.015; p.torso.rotation.x = 0.2; hold(p, 0, p.scooter, -0.2, 1.1, 0.28, 0.6); hold(p, 1, p.scooter, 0.2, 1.1, 0.28, 0.6);
           p.legs[1].hip.rotation.x = 0.25 + Math.max(0, ps) * 0.55;
         } else if (o.kind === 'blFrisbee') {
           const tw = alive ? Math.sin(t * 2.4) : 0.4;
@@ -2022,33 +1733,28 @@ export function createPeople(scene, world, R) {
           p.root.position.y = p.y0 + sh * 0.45;
           a1.sh.rotation.set(-2.3 - sh * 0.4, 0, 0.12); a1.el.rotation.x = -0.35;
           a0.sh.rotation.set(-2.1 - sh * 0.3, 0, -0.15); a0.el.rotation.x = -0.45;
-        } else if (o.kind === 'blStroller') {
-          const sw = alive ? Math.sin(t * 3.0) * 0.25 : 0.15;
-          p.legs[0].hip.rotation.x = sw; p.legs[1].hip.rotation.x = -sw;
-          a0.sh.rotation.set(-0.82, 0, -0.12); a0.el.rotation.x = -0.28;
-          a1.sh.rotation.set(-0.82, 0, 0.12); a1.el.rotation.x = -0.28;
+        } else if (o.kind === 'blStroller') {      // she stands and rocks it to and fro
+          const sw = alive ? Math.sin(t * 1.6) * 0.07 : 0.03;
+          p.legs[0].hip.rotation.x = -0.12; p.legs[1].hip.rotation.x = 0.1; p.stroller.position.z = 0.8 + sw; p.torso.rotation.x = 0.1 + sw * 0.5;
+          hold(p, 0, p.stroller, -0.18, 1.02, -0.5, 0.5); hold(p, 1, p.stroller, 0.18, 1.02, -0.5, 0.5); p.head.rotation.x = 0.2;
         } else if (o.kind === 'blPhoto') {
-          a0.sh.rotation.set(-1.35, 0, -0.35); a0.el.rotation.x = -1.2;
-          a1.sh.rotation.set(-1.35, 0, 0.35); a1.el.rotation.x = -1.2;
-          p.head.rotation.y = alive ? Math.sin(t * 0.55) * 0.35 : 0;
+          for (const i of [0, 1]) hold(p, i, p.camera, i ? 0.125 : -0.125, -0.02, 0, 0.35);
+          p.torso.rotation.y = alive ? Math.sin(t * 0.55) * 0.35 : 0;
         } else if (o.kind === 'blDraw') {
-          const sk = alive ? Math.sin(t * 6.0) * 0.14 : 0.1;
-          a0.sh.rotation.set(-0.85, 0, -0.18); a0.el.rotation.x = -0.95;
-          a1.sh.rotation.set(-0.92 + sk, 0, 0.15 + sk); a1.el.rotation.x = -0.95;
-          p.head.rotation.x = 0.30;
+          const c = alive ? t * 5 : 1; p.pencil.position.set(0.08 + Math.cos(c) * 0.03, 0.018, 0.02 + Math.sin(c * 0.7) * 0.05); aim(p.pencil, -0.45, 1, -0.35);
+          hold(p, 0, p.pencil, 0, 0.1, 0, 0.45); hold(p, 1, p.board, 0.2, 0, -0.03, 0.3); p.head.rotation.x = 0.36;
         } else if (o.kind === 'bihPotter') {
-          const wr = alive ? Math.sin(t * 3.8) * 0.12 : 0.08;
-          a0.sh.rotation.set(-0.92 + wr, 0, -0.18); a0.el.rotation.x = -0.75;
-          a1.sh.rotation.set(-0.92 - wr, 0, 0.18); a1.el.rotation.x = -0.75;
-          p.head.rotation.x = 0.28;
+          const g = alive ? Math.sin(t * 0.9) : 0.2, r = 1 - g * 0.12; p.pot.scale.set(r, 1 + g * 0.16, r); p.pot.rotation.y = alive ? t * 6 : 0;
+          p.torso.rotation.x = 0.14; for (const i of [0, 1]) hold(p, i, p.wheel, (i ? 1 : -1) * (0.055 + 0.1 * r), 0.77 + g * 0.03, -0.01, 0.6);
+          p.head.rotation.x = 0.3;
         } else if (o.kind === 'bihGuard') {
           a0.sh.rotation.set(-0.18, 0, -0.12); a0.el.rotation.x = -0.25;
           a1.sh.rotation.set(-0.78, 0, 0.14); a1.el.rotation.x = -0.62;
           p.head.rotation.y = alive ? Math.sin(t * 0.65) * 0.35 : 0.08;
         } else if (o.kind === 'bihTambura') {
-          const st = alive ? Math.sin(t * 5.2) : 0.3;
-          a0.sh.rotation.set(-0.88 + st * 0.18, 0, -0.20); a0.el.rotation.x = -0.92;
-          a1.sh.rotation.set(-0.82, 0, 0.36); a1.el.rotation.x = -0.78;
+          const u = alive ? 0.5 + 0.5 * Math.sin(t * 5.2) : 0.6;      // (as with the guitar)
+          a0.sh.rotation.set(1.505 - 0.68 * u, 1.227, -2.48 + 0.64 * u); a0.el.rotation.x = -1.238 - 0.243 * u;
+          a1.sh.rotation.set(0.46, 0.03, 0.72); a1.el.rotation.x = -1.81;
           p.head.rotation.z = alive ? Math.sin(t * 1.4) * 0.12 : 0.05;
         } else if (o.kind === 'tuzFloat') {
           const bob = alive ? Math.sin(t * 1.4) * 0.08 : 0;
@@ -2066,20 +1772,16 @@ export function createPeople(scene, world, R) {
             d.position.z = 0.38 + cyc * 0.35;
           });
         } else if (o.kind === 'tuzMiner') {
-          const sw = alive ? Math.sin(t * 2.8) : 0.3;
-          a1.sh.rotation.set(-1.1 - sw * 0.48, 0, 0.18); a1.el.rotation.x = -0.55;
-          a0.sh.rotation.set(-0.65, 0, -0.18); a0.el.rotation.x = -0.4;
-          p.torso.rotation.x = alive ? 0.14 + sw * 0.08 : 0.12;
+          hold(p, 0, p.tool, 0, 0.04, 0, 0.25); a1.sh.rotation.set(-0.15 + (alive ? Math.sin(t * 1.1) * 0.05 : 0), 0, 0.14); a1.el.rotation.x = -0.35;
+          p.torso.rotation.x = alive ? 0.03 + Math.sin(t * 1.6) * 0.02 : 0.03;
         } else if (o.kind === 'tuzStudent') {
           a0.sh.rotation.set(-0.65, 0, -0.18); a0.el.rotation.x = -0.95;
           a1.sh.rotation.set(-0.25 + (alive ? Math.sin(t * 1.8) * 0.25 : 0), 0, 0.15);
           p.head.rotation.y = alive ? Math.sin(t * 0.9) * 0.35 : 0;
         } else if (o.kind === 'tuzAccordion') {
-          const sq = alive ? Math.sin(t * 3.2) : 0.2;
-          if (p.bellows) p.bellows.scale.x = 0.24 + sq * 0.07;
-          a0.sh.rotation.set(-0.75, 0, -0.25 - sq * 0.12); a0.el.rotation.x = -0.95;
-          a1.sh.rotation.set(-0.75, 0, 0.25 + sq * 0.12); a1.el.rotation.x = -0.95;
-          p.torso.rotation.z = alive ? sq * 0.07 : 0;
+          const sq = alive ? Math.sin(t * 3.2) : 0.2, w = 0.25 + sq * 0.08;
+          p.bellows.scale.x = w; for (const i of [0, 1]) { p.ends[i].position.x = (i ? 1 : -1) * (w / 2 + 0.045); hold(p, i, p.ends[i], i ? 0.075 : -0.06, 0.02 + (alive ? Math.sin(t * 9 + i) * 0.02 : 0), i ? 0.03 : 0.13, 0.7); }
+          p.torso.rotation.z = alive ? sq * 0.05 : 0;
         } else if (o.kind === 'tuzPiano') {
           const pk = alive ? Math.sin(t * 5.8) : 0.2;
           a0.sh.rotation.set(-0.95, 0, -0.14); a0.el.rotation.x = -0.75 + pk * 0.14;
@@ -2087,9 +1789,8 @@ export function createPeople(scene, world, R) {
           p.torso.rotation.z = alive ? Math.sin(t * 1.4) * 0.08 : 0;
         } else if (o.kind === 'tuzFlute') {
           const fl = alive ? Math.sin(t * 1.8) * 0.08 : 0;
-          a0.sh.rotation.set(-1.25, 0, 0.25); a0.el.rotation.x = -1.15;
-          a1.sh.rotation.set(-1.15, 0, 0.55); a1.el.rotation.x = -1.05;
-          p.torso.rotation.z = fl; p.head.rotation.z = fl * 0.8;
+          a0.sh.rotation.set(-1.66, 0.49, 0.64); a0.el.rotation.x = -1.53; a1.sh.rotation.set(-1.11, 0.21, 1.06); a1.el.rotation.x = -2.0;      // (both hands on the flute)
+          p.torso.rotation.z = fl; p.head.rotation.z = fl * 0.1;
         } else if (o.kind === 'tuzSing') {
           const sg = alive ? Math.sin(t * 2.4) : 0.3;
           a1.sh.rotation.set(-1.35 + sg * 0.22, 0, 0.32); a1.el.rotation.x = -0.55;
@@ -2103,23 +1804,20 @@ export function createPeople(scene, world, R) {
           a0.sh.rotation.set(-0.22, 0, -0.10); a1.sh.rotation.set(-0.22, 0, 0.10);
           p.head.rotation.y = alive ? Math.sin(t * 0.7) * 0.38 : 0;
         } else if (o.kind === 'visMason') {
-          const tap = alive ? Math.sin(t * 4.5) * 0.22 : 0.12;
-          a0.sh.rotation.set(-0.85, 0, -0.18); a0.el.rotation.x = -0.75;
-          a1.sh.rotation.set(-0.95 - tap, 0, 0.18); a1.el.rotation.x = -0.68;
-          p.head.rotation.x = 0.25;
+          const c = alive ? (t * 1.5) % 1 : 0.3, u = c < 0.6 ? sm(c / 0.6) : 1 - sm((c - 0.6) / 0.25);
+          p.torso.rotation.x = 0.28; p.hammer.position.set(-0.16 - u * 0.05, 0.42 + u * 0.2, 0.3 - u * 0.06); p.hammer.rotation.set(0.12 - u * 0.9, 0.75 - u * 0.25, 0);
+          hold(p, 0, p.hammer, 0, 0, 0, 0.7); hold(p, 1, p.chisel, 0, 0.13, 0, 0.5); p.head.rotation.x = 0.28;
         } else if (o.kind === 'visAuthor') {
           const wr = alive ? Math.sin(t * 5.2) * 0.12 : 0.08;
           a0.sh.rotation.set(-0.82, 0, -0.18); a0.el.rotation.x = -0.92;
           a1.sh.rotation.set(-0.88 + wr, 0, 0.16 + wr); a1.el.rotation.x = -0.90;
           p.head.rotation.x = 0.30;
-        } else if (o.kind === 'visSmith') {
-          const hm = alive ? Math.sin(t * 3.8) : 0.35;
-          a0.sh.rotation.set(-0.82, 0, -0.16); a0.el.rotation.x = -0.65;
-          a1.sh.rotation.set(-1.15 - hm * 0.45, 0, 0.18); a1.el.rotation.x = -0.58;
-          p.torso.rotation.x = alive ? 0.12 + hm * 0.06 : 0.10;
+        } else if (o.kind === 'visSmith') {      // up, and down on the iron
+          const c = alive ? (t * 0.9) % 1 : 0.35, u = c < 0.6 ? sm(c / 0.6) : 1 - sm((c - 0.6) / 0.25);
+          p.torso.rotation.x = 0.2 - u * 0.08; p.hammer.position.set(-0.1 - u * 0.12, 0.42 + u * 0.38, 0.5 - u * 0.2); p.hammer.rotation.set(-u * 1.5, 0.2 * (1 - u), 0);
+          hold(p, 0, p.hammer, 0, 0, 0, 0.6); hold(p, 1, p.tongs, 0.13, 0.05, -0.57, 0.5); p.head.rotation.x = 0.3;
         } else if (o.kind === 'visLumber') {
-          a0.sh.rotation.set(-0.35, 0, -0.18); a0.el.rotation.x = -0.45;
-          a1.sh.rotation.set(-0.35, 0, 0.18); a1.el.rotation.x = -0.45;
+          hold(p, 0, p.tool, 0, 0.04, 0, 0.25); a1.sh.rotation.set(-0.12, 0, 0.14); a1.el.rotation.x = -0.35;
           p.head.rotation.y = alive ? Math.sin(t * 0.8) * 0.35 : 0.08;
         } else if (o.kind === 'visConductor') {
           const wv = alive ? Math.sin(t * 2.2) * 0.22 : 0.12;
@@ -2127,15 +1825,13 @@ export function createPeople(scene, world, R) {
           a1.sh.rotation.set(-1.35 + wv, 0, 0.24); a1.el.rotation.x = -0.85;
           p.head.rotation.y = alive ? Math.sin(t * 0.9) * 0.3 : 0.06;
         } else if (o.kind === 'visRaftsman') {
-          const sw = alive ? Math.sin(t * 1.6) * 0.18 : 0.08;
-          a0.sh.rotation.set(-0.72 + sw, 0, -0.14); a0.el.rotation.x = -0.52;
-          a1.sh.rotation.set(-0.76 - sw, 0, 0.14); a1.el.rotation.x = -0.56;
-          p.torso.rotation.z = alive ? Math.sin(t * 1.2) * 0.06 : 0;
-        } else if (o.kind === 'visRower') {
-          const rw = alive ? Math.sin(t * 2.4) : 0.2;
-          p.torso.rotation.x = rw * 0.16;
-          a0.sh.rotation.set(-0.85 - rw * 0.30, 0, -0.22); a0.el.rotation.x = -0.55;
-          a1.sh.rotation.set(-0.85 - rw * 0.30, 0, 0.22); a1.el.rotation.x = -0.55;
+          const sw = alive ? Math.sin(t * 1.2) : 0.3;
+          p.torso.rotation.x = 0.06 + sw * 0.06; p.torso.rotation.z = alive ? Math.sin(t * 1.2 + 1) * 0.04 : 0; p.pole.position.y = 0.34 - sw * 0.05; aim(p.pole, -0.66, 0.745, -0.06 - sw * 0.1);
+          hold(p, 0, p.pole, 0, 0.27, 0, 0.35); hold(p, 1, p.pole, 0, -0.12, 0, 0.4);
+        } else if (o.kind === 'visRower') {      // leans forward, the blades dip in, pulls, and lifts them out again
+          const f = alive ? t * 2.2 : 0.7, c = Math.cos(f), d = Math.sin(f);
+          if (o.paddle) { p.torso.rotation.y = -o.paddle * (0.1 + c * 0.16); aim(p.paddle, o.paddle, -0.12 - d * 0.05, 0.1 + c * 0.2); hold(p, o.paddle > 0 ? 0 : 1, p.paddle, 0, -0.2, 0); hold(p, o.paddle > 0 ? 1 : 0, p.paddle, 0, 0.24, 0); }
+          else { p.torso.rotation.x = 0.1 + c * 0.18; for (const i of [0, 1]) { aim(p.oars[i], i ? 0.67 : -0.67, -0.3 - d * 0.07, -c * 0.16); hold(p, i, p.oars[i], 0, -0.7, 0, 0.6); } }
         } else if (o.kind === 'visTraveller') {
           a0.sh.rotation.set(-0.22, 0, -0.12); a0.el.rotation.x = -0.25;
           a1.sh.rotation.set(-0.76, 0, 0.14); a1.el.rotation.x = -0.58;
@@ -2183,7 +1879,7 @@ export function createPeople(scene, world, R) {
       for (const l of lamps) l.on.visible = l.i === light;
       // the horse and the sheep graze
       for (const a of animals) {
-        const t = time * (alive ? 1 : 0) + a.phase, horse = a.o.kind === 'horse' || a.o.kind === 'deer', sp = horse ? 0.7 : 0.45;      // (the deer moves and grazes like the horse)
+        const t = time * (alive ? 1 : 0) + a.phase, horse = a.big, sp = horse ? 0.7 : 0.45;      // (the deer moves and grazes like the horse)
         let moving = false;
         if (alive) {       // a few steps to a new patch of grass, then graze there for a while
           a.rest -= dt;
@@ -2192,12 +1888,14 @@ export function createPeople(scene, world, R) {
             if (len < 0.15) {     // a new patch, clear of the others (where they stand and where they are heading)
               a.rest = 4 + R() * 7;
               for (let tries = 0; tries < 10; tries++) {
-                const ang = R() * 6.28, r = 1 + R() * (a.o.roam ?? (horse ? 4 : 2.5)); tmpB.set(a.home.x + Math.cos(ang) * r, a.home.y, a.home.z + Math.sin(ang) * r);
+                const ang = R() * 6.28, r = 1 + R() * (a.o.roam ?? (horse ? 4 : 2.5)); tmpB.set(a.home.x + Math.cos(ang) * r, a.root.position.y, a.home.z + Math.sin(ang) * r);
+                const gy = groundAt(tmpB.x, tmpB.y, tmpB.z), far = Math.hypot(tmpB.x - a.root.position.x, tmpB.z - a.root.position.z); if (gy === null || Math.abs(gy - a.root.position.y) > 0.06 + far * 0.25) continue;      // (no cliff, no steep slope)
+                tmpB.y = gy; if (!freeWay(a.root.position, tmpB, horse ? 0.9 : 0.5)) continue;
                 if (animals.every((b) => b === a || (Math.hypot(b.root.position.x - tmpB.x, b.root.position.z - tmpB.z) > a.size + b.size + 0.3 && Math.hypot(b.to.x - tmpB.x, b.to.z - tmpB.z) > a.size + b.size + 0.3))) { a.to.copy(tmpB); break; }
               }
             } else if (animals.some((b) => b !== a && Math.hypot(b.root.position.x - (a.root.position.x + d.x / len * 0.25), b.root.position.z - (a.root.position.z + d.z / len * 0.25)) < a.size + b.size)) {
               a.to.copy(a.root.position); a.rest = 1 + R() * 2;       // another one is in the way: stop here and graze
-            } else { moving = true; const want = Math.atan2(d.x, d.z); a.root.rotation.y += Math.atan2(Math.sin(want - a.root.rotation.y), Math.cos(want - a.root.rotation.y)) * k(3, dt); a.root.position.addScaledVector(d.normalize(), Math.min(len, sp * dt)); a.block.matrixWorld.setPosition(a.root.position.x, a.root.position.y + (horse ? 1 : 0.5), a.root.position.z); }
+            } else { moving = true; const want = Math.atan2(d.x, d.z); a.root.rotation.y += Math.atan2(Math.sin(want - a.root.rotation.y), Math.cos(want - a.root.rotation.y)) * k(3, dt); a.root.position.addScaledVector(d.normalize(), Math.min(len, sp * dt)); const gy = groundAt(a.root.position.x, a.root.position.y, a.root.position.z); if (gy !== null) a.root.position.y += (gy - a.root.position.y) * k(9, dt); a.block.matrixWorld.setPosition(a.root.position.x, a.root.position.y + (horse ? 1 : 0.5), a.root.position.z); }
           }
         }
         a.walk += ((moving ? 1 : 0) - a.walk) * k(4, dt);
@@ -2207,7 +1905,9 @@ export function createPeople(scene, world, R) {
         if (a.neigh > 0) a.neigh -= dt;
         const proud = a.neigh > 0 ? sm(Math.min(1, (2.8 - a.neigh) / 0.3, a.neigh / 0.6)) : 0, toss = a.neigh > 0 ? Math.sin((2.8 - a.neigh) * 8) * 0.14 * proud : 0;
         const down = alive ? (1 - a.walk) * sm(Math.sin(t * 0.5) * 2 + 1.1) * (1 - proud) : 0.3;
-        a.neck.rotation.x = down * (horse ? 1.15 : 0.8) + (alive ? Math.sin(t * 5) * 0.04 * down : 0) - proud * 0.95 - toss;      // neighing: head lifted high, with a toss or two
+        const pull = alive ? Math.sin(t * 5) * 0.04 * down : 0;      // (tearing off the grass)
+        a.neck.rotation.x = down * (horse ? 1.95 : 0.62) + pull - proud * 0.62 - toss;      // neighing: head lifted high, with a toss or two
+        if (a.hd) a.hd.rotation.x = down * -0.85 - proud * 0.3; else { a.neck.position.y = 0.74 - 0.3 * down; a.neck.position.z = 0.4 + 0.08 * down; }
         if (a.tail) a.tail.rotation.z = alive ? Math.sin(t * 2.4) * 0.35 : 0.1;
         const sw = Math.sin(t * (horse ? 5 : 8)) * 0.4 * a.walk;
         a.legs.forEach((l, i) => { l.rotation.x = i === 0 || i === 3 ? sw : -sw; });
@@ -2219,15 +1919,16 @@ export function createPeople(scene, world, R) {
       for (const q of pigeons) {
         const t = time + q.phase;
         if (q.mode === 'ground') {
-          if (scare) { q.mode = 'fly'; q.t = 0; for (const w of q.wings) w.visible = true; }
+          if (scare) { q.mode = 'fly'; q.t = 0; for (const w of q.wings) w.visible = true; q.rest.visible = false; }
           q.hd.rotation.x = alive ? Math.max(0, Math.sin(t * 2.3)) ** 4 * 1.1 : 0; if (alive) { q.yaw += Math.sin(t * 0.5) * dt * 0.6; q.g.rotation.y = q.yaw; q.g.position.x = q.home.x + Math.sin(t * 0.3) * 0.25; q.g.position.z = q.home.z + Math.cos(t * 0.23) * 0.25; }
         } else {
-          q.t += dt; const back = pigeonsForced <= 0 && near > 7 && q.t > 5 ? (q.back = (q.back || 0) + dt / 2.2) : (q.back = 0), up = sm(q.t / 1.3) * (1 - sm(back));
-          const a = q.t * 1.5 + q.phase, rr = 2 + (q.r - 3) * 0.9, tx = PG.fx + Math.cos(a) * rr, tz = PG.fz + Math.sin(a) * rr;
-          q.g.position.set(q.home.x + (tx - q.home.x) * up, q.home.y + (PG.fh + q.h * 0.4) * up + Math.sin(t * 3) * 0.15 * up, q.home.z + (tz - q.home.z) * up);
+          q.t += dt; const back = pigeonsForced <= 0 && near > 7 && q.t > 5 ? (q.back = (q.back || 0) + dt / 2.2) : (q.back = 0);
+          const up = sm(q.t / 1.1) * (1 - sm((back - 0.45) / 0.55)), over = sm((q.t - 0.5) / 1.4) * (1 - sm(back * 1.6));      // (up first and then across, and home again above the roofs before they sink: never through what stands in between)
+          const a = q.t * 1.5 + q.phase, rr = (PG.fr || 2) + (q.r - 3) * 0.9, tx = PG.fx + Math.cos(a) * rr, tz = PG.fz + Math.sin(a) * rr;
+          q.g.position.set(q.home.x + (tx - q.home.x) * over, q.home.y + (PG.fh + q.h * 0.4) * up + Math.sin(t * 3) * 0.15 * up, q.home.z + (tz - q.home.z) * over);
           q.g.rotation.y = Math.atan2(-Math.sin(a), Math.cos(a)); q.hd.rotation.x = 0;
           q.wings.forEach((w, i) => { w.rotation.z = (i ? 1 : -1) * Math.sin(t * 38) * 0.9; });
-          if (back >= 1) { q.mode = 'ground'; q.back = 0; for (const w of q.wings) w.visible = false; q.g.position.copy(q.home); }
+          if (back >= 1) { q.mode = 'ground'; q.back = 0; for (const w of q.wings) w.visible = false; q.rest.visible = true; q.g.position.copy(q.home); }
         }
       }
       // ducks paddling on the Miljacka
@@ -2267,11 +1968,13 @@ export function createPeople(scene, world, R) {
         const t = time + a.phase;
         if (a.o.kind === 'fox') {
           const ang = t * 0.38, r = a.o.r || 2.4;
-          a.g.position.set(a.home.x + Math.cos(ang) * r, a.home.y, a.home.z + Math.sin(ang) * r * 0.65);
+          const x = a.home.x + Math.cos(ang) * r, z = a.home.z + Math.sin(ang) * r * 0.65, was = a.g.position.y, gy = groundAt(x, was, z), step = Math.max(1e-4, Math.hypot(x - a.g.position.x, z - a.g.position.z));
+          a.g.position.set(x, gy !== null && Math.abs(gy - a.home.y) < 1.5 ? was + (gy - was) * k(12, dt) : was, z);
+          if (dt > 0 && step < 1) a.body.rotation.x += (-Math.atan((a.g.position.y - was) / step) - a.body.rotation.x) * k(6, dt);      // (up and down the slope)
           a.g.rotation.y = Math.atan2(-Math.sin(ang) * r, Math.cos(ang) * r * 0.65);
           const sw = Math.sin(t * 7.5) * 0.42;
           a.legs.forEach((l, i) => { l.rotation.x = i === 0 || i === 3 ? sw : -sw; });
-          if (a.tl) a.tl.rotation.y = Math.sin(t * 4) * 0.28;
+          if (a.tl) a.tl.rotation.y = Math.sin(t * 4) * 0.28; along(a); go(a.g.position, a.g.rotation.y, 0.6, 0.9, 1);
         } else if (a.o.kind === 'hare') {
           const hop = Math.max(0, Math.sin(t * 2.2)) ** 3;
           a.g.position.y = a.home.y + hop * 0.22;
@@ -2323,8 +2026,8 @@ export function createPeople(scene, world, R) {
           a.g.position.z = a.home.z - Math.sin(a.o.ry || 0) * sc;
           a.armsA.forEach((c, i) => { c.rotation.x = -0.25 - Math.sin(t * 4.5 + i) * 0.2; });
         } else if (a.o.kind === 'octopus') {
-          a.g.position.y = a.home.y + Math.sin(t * 1.8) * 0.06;
-          a.armsA.forEach((tn, i) => { tn.rotation.z = Math.sin(t * 2.6 + i * 1.1) * 0.22; });
+          a.g.position.y = a.home.y + 0.05 + Math.sin(t * 1.8) * 0.05;
+          a.armsA.forEach((tn, i) => { tn.rotation.z = 0.12 + Math.sin(t * 2.6 + i * 1.1) * 0.12; });
         } else if (a.o.kind === 'jellyfish') {
           const p2 = Math.sin(t * 2.4);
           a.g.position.y = a.home.y + p2 * 0.18;
@@ -2349,7 +2052,7 @@ export function createPeople(scene, world, R) {
         } else if (a.o.kind === 'hedgehog') {
           const w = Math.sin(t * 1.1) * 0.42;
           a.g.position.x = a.home.x + Math.sin(a.o.ry || 0) * w;
-          a.g.position.z = a.home.z + Math.cos(a.o.ry || 0) * w;
+          a.g.position.z = a.home.z + Math.cos(a.o.ry || 0) * w; along(a);
         } else if (a.o.kind === 'sparrow') {
           const hop = Math.max(0, Math.sin(t * 3.8)) ** 4;
           a.g.position.y = a.home.y + hop * 0.12;
@@ -2376,7 +2079,7 @@ export function createPeople(scene, world, R) {
         } else if (a.o.kind === 'snail') {
           const sl = Math.sin(t * 0.35) * 0.26;
           a.g.position.x = a.home.x + Math.sin(a.o.ry || 0) * sl;
-          a.g.position.z = a.home.z + Math.cos(a.o.ry || 0) * sl;
+          a.g.position.z = a.home.z + Math.cos(a.o.ry || 0) * sl; along(a);
         } else if (a.o.kind === 'firefly') {
           a.glow.forEach((fg, i) => {
             fg.position.y = 0.40 + (i % 3) * 0.24 + Math.sin(t * 2.2 + i * 1.3) * 0.24;
@@ -2392,7 +2095,7 @@ export function createPeople(scene, world, R) {
         }
       }
       // the fish jumps now and then
-      if (alive && world.fish) { const u = ((((time - fishT0) % 5.5) + 5.5) % 5.5) / 1.1; fish.visible = u < 1; if (u < 1) { fish.position.set(fishHome.x + (u - 0.5) * 1.3, Math.sin(Math.PI * u) * 0.95 - 0.12, fishHome.z); fish.rotation.set(-1.1 + u * 2.2, Math.PI / 2, 0, 'YXZ'); } }
+      if (alive && FS) { const u = ((((time - fishT0) % 5.5) + 5.5) % 5.5) / 1.1; fish.visible = u < 1; if (u < 1) { fish.position.set(fishHome.x + (u - 0.5) * 1.3, fishHome.y - 0.67 + Math.sin(Math.PI * u) * 0.95, fishHome.z); fish.rotation.set(-1.1 + u * 2.2, Math.PI / 2, 0, 'YXZ'); } }
       // the cat sits until the town wakes, then strolls along its wall with pauses
       if (world.cat) {
       const c = catS;
@@ -2400,7 +2103,7 @@ export function createPeople(scene, world, R) {
       const moving = alive && c.rest < 0; c.walk += ((moving ? 1 : 0) - c.walk) * k(5, dt);
       if (moving) go(cat.position, c.dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0.45, 0.7);
       if (alive && !moving && R() < dt / 14) this.onMeow?.(cat.position);      // a miaow now and then while it sits (the sound is played in main.js)
-      cat.position.x = c.x; cat.rotation.y = c.dir > 0 ? 0 : Math.PI; world.catBlock.matrixWorld.setPosition(c.x, C.y + 0.4, C.z);
+      cat.position.x = c.x; cat.rotation.y = c.dir > 0 ? 0 : Math.PI; world.catBlock.matrixWorld.setPosition(c.x, C.y + 0.4, C.z); delete world.catBlock.userData._ws;
       // sitting up: the body tilts back onto its haunches, the front legs stand straight and upright, the hind legs fold under it
       const sit = 1 - c.walk; cbody.rotation.z = sit * CAT_SIT.tilt; cbody.position.y = c.walk * CAT_SIT.walkY - sit * CAT_SIT.drop;
       const sw = Math.sin(time * 9) * 0.5 * c.walk;

@@ -12,7 +12,7 @@ export const MAPS = [
   { id: 'jahorina', name: 'Jahorina', season: 'Zima', en: 'winter', lat: 43.738, lon: 18.567 },
   { id: 'trebevic', name: 'Trebević', season: 'Zima', en: 'winter', lat: 43.833, lon: 18.433 },
   { id: 'visegrad', name: 'Višegrad', season: 'Jesen', en: 'autumn', lat: 43.782, lon: 19.292 },
-  { id: 'perucica', name: 'Peručica', season: 'Jesen', en: 'autumn', lat: 43.300, lon: 18.720 },
+  { id: 'perucica', name: 'Perućica', season: 'Jesen', en: 'autumn', lat: 43.300, lon: 18.720 },
   { id: 'tuzla', name: 'Tuzla', season: 'Ljeto', en: 'summer', lat: 44.538, lon: 18.676 },
   { id: 'brcko', name: 'Brčko', season: 'Jesen', en: 'autumn', lat: 44.872, lon: 18.810 },
   { id: 'travnik', name: 'Travnik', season: 'Ljeto', en: 'summer', lat: 44.226, lon: 17.666 },
@@ -32,10 +32,31 @@ const SAVE_VER = { sarajevo: 2, jahorina: 2, jajce: 2, neum: 2, travnik: 2, banj
 export const saveKey = (id) => `slavuj-${id}-${SAVE_VER[id] || 1}` + slot;      // (Mostar's key is the one it always had; Sarajevo uses -2 for a fresh save)
 export const MAP_ID = MAPS.some((m) => m.id === params.get('map') && !m.soon) ? params.get('map') : null;
 
-export function progress(id) { try { return JSON.parse(localStorage.getItem(saveKey(id)) || '{}'); } catch (e) { return {}; } }
+export function progress(id) { try { return JSON.parse(localStorage.getItem(saveKey(id)) || '{}') || {}; } catch (e) { return {}; } }
+// the words of a save that were learned by answering (a save from before this list: all of its words, unless it was skipped to the finale)
+export const answered = (p) => p.learned ?? (p.skipped ? [] : p.done || []);
+// Everything the game keeps goes through here. A browser gives a whole site about five million characters, and the player's own
+// journal photos take over a million in every town. A word that was learned must never be lost because of them, and the site
+// around the game needs room too: all photos together may take so much, then those of the other towns go (every word has a
+// photo that comes with the game, which is shown instead).
+export const picsKey = (id) => saveKey(id) + '-pics';
+const PHOTO_ROOM = 3.4e6, albums = (but) => Object.keys(localStorage).filter((k) => /^slavuj-.+-pics$/.test(k) && k !== but);
+export function keep(key, value) {
+  const photos = key.endsWith('-pics'), full = () => { try { localStorage.setItem(key, value); return false; } catch (e) { return true; } };
+  try {
+    if (photos) makeRoom(key, value.length);
+    if (!full()) return true;
+    const mine = picsKey(MAP_ID); for (const k of [...albums(mine), mine]) if (k !== key) { localStorage.removeItem(k); if (!full()) return true; }      // (the photos of the town being played go last)
+  } catch (e) { /* no storage */ }
+  return false;
+}
+// the photos of other towns are let go until they and this town's fit together
+export function makeRoom(key = picsKey(MAP_ID), size = (localStorage.getItem(key) || '').length) {
+  for (const k of albums(key)) { const n = localStorage.getItem(k).length; if (size + n > PHOTO_ROOM) localStorage.removeItem(k); else size += n; }
+}
 // finishing a map is remembered on its own, so restarting it never locks the next one again
 export const wonKey = (id) => saveKey(id) + '-finished';
-export function markFinished(id) { try { localStorage.setItem(wonKey(id), '1'); } catch (e) { /* no storage */ } }
+export function markFinished(id) { keep(wonKey(id), '1'); }
 export const finished = (id) => { try { if (localStorage.getItem(wonKey(id))) return true; } catch (e) { /* */ } return !!progress(id).finale; };
 // finished maps (not wip/soon) are all open for now so players can fly straight to any ready town;
 // wip maps stay behind the previous town locally (?unlock opens them too) and are marked soon in builds

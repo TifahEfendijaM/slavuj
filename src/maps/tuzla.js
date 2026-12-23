@@ -1,6 +1,6 @@
 // Tuzla (summer / City of Salt & Pannonian Lakes): map module, 26 s golden finale, moving salt train, salt sparkles & Tuzla sounds.
 import { Vector3 } from 'three';
-import { buildTuzlaWorld, CITY_Y, LAKE_Y } from './tuzla-world.js';
+import { buildTuzlaWorld, dress, CITY_Y, LAKE_Y } from './tuzla-world.js';
 import { WORDS, ORDER, CULTURE } from './tuzla-words.js';
 import { createTuzlaSparkles } from '../tuzla-sparkles.js';
 import art from '../../assets/journal-tuzla.webp';
@@ -31,6 +31,7 @@ function wakeCity(ctx) {
 function updateCity(dt, time, life, ctx) {
   const { world, audio, running, nearGain } = ctx;
   const alive = life > 0.5;
+  if (!world.dressed && ctx.people) { world.dressed = true; dress(ctx.people.list); }      // (the raincoat's hood and buttons)
   world.movers.length = 0;
 
   // Tuzla salt-mine train gliding smoothly along the steel railway track once awake
@@ -42,6 +43,14 @@ function updateCity(dt, time, life, ctx) {
     tr.g.position.set(tr.home.x, tr.home.y, nz);
     world.movers.push({ x: tr.home.x, y: CITY_Y + 1.6, z: nz, fx: 0, fz: dirZ, r: 2.2, h: 3.4, v: 3.2 });
   }
+
+  // The fireflies float to and fro, and their light swells and fades
+  if (alive) world.fireflies.forEach((f, i) => {
+    const t = time + i * 1.7;
+    f.g.position.set(f.x + Math.sin(t * 0.9) * 0.16, f.y + Math.sin(t * 1.6 + i) * 0.12, f.z + Math.cos(t * 0.7) * 0.16);
+    f.g.rotation.y = f.ry + Math.sin(t * 0.8) * 0.35;
+    f.glow.scale.setScalar(0.75 + 0.3 * Math.sin(t * 2.1));
+  });
 
   // Local Tuzla ambient sounds once awake & running
   if (alive && running) {
@@ -113,8 +122,8 @@ export default {
       { t0: 7.0, t1: 14.0, from: V(-26, 16, -24), to: V(-34, 14, 22), lookFrom: V(-46, 6, -6), lookTo: V(-24, 3, 34) },
       // 14 to 20.5 s: climax sweep over turquoise Pannonian Lakes, terraced salt waterfalls & Soni trg
       { t0: 14.0, t1: 20.5, from: V(-30, 12, 48), to: V(22, 15, 44), lookFrom: V(-6, 2, 34), lookTo: V(4, 5, -6) },
-      // 20.5 to 26 s: sweeping past the University, sevdah music pavilion & pulling wide over Tuzla
-      { t0: 20.5, t1: 26.0, from: V(58, 16, 22), to: V(28, 26, -42), lookFrom: V(42, 6, 4), lookTo: V(-8, 4, 20) },
+      // 20.5 to 26 s: the University and the sevdah music pavilion, then back over the lakes until all of Tuzla lies in the picture
+      { t0: 20.5, t1: 26.0, from: V(56, 14, 28), to: V(14, 26, 74), lookFrom: V(42, 5, 2), lookTo: V(0, 5, -8) },
     ],
     climax(ctx) {
       sparkles?.show();

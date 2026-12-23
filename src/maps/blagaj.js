@@ -1,7 +1,7 @@
 // Blagaj (summer): map module. The Buna spring under the cliff, the Tekija, the boat on the pool, trout, swallows
 // along the rock, the falcon, the stamping mill's hammers, a tortoise on the karst, sun sparkles on the water, and local sounds.
 import { Vector3 } from 'three';
-import { buildBlagajWorld, TOWN_Y, CLIFF_Y } from './blagaj-world.js';
+import { buildBlagajWorld, cliffZ, TOWN_Y, CLIFF_Y } from './blagaj-world.js';
 import { WORDS, ORDER, CULTURE } from './blagaj-words.js';
 import { createSummerSparkles } from '../summer-sparkles.js';
 import art from '../../assets/journal-blagaj.webp';
@@ -42,16 +42,14 @@ function updateBlagaj(dt, time, life, ctx) {
   }
   // the falcon turning its head on the ledge
   if (alive && world.birds) for (const bd of world.birds) bd.g.rotation.y = bd.ry + Math.sin(time * 0.9 + bd.phase) * 0.45;
-  // swallows darting in loops along the cliff face (they stay hidden in the sketch: only their nests show)
+  // swallows darting in loops along the cliff face (in the sketch three wait at their nests, the others are hidden)
   if (world.swallows) {
     for (const s of world.swallows) {
-      s.g.visible = alive;
-      if (!alive) continue;
-      const a = time * s.speed + s.phase, x = s.cx + Math.cos(a) * s.r, y = s.cy + Math.sin(a * 2) * 1.6;
-      const z = -32 + Math.sin(a * 1.3) * 2.2;      // a few metres out from the rock
-      s.g.position.set(x, y, Math.max(z, -40));
-      s.g.rotation.y = Math.atan2(-Math.sin(a) * s.r, 0.8) ;
-      s.g.rotation.z = Math.sin(a) * 0.5;
+      s.g.visible = alive || !!s.perch;
+      if (!alive) { if (s.perch) { const [x, y, z, turn, roll, up] = s.perch; s.g.position.set(x, y, z); s.g.rotation.set(-up, turn, roll, 'YXZ'); s.wings[0].rotation.z = up > 1 ? 1.1 : -0.25; s.wings[1].rotation.z = up > 1 ? -1.1 : 0.25; } continue; }
+      const at = (q) => { const x = s.cx + Math.cos(q) * s.r; return [x, s.cy + Math.sin(q * 2) * 1.6, cliffZ(x) + 7 + Math.sin(q * 1.3) * 2.2]; };      // (some metres out from the rock, along its curve)
+      const a = time * s.speed + s.phase, p = at(a), n = at(a + 0.05);
+      s.g.position.set(...p); s.g.rotation.set(-Math.atan2(n[1] - p[1], Math.hypot(n[0] - p[0], n[2] - p[2])) * 0.8, Math.atan2(n[0] - p[0], n[2] - p[2]), Math.sin(a) * 0.5, 'YXZ');
       const flap = Math.sin(time * 18 + s.phase) * 0.7;
       s.wings[0].rotation.z = flap; s.wings[1].rotation.z = -flap;
     }
@@ -142,7 +140,7 @@ export default {
 
   finale: {
     word: 'mir',
-    paints: ['riverbank', 'rijeka', 'town', 'hills', 'props', 'passerby', 'smoke', 'coffee', 'fes'],
+    paints: ['fish', 'pletivo', 'gromade', 'riverbank', 'rijeka', 'town', 'hills', 'props', 'passerby', 'smoke', 'coffee', 'fes'],
     // the photo: the Tekija against the cliff, the cave, the pool and the boat
     photo: { from: V(-30, 14, 14), to: V(10, 10, -36) },
     // 26 s: from the fleur over Stjepan grad, out over the cliff edge, down the face to the cave, across the pool past the Tekija, down the Buna
@@ -162,7 +160,7 @@ export default {
       // 0 to 7 s: above the fortress, looking out over the cliff edge to the valley
       { t0: 0, t1: 7, from: V(-74, 96, -150), to: V(-56, 90, -132), lookFrom: V(-22, 66, -90), lookTo: V(6, 40, -30) },
       // 7 to 13.4 s: down the face of the cliff to the cave and the Tekija
-      { t0: 7, t1: 13.4, from: V(-26, 46, 12), to: V(-30, 22, 6), lookFrom: V(4, 40, -46), lookTo: V(4, 8, -40) },
+      { t0: 7, t1: 13.4, from: V(-36, 42, 30), to: V(-30, 20, 6), lookFrom: V(6, 32, -46), lookTo: V(6, 8, -40) },
       // 13.4 to 22 s: gliding across the pool, past the Tekija's bay window and the terrace
       { t0: 13.4, t1: 22, from: V(-12, 6, -12), to: V(8, 7, -8), lookFrom: V(2, 4, -42), lookTo: V(24, 6, -32) },
       // 22 to 26 s: down the Buna to the mills and the Karađoz-beg bridge
