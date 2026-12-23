@@ -121,8 +121,8 @@ if (save.finale) markFinished(M.id);      // (a map finished before this mark ex
 const painting = new Set();
 // journal photos: one frame grabbed from each word's own colouring scene, stored beside the save
 const PICS = picsKey(M.id);
-// photos from a full play-through that ship with the game: shown for any word whose scene the player
-// skipped or never saw (skip to the finale). The player's own photo always wins.
+// the photos that ship with the game (taken with photos() in src/devcheck.js): shown for any word whose scene the player
+// skipped or never saw (skip to the finale). The player's own photo wins, but not for the finale's word (picOf, below).
 const BUNDLED = (() => {
   const root = import.meta.glob('../assets/photos/*.jpg', { eager: true, query: '?url', import: 'default' });
   const sub = import.meta.glob('../assets/photos/*/*.jpg', { eager: true, query: '?url', import: 'default' });
@@ -152,6 +152,8 @@ const paint = (name, instant) => { const t = tag(name); t.painted = true; if (in
 // (how they look, and the golden lily, the landing ring, the bird's shadow and all the drops and feathers: src/fx.js)
 const effects = createEffects({ scene, camera, flight, bird, orbHere });
 const orbs = world.orbs.map((def) => ({ def, id: def.id, w: WORDS[def.id], vis: effects.orb(def), alive: false, done: save.done.includes(def.id), struck: new Set(), grow: 0 }));
+// the answers stand in a new order at every visit (in many of the word lists the right one comes first)
+for (const { w: { choices: c } } of orbs) for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
 const byId = Object.fromEntries(orbs.map((o) => [o.id, o])); effects.orbs = orbs;
 // people and animals face somewhere: their scenes are filmed from in front of them (the way they face, averaged for a group)
 for (const o of orbs) if (o.def.front === undefined) {
@@ -262,10 +264,10 @@ function begin() {
 $('start').addEventListener('click', (e) => { const b = e.target.closest('a, button'); if (!b || b.classList.contains('go')) begin(); });
 function reload() { if (!fresh) return location.reload(); params.delete('fresh'); const q = params.toString(); location.href = location.pathname + (q ? '?' + q : ''); }
 // starting over: the town is empty again. What was learned here by answering stays noted beside it, or a signed-in player's
-// account would fill it in again at once (src/platform.js)
+// account would fill it in again at once (src/platform.js), and so does that it was begun: such a town never locks again
 function restartLevel() {
   try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
-  if (save.learned.length) keep(KEY, JSON.stringify({ done: [], finale: false, learned: save.learned, restarted: true })); reload();
+  if (save.done.length || save.learned.length || save.restarted) keep(KEY, JSON.stringify({ done: [], finale: false, learned: save.learned, restarted: true })); reload();
 }
 // skip to the finale (for players too): everything coloured and every word collected, only the fleur-de-lis and the finale left
 function skipToFinale() {
