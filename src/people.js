@@ -119,6 +119,8 @@ const G = {
   box: new THREE.BoxGeometry(1, 1, 1), disc: new THREE.CylinderGeometry(1, 1, 1, 14).rotateX(Math.PI / 2), rod: new THREE.CylinderGeometry(1, 1, 1, 6), seat: new THREE.CylinderGeometry(1, 0.95, 1, 12), ball: new THREE.IcosahedronGeometry(1, 1),
   wheel: new THREE.TorusGeometry(0.34, 0.03, 6, 20).rotateY(Math.PI / 2), cone: new THREE.ConeGeometry(0.05, 0.17, 8), tube: cap(0.2, 2.5).rotateX(Math.PI / 2), tubeX: cap(0.2, 0.8).rotateZ(Math.PI / 2),
 };
+// a coffee cup standing on y = 0, open, a handle on its right side (-x): he holds it from the other side, so that nothing hides it
+const CUP = lathe([[0.001, 0], [0.036, 0], [0.04, 0.008], [0.056, 0.05], [0.064, 0.106], [0.067, 0.116], [0.06, 0.116], [0.056, 0.1], [0.05, 0.088], [0.001, 0.088]]), CUPEAR = new THREE.TorusGeometry(0.031, 0.0095, 6, 12, 4.0).rotateZ(Math.PI - 2.0);
 const CANGRIP = new THREE.TorusGeometry(0.095, 0.013, 5, 12, Math.PI).rotateY(Math.PI / 2), BASKET = lathe([[0.001, -0.5], [0.55, -0.5], [0.85, -0.2], [1, 0.3], [1.02, 0.5], [0.95, 0.5], [0.001, 0.3]]), RIM = new THREE.TorusGeometry(1, 0.05, 5, 16).rotateX(Math.PI / 2), POT = lathe([[0.001, 0], [0.075, 0], [0.112, 0.07], [0.105, 0.13], [0.07, 0.185], [0.085, 0.22], [0.07, 0.22], [0.055, 0.18], [0.001, 0.1]]);
 const SACK = small.hose([[0, 0, -0.27, 0.1], [0, 0.015, -0.14, 0.145], [0, 0, 0.06, 0.15], [0, -0.02, 0.2, 0.1], [0, -0.03, 0.27, 0.035], [0, -0.03, 0.33, 0.065]], { n: 10, m: 2, high: 0.86 });
 // a stick between two points, as a part to be welded
@@ -154,7 +156,7 @@ export function createPeople(scene, world, R) {
     const src = tag(tagName).source, d = first ? 0 : src ? pos.distanceTo(src) : 0;
     tag(tagName).subs.push({ box: new THREE.Box3().setFromCenterAndSize(pos.clone().setY(pos.y + 1), new THREE.Vector3(1, 2, 1)), ranges: [], hranges: [] });
     const tm = paintAt !== undefined ? { delay: paintAt, dur: 2.2 } : d < 5 ? { delay: 0, dur: 3.2 } : { delay: 2.6 + Math.min(d, 150) / 150 * 2.5, dur: 2.2 };
-    const T = tag(tagName); T.end = Math.max(T.end || 0, tm.delay + tm.dur); if (!tm.delay) T.nearEnd = Math.max(T.nearEnd || 0, tm.dur); return tm;
+    const T = tag(tagName); T.end = Math.max(T.end || 0, tm.delay + tm.dur); return tm;
   };
   const block = (x, y, z, w, h, d, data) => {
     const c = new THREE.Mesh(G.box, BLOCK); c.matrixAutoUpdate = false; c.matrix.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
@@ -312,7 +314,11 @@ export function createPeople(scene, world, R) {
       for (const a of arms) { a.sh.rotation.set(-0.8, 0, a.s * -0.25); a.el.rotation.x = -0.75; }
       const hat = P(G.fes, '#c9b48a', head, 0, 0.13, 0, '#a8905a'); hat.scale.set(1.9, 0.5, 1.9);
     }
-    if (o.kind === 'drink') { p.cup = painter('coffee', pos)(G.fes, '#f8f4ea', root, 0.12, 0.66, 0.47, '#d9d2c2'); p.cup.scale.set(0.38, 0.45, 0.38); p.cup.rotation.x = Math.PI; }
+    if (o.kind === 'drink') {      // a red cup with a pale rim and dark coffee in it. Put down, it stands on the table before him, on its saucer if there is one: as near to him as there is a table under all of it
+      const c = p.cup = grp(root, 0, 0, 0), ry = o.ry || 0, top = (x, z) => ((groundAt(o.x + (x * Math.cos(ry) + z * Math.sin(ry)) * 1.05 * sc, o.y, o.z + (z * Math.cos(ry) - x * Math.sin(ry)) * 1.05 * sc) ?? -9) - o.y) / (1.05 * sc);
+      painter('coffee', pos).weld(c, part(CUP, '#d23a2a', 0, 0, 0, 1, undefined, '#96241a'), part(CUPEAR, '#d23a2a', -0.066, 0.06, 0, 1, undefined, '#96241a'), part(G.disc, '#fbf6ea', 0, 0.112, 0, [0.0685, 0.0685, 0.012], [Math.PI / 2, 0, 0], '#d9d0bd'), part(G.disc, '#3a2114', 0, 0.114, 0, [0.057, 0.057, 0.012], [Math.PI / 2, 0, 0], '#23130b'));
+      const z = [0.44, 0.47, 0.5, 0.53, 0.56, 0.59, 0.62].find((z) => [0, -0.045, 0.045].every((e) => Math.abs(top(0.12, z + e) - 0.72) < 0.25)); p.rest = z ? [0.12, top(0.12, z) + 0.004, z] : [0.12, 0.63, 0.47];
+    }
     if (o.kind === 'post') {      // a satchel on a strap, and a letter in the other hand
       const bag = P(G.box, '#7a4a26', hips, -0.25, 0.02, 0.02, '#5a3418'); bag.scale.set(0.1, 0.3, 0.32);
       rod(P, torso, [-0.2, 0.0, 0.05], [0.17, 0.64, 0.06], 0.014, '#5a3418');
@@ -463,16 +469,20 @@ export function createPeople(scene, world, R) {
       const pocket = RP(G.box, '#a84422', torso, 0, 0.20, -0.33, '#7d2f16');
       pocket.scale.set(0.22, 0.18, 0.06);
     }
-    if (o.kind === 'jajMiller') {      // a full sack on his shoulder, tied at the neck
-      p.sack = grp(torso, -0.27, 0.745, -0.05); painter('vreca', pos).weld(p.sack, { geo: SACK, col: '#dfd3b8', bleed: '#bfb090' }, part(RIM, '#8c5a32', 0, -0.03, 0.265, 0.045, [Math.PI / 2, 0, 0]));
+    if (o.kind === 'jajMiller') {      // a white cap and a white apron, dusty with flour, and a full sack on his shoulder, tied at the neck
+      const W = '#f7f3e8', D = '#cfc6b2'; P.weld(head, part(G.cap, W, 0, 0.045, 0, [1.1, 0.95, 1.1], undefined, D), part(G.seat, W, 0, 0.165, 0, [0.155, 0.075, 0.155], undefined, D));
+      P.weld(torso, part(G.box, W, 0, 0.33, 0.15, [0.22, 0.3, 0.02], [0.03, 0, 0], D), part(G.box, W, 0, 0.17, 0.125, [0.34, 0.05, 0.03], undefined, D), [-1, 1].map((s) => bar([s * 0.1, 0.47, 0.15], [s * 0.1, 0.64, 0.07], 0.012, W, D)));
+      P.weld(hips, part(G.box, W, 0, -0.1, 0.125, [0.34, 0.5, 0.022], [-0.05, 0, 0], D));
+      p.sack = grp(torso, -0.27, 0.745, -0.05); painter('vreca', pos).weld(p.sack, { geo: SACK, col: '#cfab72', bleed: '#97733f' }, part(RIM, '#8c5a32', 0, -0.03, 0.265, 0.045, [Math.PI / 2, 0, 0]));
     }
     if (o.kind === 'jajFish') {      // a rod held in both hands, out over the water, a line and a float on it
       const UP = painter('udica', pos), rodG = p.rodG = grp(torso, -0.04, 0.38, 0.5);
-      UP.weld(rodG, bar([0, -0.17, -0.34], [0, 0.95, 1.9], 0.016, '#7d5a34', '#4f361c'), bar([0, 0.95, 1.9], [0, -1.85, 2.05], 0.007, '#5d6b72'), part(G.ball, '#d94232', 0, -1.81, 2.05, [0.055, 0.09, 0.055], undefined, '#a82c20'));
+      UP.weld(rodG, bar([0, -0.17, -0.34], [0, 0.95, 1.9], 0.016, '#7d5a34', '#4f361c'), bar([0, 0.95, 1.9], [0, -1.28, 2.02], 0.007, '#5d6b72'), part(G.ball, '#d94232', 0, -1.24, 2.02, [0.055, 0.09, 0.055], undefined, '#a82c20'));
     }
     if (o.kind === 'jajGarden') {      // a watering can, held by the handle on top; out of its rose the water falls
       const WP = painter('zalijevati', pos), cn = p.can = grp(torso, -0.17, 0.3, 0.4), up = new THREE.Vector3(0, 0.21, 0.26).normalize();
       WP.weld(cn, part(G.seat, '#4f8a68', 0, -0.19, 0.02, [0.11, 0.2, 0.11], [Math.PI, 0, 0], '#38694c'), [-0.095, -0.28].map((y) => part(RIM, '#3b6e52', 0, y, 0.02, 0.11, undefined, '#274c38')), part(CANGRIP, '#3b6e52', 0, -0.1, 0.02, 1, undefined, '#274c38'), bar([0, -0.24, 0.1], [0, -0.03, 0.36], 0.019, '#4f8a68', '#38694c'), { geo: G.cone, col: '#c9a648', bleed: '#9c7c2c', m: new THREE.Matrix4().compose(new THREE.Vector3(0, -0.015, 0.378), new THREE.Quaternion().setFromUnitVectors(UPY, up.negate()), new THREE.Vector3(1.1, 0.5, 1.1)) });
+      for (let i = 0; i < 3; i++) R();      // (as many throws of the dice as the woman took who used to stand here: whoever comes after him keeps his clothes)
       p.drops = Array.from({ length: 7 }, (_, i) => { const d = WP(G.ball, i % 2 ? '#8fd0ee' : '#5fb4e4', root, 0, 0, 0, '#3f8fc4'); d.scale.set(0.014, 0.026, 0.014); return d; });
     }
     if (o.kind === 'jajGuitar') {
@@ -1201,12 +1211,11 @@ export function createPeople(scene, world, R) {
           const tug = alive ? Math.max(0, Math.sin(t * 0.7)) ** 6 : 0;
           p.rod.rotation.x = -tug * 0.12 + (alive ? Math.sin(t * 1.3) * 0.01 : 0); p.head.rotation.y = alive ? Math.sin(t * 0.3) * 0.2 : 0; p.float.position.y = -1.62 + (alive ? Math.sin(t * 2.2) * 0.03 : 0);
         } else if (o.kind === 'drink') {     // the cup at his lips, sipping; now and then he lowers it to the saucer and lifts it again
-          // drinking pose: his hand at his mouth (found by search: hand 1 mm from the spot), the cup in his fingers at his lips
-          const sip = alive ? sm(Math.sin(t * 0.7) * 2.6 + 1.1) : 1, held = sm(Math.min(1, sip * 4));
-          a1.sh.rotation.set(-0.9 + (-1.26 + 0.9) * sip, -0.47 * sip, -0.2 + (-0.29 + 0.2) * sip); a1.el.rotation.x = -0.1 + (-2.15 + 0.1) * sip;
-          p.root.updateMatrixWorld(true); a1.hand.getWorldPosition(birdD); p.root.worldToLocal(birdD); birdD.x -= 0.045; birdD.y += 0.03; birdD.z += 0.012;
-          p.cup.position.set(0.12, 0.66, 0.47).lerp(birdD, held); p.cup.rotation.set(Math.PI - 0.95 * sip, 0, 0);      // tipped towards his mouth as he drinks
-          p.head.rotation.x = -0.22 * sip; a0.sh.rotation.x = -0.6; a0.el.rotation.x = -0.9; p.head.rotation.y = alive ? Math.sin(t * 0.4) * 0.3 * (1 - sip) : 0;
+          // the cup leads and his left hand follows it, laid round its far side; its rim is at his lips and it is tipped towards him as he drinks. The other hand rests on his knee
+          const sip = alive ? sm(Math.sin(t * 0.7) * 2.6 + 1.1) : 1, tip = 0.62 * sm(sip * 2 - 1), way = sm(sip * 1.6 - 0.1);
+          p.torso.rotation.x = 0.16 * (1 - sip); p.head.rotation.x = -0.2 * sip; p.head.rotation.y = alive ? Math.sin(t * 0.4) * 0.3 * (1 - sip) : 0;
+          p.cup.position.set(0, 1.318, 0.14).lerp(birdD.set(...p.rest), 1 - way); p.cup.position.y += way < 1 ? 0.06 * Math.sin(Math.PI * way) : 0; p.cup.position.z += (0.067 * Math.cos(tip) + 0.116 * Math.sin(tip)) * way; p.cup.position.y -= (0.116 * Math.cos(tip) - 0.067 * Math.sin(tip)) * way;
+          p.cup.rotation.x = -tip; hold(p, 1, p.cup, 0.098, 0.05, 0.012, 0.75); reach(a0, -0.12, 0.125, 0.2, 0.7);
         } else if (o.kind === 'argue') {     // leaning in, hands flying, taking turns
           const mine = alive ? sm(Math.sin(t * 0.7 + (o.woman ? Math.PI : 0)) * 3) : o.woman ? 0 : 1, w = alive ? Math.sin(t * 9) : 0.5;
           // whoever is speaking throws their hands up and apart; the other sits back with arms crossed, shaking their head

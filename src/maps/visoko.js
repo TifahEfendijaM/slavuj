@@ -42,7 +42,7 @@ export default townModule({
   },
   finale: {
     word: 'tajna',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'photo', 'fish'],
+    paints: ['riverbank', 'rijeke', 'posjetioci', 'dvogled', 'iskop', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'photo', 'fish'],
     photo: { from: V(40, 20, 70), to: V(0, 30, -110) },
     P: [[2.5, 6, 86, -112], [5.5, 12, 70, -90], [8.5, 16, 48, -66], [11.5, 20, 26, -40], [14.2, 24, 12, -10], [16.5, 28, 8, 24], [18.8, 24, 10, 52], [21.2, 6, 12, 74], [23.6, -30, 14, 80], [26.5, -60, 16, 84]],
     shots: [

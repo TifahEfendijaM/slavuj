@@ -52,6 +52,7 @@ export default {
     closeDuration: 8.6,    // seconds, when one object is coloured
     wideDuration: 9.5,    // seconds, when colour spreads over many objects (close look first, then wide)
     paintDelay: 1.3,      // seconds before the paint starts (the orb dissolves first)
+    ask: 3.1,             // seconds until the question opens beside the thing (most of its colour has come by then)
     fov: 42,
   },
   world: { boundsRadius: 105, ceiling: 82 },

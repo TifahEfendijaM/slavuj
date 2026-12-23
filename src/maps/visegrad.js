@@ -1,6 +1,6 @@
 // Višegrad (autumn): map module, 11-arched Mehmed Paša Sokolović Bridge, emerald Drina River, finale, animated river boats, fish, hawk, Ćiro steam puffs, golden autumn leaves, and local sounds.
 import { Vector3 } from 'three';
-import { buildVisegradWorld, TOWN_Y } from './visegrad-world.js';
+import { buildVisegradWorld, dress, TOWN_Y } from './visegrad-world.js';
 import { WORDS, ORDER, CULTURE } from './visegrad-words.js';
 import { createDrinaLeaves } from '../drina-leaves.js';
 import art from '../../assets/journal-visegrad.webp';
@@ -24,6 +24,7 @@ function updateVisegrad(dt, time, life, ctx) {
   const { world, audio, running, nearGain } = ctx;
   const alive = life > 0.5;
   world.movers.length = 0;
+  if (!world.dressed && ctx.people) { world.dressed = true; dress(ctx.people.list); }      // (the ticket in the conductor's hand)
 
   // Drina wooden river boat gently rocking beneath the 11 stone arches
   if (alive && world.boat) {

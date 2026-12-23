@@ -27,6 +27,9 @@ function snowY(x, z) {
     y += u * 28.0;
     // Rajska dolina: a hollow with a level floor in the west side of the ski mountain (x = -84..-24, z = 32..88), the slope stands round it
     y += (DOL.y - y) * (1 - sm((Math.hypot((x - DOL.x) / DOL.rx, (z - DOL.z) / DOL.rz) - 0.42) / 0.72));
+    // (and a long back of snow on both of its sides: a valley lies between heights, or it is a dent in a slope)
+    const d = Math.abs(x - DOL.x);
+    y += 7.5 * (d < 25 ? sm((d - 11) / 14) : 1 - sm((d - 25) / 9)) * sm((z - 32) / 14) * (1 - sm((z - 80) / 16));
   }
   // North forested hill rising gently behind Poljice (z < -18)
   if (z < -18) {
@@ -109,6 +112,10 @@ export function buildJahorinaWorld(scene) {
   const crest = (u) => drift(u * Math.sqrt(0.98), 0.2 * Math.sqrt(1 - u * u / 2));
   const DRIFT = new THREE.PlaneGeometry(2, 2, 8, 5).rotateX(-Math.PI / 2);
   { const p = DRIFT.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), v = drift(x * Math.sqrt(1 - z * z / 2), z * Math.sqrt(1 - x * x / 2)); p.setXYZ(i, v.x, v.y, v.z); } DRIFT.computeVertexNormals(); }
+  const pointed = (pts, d = 1) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: false }).translate(0, 0, -d / 2);
+  const ARROW = pointed([[-0.5, -0.5], [0.34, -0.5], [0.5, 0], [0.34, 0.5], [-0.5, 0.5]]);      // a board that points to +x
+  // a round cheese (lying, as CYL does) from the angle a on, so much of it; the rest has been cut out
+  const cheese = (a, turn) => pointed([[0, 0], ...Array.from({ length: 19 }, (_, i) => [Math.cos(a + turn * i / 18), Math.sin(a + turn * i / 18)])]).rotateX(Math.PI / 2);
   // The pond's round, uneven shore; the ice in it has the same outline
   const POND = new THREE.CylinderGeometry(1, 1, 1, 30);
   { const p = POND.attributes.position; for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.045 * Math.sin(2 * a + 1) + 0.035 * Math.sin(3 * a + 0.4); p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); } POND.computeVertexNormals(); }
@@ -304,9 +311,9 @@ export function buildJahorinaWorld(scene) {
     const px = 14, pz = 6;
     const PK = { tag: 'putokaz', col: WOOD_L[0], bleed: WOOD_L[1], pat: PAT.planks, ps: 3, orb: 'putokaz' };
     A(CYL, px, PLATEAU_Y + 1.5, pz, { ...PK, wall: true }, 0, 0, 0, [0.12, 3.0, 0.12]);
-    box(1.75, 0.36, 0.1, px + 0.55, PLATEAU_Y + 2.65, pz, PK, 0.2);
-    box(1.65, 0.36, 0.1, px - 0.5, PLATEAU_Y + 2.2, pz, PK, -0.4);
-    box(1.55, 0.36, 0.1, px + 0.45, PLATEAU_Y + 1.75, pz, PK, 0.6);
+    A(ARROW, px + 0.55, PLATEAU_Y + 2.65, pz, PK, 0.2, 0, 0, [1.75, 0.4, 0.1]);
+    A(ARROW, px - 0.5, PLATEAU_Y + 2.2, pz, PK, Math.PI - 0.4, 0, 0, [1.65, 0.4, 0.1]);
+    A(ARROW, px + 0.45, PLATEAU_Y + 1.75, pz, PK, 0.6, 0, 0, [1.55, 0.4, 0.1]);
   });
 
   // Snowman ('snjesko') + carrot nose ('mrkva') + knitted hat ('kapa') + warm mittens ('rukavice') at (-8, PLATEAU_Y, 6)
@@ -505,8 +512,8 @@ export function buildJahorinaWorld(scene) {
     A(CYL, tx - 0.15, ty + 0.29, tz - 0.72, { tag: 'med', col: '#c4462c', solid: false }, 0, 0, 0, [0.125, 0.05, 0.125]);
     // Round warm Bosnian bread loaf ('hljeb')
     A(SPHERE, tx + 0.15, ty + 0.12, tz + 0.05, { tag: 'hljeb', col: '#c98a42', bleed: '#965c20', hull: true, orb: 'hljeb' }, 0, 0, 0, [0.28, 0.16, 0.24]);
-    // White mountain cheese wheel & wedges ('sir')
-    A(CYL, tx - 0.28, ty + 0.08, tz + 0.28, { tag: 'sir', col: '#f7f2dc', bleed: '#dcd2aa', hull: true, orb: 'sir' }, 0, 0, 0, [0.22, 0.14, 0.22]);
+    // White mountain cheese ('sir'), a wedge cut out of it: the wedge and the holes are further down
+    A(cheese(-Math.PI / 2 + 0.2, Math.PI * 2 - 0.9), tx - 0.28, ty + 0.08, tz + 0.28, { tag: 'sir', col: '#f7eecb', bleed: '#dcc98a', hull: true, orb: 'sir' }, 0, 0, 0, [0.22, 0.14, 0.22]);
     // Steaming soup bowl ('supa')
     A(CYL, tx + 0.2, ty + 0.09, tz + 0.82, { tag: 'supa', col: '#d45834', bleed: '#9e381c', hull: true, orb: 'supa' }, 0, 0, 0, [0.22, 0.16, 0.22]);
     A(CYL, tx + 0.2, ty + 0.17, tz + 0.82, { tag: 'supa', col: '#e6a83c', bleed: '#b87a1c', solid: false }, 0, 0, 0, [0.18, 0.03, 0.18]);
@@ -599,11 +606,13 @@ export function buildJahorinaWorld(scene) {
         const mz2 = 24 + (i + 1) * 4.5, mx2 = 8.5 - Math.sin(((mz2 - 20) / 82) * Math.PI) * 5.0;
         const my2 = jahorinaGroundY(mx2, mz2);
         const len = Math.hypot(mx2 - mx, mz2 - mz), ry = Math.atan2(mx2 - mx, mz2 - mz);
-        box(0.06, 1.15, Math.hypot(len, my2 - my), (mx + mx2) / 2, (my + my2) / 2 + 0.72, (mz + mz2) / 2, MR, ry, -Math.atan2(my2 - my, len));
-        for (const sd of [-0.045, 0.045]) for (let k = 0; k < 5; k++) for (const [u0, u1] of [[k / 5, (k + 1) / 5], [(k + 1) / 5, k / 5]]) {      // (its meshes, drawn with the pen on both sides)
-          const P = (u, v) => [mx + (mx2 - mx) * u + Math.cos(ry) * sd, my + (my2 - my) * u + 0.15 + v * 1.14, mz + (mz2 - mz) * u - Math.sin(ry) * sd];
-          b.ink.push(...P(u0, 0), ...P(u1, 1)); b.press.push(62, 62, 0, 0);
-        }
+        // (a net: thin ropes slanting one way and the other from post to post, thicker ones along its edges; one looks through it. Nobody flies through it)
+        const L = Math.hypot(len, my2 - my), lean = -Math.atan2(my2 - my, len), H = 1.15, K = 0.24, list = [], rope = (y0, z0, y1, z1, r) => list.push(new THREE.BoxGeometry(r, r, Math.hypot(y1 - y0, z1 - z0) + r).rotateX(-Math.atan2(y1 - y0, z1 - z0)).translate(0, (y0 + y1) / 2, (z0 + z1) / 2));
+        for (let c = -L / 2 - H + K / 2; c < L / 2; c += K) for (const s of [-1, 1]) { const z0 = Math.max(-L / 2, c), z1 = Math.min(L / 2, c + H); if (z1 - z0 > 0.05) rope(s * (z0 - c - H / 2), z0, s * (z1 - c - H / 2), z1, 0.026); }
+        for (const y of [-H / 2, H / 2]) rope(y, -L / 2, y, L / 2, 0.055);
+        const M = mat4((mx + mx2) / 2, (my + my2) / 2 + 0.74, (mz + mz2) / 2, ry, lean); b.add(mergeGeometries(list), M, { ...MR, hull: false, ink: false, solid: false });
+        b.block(BOX, M.clone().multiply(new THREE.Matrix4().makeScale(0.06, H, L)), { orb: 'mreza', tag: 'mreza' });
+        for (const v of [0.165, 1.315]) { const P = (u) => [mx + (mx2 - mx) * u, my + (my2 - my) * u + v, mz + (mz2 - mz) * u]; b.ink.push(...P(0), ...P(1)); b.press.push(80, 80, 0, 0); }
       }
     }
   });
@@ -712,7 +721,7 @@ export function buildJahorinaWorld(scene) {
     roll(0.28, 4.1, 0, 0.32, -2.9, ['#7d8690', '#4a525a']); slab(4.2, 0.12, 0.8, 0, 0.7, -2.8, RED); slab(1.2, 0.16, 0.6, 0, 0.74, -2.3, DARK);
     const m = new THREE.Mesh(mergeGeometries(parts), rMat); addHull(m, 1.4); ratrakGroup.add(m);
     tag('ratrak').subs.push({ box: new THREE.Box3(V(-18.5, PLATEAU_Y, 17), V(-13.5, PLATEAU_Y + 3.2, 23)), ranges: [], hranges: [] });
-    tag('ratrak').end = 3.5; tag('ratrak').nearEnd = 3.3;
+    tag('ratrak').end = 3.5;
     ratrakGroup.position.copy(ratrakHome);
     scene.add(ratrakGroup);
   }
@@ -831,15 +840,18 @@ export function buildJahorinaWorld(scene) {
     const P = (a, k) => { const x = DOL.x + Math.cos(a) * DOL.rx * k, z = DOL.z + Math.sin(a) * DOL.rz * k; return [x, jahorinaGroundY(x, z) + 0.08, z]; };
     for (let i = 0; i < 60; i++) { const a = i / 60 * Math.PI * 2; if (i % 6) { b.ink.push(...P(a, 0.94), ...P(a + Math.PI / 30, 0.94)); b.press.push(84, 84, 0, 0); } if (i % 3) { b.ink.push(...P(a, 0.86 - (i % 4) * 0.04), ...P(a + 0.02, 0.62 - (i % 5) * 0.03)); b.press.push(74, 40, 0, 0); } }
   });
-  // Mist ('magla'): thin long bands one over the other, low over the floor of the hollow; the bird flies through them
-  b.object(() => {
-    const LUMP = new THREE.SphereGeometry(1, 8, 4);
-    for (const [dx, dy, dz, k] of [[-1, 1.7, -1, 1], [-7, 2.9, 3, 0.95], [-12, 4.3, -3, 0.9], [-15, 1.9, 3, 0.85], [-5, 5.3, 2, 0.7]]) {
-      for (const [ox, oy, oz, rx, ry, rz] of [[0.2, 0.05, 0.4, 2.4, 0.9, 4.2], [0.5, -0.2, -4.6, 1.9, 0.55, 3.8], [-0.4, -0.15, 4.9, 2, 0.62, 3.9]]) {
-        A(LUMP, DOL.x + dx + ox * k, DOL.y + dy + oy * k, DOL.z + dz + oz * k, { tag: 'magla', col: '#e6edf6', bleed: '#a3bad6', pool: 0.5, hull: true, solid: false, air: true, sway: -0.9, orb: 'magla' }, 0, 0, 0, [rx * k, ry * k, rz * k]);
-      }
-    }
-  });
+  // Mist ('magla'): long veils that hang between the firs, before some and behind others, a little off the ground, so that the trees look out of them and the snow shows below (solid lumps looked like snowed-up stones and floes of ice)
+  const veil = (seed) => {      // (1 long and 1 high to either side: tongues of different length lying over each other, thin strokes at their edges; paler above, blue-grey below)
+    const Q = makeRng(seed), q = (lo, hi) => lo + Q() * (hi - lo), p = [], N = [], tint = [], dark = [], TOP = new THREE.Color('#edf6f3'), LOW = new THREE.Color('#c2dcdb'), c = new THREE.Color();
+    const tongue = (x, y, l, h, w, n) => { const s = q(0, 6.28), dip = q(-0.12, 0.12), at = (k) => { const a = k / n * Math.PI * 2, e = Math.cos(a), f = Math.sin(a); return [x + e * l, y + f * h * (1 - 0.35 * e * e) * (1 + 0.16 * Math.sin(a * 3 + s)) + dip * e * e, w]; }; for (let k = 0; k < n; k++) for (const [u, v, o] of [[x, y, w], at(k), at(k + 1)]) { p.push(o, v, u); N.push(0.5, 0.82, 0.28); c.copy(LOW).lerp(TOP, Math.min(1, Math.max(0, 0.5 + v * 0.7))); tint.push(c.r, c.g, c.b); c.multiplyScalar(0.8); dark.push(c.r, c.g, c.b); } };
+    for (let i = 0; i < 8; i++) { const t = i / 7 * 2 - 1; tongue(t * 0.5 + q(-0.12, 0.12), (i % 2 ? 0.34 : -0.3) * q(0.5, 1.2), q(0.3, 0.52), q(0.2, 0.34), q(-0.3, 0.3), 20); }
+    for (let i = 0; i < 18; i++) { const t = q(-0.85, 0.85); tongue(t, (i % 2 ? 1 : -1) * q(0.35, 0.95) * (1 - 0.5 * t * t), q(0.1, 0.3), q(0.025, 0.07), q(-0.4, 0.4), 8); }
+    const g = new THREE.BufferGeometry(); for (const [n, l] of [['position', p], ['normal', N], ['tint', tint], ['dark', dark]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, 3)); return g;
+  };
+  const VEILS = [5, 11, 23].map(veil), mist = (x, z, up, l, h = 1.5) => A(VEILS[Math.abs(Math.round(x * 3 + z)) % 3], x, jahorinaGroundY(x, z) + up, z, { tag: 'magla', pool: 0.2, hatch: 0, hull: false, ink: false, solid: false, air: true, sway: -0.9, orb: 'magla' }, 0, 0, 0, [1.4, h, l]);
+  tag('magla').sheer = true;      // (it is not seen before its own paint comes: in the painted valley it would be holes)
+  b.object(() => { for (const [x, z, up, l, h] of [[-61, 50, 1.9, 8, 1.3], [-60.4, 62, 1.6, 9, 1.2], [-61, 73, 2.0, 8, 1.4], [-64.4, 45, 3.0, 8, 1.6], [-64.6, 57, 2.7, 10, 1.6]]) mist(x, z, up, l, h); });
+  b.nAdd += 10;      // (there were three pieces to each: whatever comes after keeps the number it had)
 
   // Rocky snowy Ogorjelica mountain ridge ('greben') running east-west behind the summit at z = 114
   b.object(() => {
@@ -1004,9 +1016,9 @@ export function buildJahorinaWorld(scene) {
     at: V(-8, PLATEAU_Y + 2.4, 8.8), near: { p: [-8, PLATEAU_Y + 0.2, 8.8], r: 4.0 },
     view: { from: [-11.5, PLATEAU_Y + 2.8, 11.2], to: [-4.5, PLATEAU_Y + 2.8, 11.2], look: [-8, PLATEAU_Y + 1.6, 6] },
   });
-  orb('mrkva', [-8, PLATEAU_Y + 2.46, 6.55], 0.9, ['mrkva'], 'close', PLATEAU_Y + 1.8, {
+  orb('mrkva', [-8, PLATEAU_Y + 2.46, 6.55], 0.9, ['mrkva'], 'wide', PLATEAU_Y + 1.8, {
     requires: ['snjesko'], at: V(-7.2, PLATEAU_Y + 2.5, 8.0), near: { p: [-7.2, PLATEAU_Y + 0.2, 8.0], r: 3.6 },
-    view: { from: [-9.5, PLATEAU_Y + 2.8, 8.6], to: [-6.5, PLATEAU_Y + 2.8, 8.6], look: [-8, PLATEAU_Y + 2.46, 6.55] },
+    wideView: { from: [-5.9, PLATEAU_Y + 2.75, 8.0], to: [-5.7, PLATEAU_Y + 2.75, 7.4], look: [-7.9, PLATEAU_Y + 2.45, 6.7] },      // (from the side: from in front it is a red dot)
   });
   orb('kapa', [-8, PLATEAU_Y + 3.1, 6], 1.1, ['kapa'], 'close', PLATEAU_Y + 2.5, {
     requires: ['snjesko'], at: V(-9.2, PLATEAU_Y + 2.6, 7.6), near: { p: [-9.2, PLATEAU_Y + 0.2, 7.6], r: 3.6 },
@@ -1041,9 +1053,9 @@ export function buildJahorinaWorld(scene) {
     view: { from: [-28, PLATEAU_Y + 9.5, 0], to: [-37, PLATEAU_Y + 9, 9], look: [-46, PLATEAU_Y + 3.2, -10] },      // (its front with the lit windows, not its back)
     wideView: { from: [-14, 24, 22], to: [-20, 26, -34], look: [-46, 8, -8], lookTo: [-46, 8, -10] },
   });
-  orb('ledenica', [-17.2, PLATEAU_Y + 2.7, -4.5], 2.5, ['ledenica'], 'close', PLATEAU_Y + 2.2, {
+  orb('ledenica', [-17.2, PLATEAU_Y + 2.7, -4.5], 2.5, ['ledenica'], 'wide', PLATEAU_Y + 2.2, {
     requires: ['koliba'], at: V(-15.2, PLATEAU_Y + 2.8, -4.5), near: { p: [-15.2, PLATEAU_Y + 0.2, -4.5], r: 3.8 },
-    view: { from: [-13.5, PLATEAU_Y + 3.1, -1.5], to: [-13.5, PLATEAU_Y + 3.1, -7.5], look: [-17.2, PLATEAU_Y + 2.7, -4.5] },
+    wideView: { from: [-15.0, PLATEAU_Y + 2.2, -7.9], to: [-14.9, PLATEAU_Y + 2.2, -7.2], look: [-17.2, PLATEAU_Y + 2.72, -5.4] },      // (from under the eaves, along the whole row)
   });
   orb('fenjer', [-17.1, PLATEAU_Y + 2.35, -4.0], 1.1, ['fenjer'], 'close', PLATEAU_Y + 1.8, {
     requires: ['koliba'], at: V(-15.4, PLATEAU_Y + 2.3, -3.2), near: { p: [-15.4, PLATEAU_Y + 0.2, -3.2], r: 3.6 },
@@ -1062,8 +1074,8 @@ export function buildJahorinaWorld(scene) {
     view: { from: [-16.0, PLATEAU_Y + 2.1, 5.8], to: [-16.0, PLATEAU_Y + 2.1, 9.2], look: [-19.2, PLATEAU_Y + 1.2, 6.9] },
   });
   orb('cijepati', [-19.2, PLATEAU_Y + 1.1, 7.45], 1.8, ['cijepati'], 'close', PLATEAU_Y + 1.5, {
-    requires: ['panj'], at: V(-19.2, PLATEAU_Y + 2.4, 9.6), near: { p: [-19.2, PLATEAU_Y + 0.2, 9.6], r: 3.8 },
-    view: { from: [-15.78, PLATEAU_Y + 1.91, 5.51], to: [-16.73, PLATEAU_Y + 1.91, 4.31], look: [-19.2, PLATEAU_Y + 1.22, 7.25] },      // (from in front)
+    requires: ['panj'], also: ['sjekira'], at: V(-19.2, PLATEAU_Y + 2.4, 9.6), near: { p: [-19.2, PLATEAU_Y + 0.2, 9.6], r: 3.8 },
+    view: { from: [-13.9, PLATEAU_Y + 1.95, 4.6], to: [-15.05, PLATEAU_Y + 1.95, 2.8], look: [-19.2, PLATEAU_Y + 1.5, 7.0] },      // (from in front, up to the axe over his head)
   });
   orb('lopata', [-14.2, PLATEAU_Y + 0.7, 1.5], 1.3, ['lopata'], 'close', PLATEAU_Y + 1.0, {
     at: V(-13.4, PLATEAU_Y + 2.0, 2.2), near: { p: [-13.4, PLATEAU_Y + 0.2, 2.2], r: 3.6 },
@@ -1083,7 +1095,7 @@ export function buildJahorinaWorld(scene) {
   });
   orb('grijati', [-13.3, PLATEAU_Y + 1.0, -8.8], 2.2, ['grijati'], 'close', PLATEAU_Y + 1.2, {
     requires: ['vatra'], at: V(-11.4, PLATEAU_Y + 2.2, -8.6), near: { p: [-11.4, PLATEAU_Y + 0.2, -8.6], r: 3.8 },
-    view: { from: [-12.0, PLATEAU_Y + 2.6, -13.2], to: [-16.0, PLATEAU_Y + 2.6, -13.5], look: [-13.6, PLATEAU_Y + 0.9, -9.2] },
+    view: { from: [-17.2, PLATEAU_Y + 2.4, -12.6], to: [-18.2, PLATEAU_Y + 2.4, -11.8], look: [-13.5, PLATEAU_Y + 0.95, -9.0] },      // (their faces and their hands over the fire)
   });
   orb('tragovi', [-13.8, PLATEAU_Y + 0.1, -0.8], 3.2, ['tragovi'], 'close', PLATEAU_Y + 0.2, {
     at: V(-11.5, PLATEAU_Y + 1.9, -0.8), near: { p: [-11.5, PLATEAU_Y + 0.2, -0.8], r: 3.8 },
@@ -1127,23 +1139,23 @@ export function buildJahorinaWorld(scene) {
     at: V(-16.4, PLATEAU_Y + 1.9, 0.8), near: { p: [-16.4, PLATEAU_Y + 0.2, 0.8], r: 3.4 },
     view: { from: [-15.8, PLATEAU_Y + 1.7, 1.5], to: [-15.8, PLATEAU_Y + 1.7, -0.7], look: [-17.5, PLATEAU_Y + 0.65, 0.4] },
   });
-  orb('dzemper', [-14.8, PLATEAU_Y + 1.25, -4.2], 1.2, ['dzemper'], 'close', PLATEAU_Y + 1.4, {
+  orb('dzemper', [-14.8, PLATEAU_Y + 1.25, -4.2], 1.2, ['dzemper'], 'wide', PLATEAU_Y + 1.4, {
     at: V(-13.4, PLATEAU_Y + 2.1, -4.2), near: { p: [-13.4, PLATEAU_Y + 0.2, -4.2], r: 3.4 },
-    view: { from: [-12.2, PLATEAU_Y + 1.8, -3.0], to: [-12.2, PLATEAU_Y + 1.8, -5.2], look: [-14.8, PLATEAU_Y + 1.25, -4.2] },
+    wideView: { from: [-12.6, PLATEAU_Y + 1.65, -3.4], to: [-12.4, PLATEAU_Y + 1.6, -4.2], look: [-14.8, PLATEAU_Y + 1.25, -4.2] },
   });
-  orb('jakna', [-14.8, PLATEAU_Y + 1.25, -5.8], 1.2, ['jakna'], 'close', PLATEAU_Y + 1.4, {
+  orb('jakna', [-14.8, PLATEAU_Y + 1.25, -5.8], 1.2, ['jakna'], 'wide', PLATEAU_Y + 1.4, {
     at: V(-13.4, PLATEAU_Y + 2.1, -5.8), near: { p: [-13.4, PLATEAU_Y + 0.2, -5.8], r: 3.4 },
-    view: { from: [-12.2, PLATEAU_Y + 1.8, -4.6], to: [-12.2, PLATEAU_Y + 1.8, -7.0], look: [-14.8, PLATEAU_Y + 1.25, -5.8] },
+    wideView: { from: [-12.7, PLATEAU_Y + 1.65, -4.7], to: [-12.5, PLATEAU_Y + 1.6, -5.4], look: [-14.8, PLATEAU_Y + 1.25, -5.8] },
   });
-  orb('hladno', [-11.4, PLATEAU_Y + 1.15, -4.6], 1.6, ['hladno'], 'close', PLATEAU_Y + 1.4, {
+  orb('hladno', [-11.4, PLATEAU_Y + 1.15, -4.6], 1.6, ['hladno'], 'wide', PLATEAU_Y + 1.4, {
     at: V(-10.0, PLATEAU_Y + 2.1, -4.0), near: { p: [-10.0, PLATEAU_Y + 0.2, -4.0], r: 3.6 },
-    view: { from: [-8.6, PLATEAU_Y + 2.0, -2.2], to: [-8.6, PLATEAU_Y + 2.0, -6.4], look: [-11.4, PLATEAU_Y + 1.15, -4.6] },
+    wideView: { from: [-7.4, PLATEAU_Y + 1.7, -4.6], to: [-7.3, PLATEAU_Y + 1.7, -3.7], look: [-11.4, PLATEAU_Y + 1.15, -4.6] },      // (from the east: the fire stands to the north of him, and a fire says warm)
   });
 
   // Zone 4: Sledding Hill & Frozen Pond (10)
-  orb('sanke', [34, PLATEAU_Y + 0.3, -12], 1.6, ['sanke'], 'close', PLATEAU_Y + 0.5, {
+  orb('sanke', [34, PLATEAU_Y + 0.3, -12], 1.6, ['sanke'], 'wide', PLATEAU_Y + 0.5, {
     at: V(34, PLATEAU_Y + 2.0, -10.2), near: { p: [34, PLATEAU_Y + 0.2, -10.2], r: 3.8 },
-    view: { from: [31, PLATEAU_Y + 2.0, -8.5], to: [37, PLATEAU_Y + 2.0, -8.5], look: [34, PLATEAU_Y + 0.3, -12] },
+    wideView: { from: [37.0, PLATEAU_Y + 1.5, -10.4], to: [37.2, PLATEAU_Y + 1.4, -11.4], look: [34, PLATEAU_Y + 0.35, -12] },      // (from the side: its runners and their curl)
   });
   orb('sankati', [37, jahorinaGroundY(37, -30) + 0.9, -30], 2.4, ['sankati'], 'close', jahorinaGroundY(37, -30) + 1.0, {
     requires: ['sanke'], at: V(37, jahorinaGroundY(37, -27) + 2.2, -27), near: { p: [37, jahorinaGroundY(37, -27) + 0.3, -27], r: 4.5 },
@@ -1157,8 +1169,8 @@ export function buildJahorinaWorld(scene) {
     at: V(30.4, jahorinaGroundY(30.4, -16) + 2.2, -16), near: { p: [30.4, jahorinaGroundY(30.4, -16) + 0.3, -16], r: 3.8 },
     view: { from: [28.2, jahorinaGroundY(31.8, -18) + 2.4, -14.5], to: [34.5, jahorinaGroundY(31.8, -18) + 2.4, -14.5], look: [31.8, jahorinaGroundY(31.8, -18) + 1.0, -18] },
   });
-  orb('jezero', [48, PLATEAU_Y, 2], 14, ['jezero'], 'combo', PLATEAU_Y, {
-    at: V(48, PLATEAU_Y + 2.4, 12.5), near: { p: [48, PLATEAU_Y + 0.2, 12.5], r: 5.5 },
+  orb('jezero', [48, PLATEAU_Y, 2], 14, ['jezero'], 'wide', PLATEAU_Y, {
+    also: ['led'], at: V(48, PLATEAU_Y + 2.4, 12.5), near: { p: [48, PLATEAU_Y + 0.2, 12.5], r: 5.5 },
     view: { from: [48, PLATEAU_Y + 12, 22], to: [36, PLATEAU_Y + 12, 18], look: [48, PLATEAU_Y, 2] },
     wideView: { from: [32, PLATEAU_Y + 18, 22], to: [64, PLATEAU_Y + 18, 22], look: [48, PLATEAU_Y, 2], lookTo: [48, PLATEAU_Y, 2] },
   });
@@ -1170,17 +1182,17 @@ export function buildJahorinaWorld(scene) {
     requires: ['led'], at: V(44.2, PLATEAU_Y + 1.9, 5.2), near: { p: [44.2, PLATEAU_Y + 0.2, 5.2], r: 3.8 },
     view: { from: [44.4, PLATEAU_Y + 1.0, 5.9], to: [46.6, PLATEAU_Y + 0.8, 5.6], look: [46.0, PLATEAU_Y + 0.32, 3.5] },
   });
-  orb('klizati', [49.0, PLATEAU_Y + 1.0, 1.5], 4.5, ['klizati'], 'close', PLATEAU_Y + 1.2, {
-    requires: ['led'], at: V(50.5, PLATEAU_Y + 2.2, 4.5), near: { p: [50.5, PLATEAU_Y + 0.2, 4.5], r: 4.5 },
-    view: { from: [42, PLATEAU_Y + 4.5, 12], to: [56, PLATEAU_Y + 4.5, 12], look: [49, PLATEAU_Y + 1.0, 1.5] },
+  orb('klizati', [49.0, PLATEAU_Y + 1.0, 1.5], 4.5, ['klizati'], 'wide', PLATEAU_Y + 1.2, {
+    requires: ['led'], also: ['klizaljke'], at: V(50.5, PLATEAU_Y + 2.2, 4.5), near: { p: [50.5, PLATEAU_Y + 0.2, 4.5], r: 4.5 },
+    wideView: { from: [41.5, PLATEAU_Y + 3.0, 8.8], to: [43.0, PLATEAU_Y + 3.0, 9.6], look: [48.6, PLATEAU_Y + 1.0, 1.9] },      // (the two of them one behind the other, so that a narrow window shows both)
   });
-  orb('klizavo', [37.2, PLATEAU_Y + 1.0, 4.2], 1.8, ['klizavo'], 'close', PLATEAU_Y + 1.2, {
-    at: V(35.8, PLATEAU_Y + 2.1, 6.2), near: { p: [35.8, PLATEAU_Y + 0.2, 6.2], r: 3.8 },
-    view: { from: [34.5, PLATEAU_Y + 2.4, 8.2], to: [40.2, PLATEAU_Y + 2.4, 8.2], look: [37.2, PLATEAU_Y + 1.0, 4.2] },
+  orb('klizavo', [37.2, PLATEAU_Y + 1.0, 4.2], 1.8, ['klizavo'], 'wide', PLATEAU_Y + 1.2, {
+    also: ['led', 'jezero'], at: V(35.8, PLATEAU_Y + 2.1, 6.2), near: { p: [35.8, PLATEAU_Y + 0.2, 6.2], r: 3.8 },
+    wideView: { from: [34.6, PLATEAU_Y + 2.7, 9.6], to: [36.6, PLATEAU_Y + 2.7, 10.0], look: [37.3, PLATEAU_Y + 1.1, 4.2] },
   });
-  orb('mraz', [33.2, PLATEAU_Y + 0.95, 2.0], 3.2, ['mraz'], 'close', PLATEAU_Y + 1.0, {
+  orb('mraz', [33.2, PLATEAU_Y + 0.95, 2.0], 3.2, ['mraz'], 'wide', PLATEAU_Y + 1.0, {
     at: V(31.4, PLATEAU_Y + 2.1, 2.0), near: { p: [31.4, PLATEAU_Y + 0.2, 2.0], r: 3.8 },
-    view: { from: [29.0, PLATEAU_Y + 2.2, 6.0], to: [29.0, PLATEAU_Y + 2.2, -2.0], look: [33.2, PLATEAU_Y + 0.9, 2.0] },
+    wideView: { from: [31.3, PLATEAU_Y + 1.6, 4.2], to: [31.2, PLATEAU_Y + 1.6, 3.2], look: [33.2, PLATEAU_Y + 0.95, 2.4] },
   });
 
   // Zone 5: Ski Slopes, Chairlift & Groomer (11)
@@ -1198,19 +1210,19 @@ export function buildJahorinaWorld(scene) {
     view: { from: [-5.6, jahorinaGroundY(-3.2, 46) + 1.7, 43.4], to: [-1.8, jahorinaGroundY(-3.2, 46) + 1.6, 43.2], look: [-3.2, jahorinaGroundY(-3.2, 46) + 0.8, 45.9] },
   });
   orb('skijas', [-3.2, jahorinaGroundY(-3.2, 46) + 1.1, 46], 2.2, ['skijas'], 'close', jahorinaGroundY(-3.2, 46) + 1.2, {
-    at: V(-3.2, jahorinaGroundY(-3.2, 42) + 2.4, 42), near: { p: [-3.2, jahorinaGroundY(-3.2, 42) + 0.3, 42], r: 4.5 },
+    also: ['skije', 'stapovi', 'kaciga', 'naocale'], at: V(-3.2, jahorinaGroundY(-3.2, 42) + 2.4, 42), near: { p: [-3.2, jahorinaGroundY(-3.2, 42) + 0.3, 42], r: 4.5 },
     view: { from: [-7.2, jahorinaGroundY(-3.2, 46) + 2.8, 41.2], to: [1.0, jahorinaGroundY(-3.2, 46) + 2.8, 41.2], look: [-3.2, jahorinaGroundY(-3.2, 46) + 1.1, 46] },
   });
-  orb('kaciga', [-3.2, jahorinaGroundY(-3.2, 46) + 1.85, 46], 1.0, ['kaciga'], 'close', jahorinaGroundY(-3.2, 46) + 1.8, {
-    requires: ['skijas'], at: V(-1.4, jahorinaGroundY(-1.4, 46) + 2.3, 46), near: { p: [-1.4, jahorinaGroundY(-1.4, 46) + 0.3, 46], r: 3.8 },
-    view: { from: [-5.4, jahorinaGroundY(-3.2, 46) + 2.4, 43.6], to: [-1.0, jahorinaGroundY(-3.2, 46) + 2.4, 43.6], look: [-3.2, jahorinaGroundY(-3.2, 46) + 1.75, 46] },
+  orb('kaciga', [-3.2, jahorinaGroundY(-3.2, 46) + 1.85, 46], 1.0, ['kaciga'], 'wide', jahorinaGroundY(-3.2, 46) + 1.8, {
+    requires: ['skijas'], also: ['naocale'], at: V(-1.4, jahorinaGroundY(-1.4, 46) + 2.3, 46), near: { p: [-1.4, jahorinaGroundY(-1.4, 46) + 0.3, 46], r: 3.8 },
+    wideView: { from: [-4.5, jahorinaGroundY(-3.2, 46) + 2.05, 44.6], to: [-4.0, jahorinaGroundY(-3.2, 46) + 2.0, 44.45], look: [-3.2, jahorinaGroundY(-3.2, 46) + 1.72, 45.95] },
   });
   orb('naocale', [-3.2, jahorinaGroundY(-3.2, 46) + 1.7, 46], 1.0, ['naocale'], 'close', jahorinaGroundY(-3.2, 46) + 1.7, {
     requires: ['skijas'], at: V(-5.0, jahorinaGroundY(-5.0, 46) + 2.3, 46), near: { p: [-5.0, jahorinaGroundY(-5.0, 46) + 0.3, 46], r: 3.8 },
     view: { from: [-4.7, jahorinaGroundY(-3.2, 46) + 2.0, 43.8], to: [-3.7, jahorinaGroundY(-3.2, 46) + 1.8, 44.0], look: [-3.2, jahorinaGroundY(-3.2, 46) + 1.62, 45.8] },      // (from in front: they sit on his face)
   });
   orb('skijati', [-5.2, jahorinaGroundY(-5.2, 62) + 1.1, 62], 2.6, ['skijati'], 'close', jahorinaGroundY(-5.2, 62) + 1.2, {
-    at: V(-5.2, jahorinaGroundY(-5.2, 58) + 2.4, 58), near: { p: [-5.2, jahorinaGroundY(-5.2, 58) + 0.3, 58], r: 4.5 },
+    also: ['skije', 'stapovi', 'kaciga', 'naocale'], at: V(-5.2, jahorinaGroundY(-5.2, 58) + 2.4, 58), near: { p: [-5.2, jahorinaGroundY(-5.2, 58) + 0.3, 58], r: 4.5 },
     view: { from: [-9.8, jahorinaGroundY(-5.2, 62) + 3.2, 56.5], to: [-0.8, jahorinaGroundY(-5.2, 62) + 3.2, 56.5], look: [-5.2, jahorinaGroundY(-5.2, 62) + 1.1, 62] },
   });
   orb('padati', [4.5, jahorinaGroundY(4.5, 34) + 0.7, 34], 2.0, ['padati'], 'close', jahorinaGroundY(4.5, 34) + 0.8, {
@@ -1276,23 +1288,23 @@ export function buildJahorinaWorld(scene) {
   });
 
   // Zone 7: Ogorjelica Summit, Rajska dolina & Weather (7)
-  orb('dolina', [DOL.x, DOL.y + 0.6, DOL.z], 18, ['dolina'], 'combo', DOL.y, {
+  orb('dolina', [DOL.x, DOL.y + 0.6, DOL.z], 18, ['dolina'], 'wide', DOL.y, {
+    also: ['jela'],
     at: V(-43, DOL.y + 2.6, 51), near: { p: [-43, DOL.y + 0.3, 51], r: 5.5 },
-    view: { from: [-22, 30, 38], to: [-19, 31, 66], look: [-53, 14, 60] },
-    wideView: { from: [-13, 38, 63], to: [-19, 36, 35], look: [-52, 14, 60], lookTo: [-52, 14, 60] },
+    wideView: { from: [-58, 21, 24], to: [-50, 21, 24], look: [-54, 16.5, 69] },      // (from its open end: the brook on its floor, a slope on either hand)
   });
-  orb('magla', [DOL.x - 6, DOL.y + 2.8, DOL.z], 14, ['magla'], 'close', DOL.y, {
+  orb('magla', [DOL.x - 6, DOL.y + 2.8, DOL.z], 14, ['magla'], 'wide', DOL.y, {
+    also: ['jela', 'dolina'],
     at: V(-43, DOL.y + 2.8, 66), near: { p: [-43, DOL.y + 0.3, 66], r: 5.5 },
-    view: { from: [-33, 22, 48], to: [-32, 22.6, 68], look: [-61, 16.6, 60] },
+    wideView: { from: [-41, 20.5, 49], to: [-40, 21, 57], look: [-66, 17.5, 64] },      // (it drifts between the firs, over the brook and the snow of the valley)
   });
-  orb('zastavica', [-4, jahorinaGroundY(-4, 58) + 1.6, 58], 6.0, ['zastavica'], 'combo', jahorinaGroundY(-4, 54), {
+  orb('zastavica', [-4, jahorinaGroundY(-4, 58) + 1.6, 58], 6.0, ['zastavica'], 'wide', jahorinaGroundY(-4, 54), {
     at: V(2, jahorinaGroundY(2, 54) + 2.4, 54), near: { p: [2, jahorinaGroundY(2, 54) + 0.3, 54], r: 4.8 },
-    view: { from: [8, jahorinaGroundY(-4, 58) + 4.5, 48], to: [-10, jahorinaGroundY(-4, 58) + 4.5, 48], look: [-4, jahorinaGroundY(-4, 58) + 1.6, 58] },
-    wideView: { from: [5, jahorinaGroundY(5, 28) + 4.2, 28], to: [-9, jahorinaGroundY(-9, 30) + 4.6, 30], look: [-3, jahorinaGroundY(-3, 46) + 1.2, 46], lookTo: [-5, jahorinaGroundY(-5, 50) + 1.2, 50] },      // (from the foot of the run, up along the gates)
+    wideView: { from: [-1, 14.5, 45], to: [-3, 14.5, 44], look: [-6.5, 17.5, 62] },      // (up along the gates: a blue one near, a red one behind it)
   });
-  orb('vidikovac', [-8, 32.8, 106], 4.8, ['vidikovac'], 'close', 32.5, {
+  orb('vidikovac', [-8, 32.8, 106], 4.8, ['vidikovac'], 'wide', 32.5, {
     at: V(-8, 34.4, 106), near: { p: [-8, 32.4, 106], r: 5.0 },
-    view: { from: [-16, 36.5, 98], to: [0, 36.5, 98], look: [-8, 32.8, 106] },
+    wideView: { from: [-13, 36.6, 114.5], to: [-9, 36.6, 115.5], look: [-8, 32.9, 104] },      // (from behind: the deck and all the land that one looks out over)
   });
   orb('vjetar', [6.8, 36.0, 105], 2.5, ['vjetar'], 'close', 32.5, {
     at: V(6, 34.4, 103.5), near: { p: [6, 32.2, 103.5], r: 4.5 },
@@ -1309,6 +1321,55 @@ export function buildJahorinaWorld(scene) {
     view: { from: [-12, 38.5, 96], to: [12, 38.5, 96], look: [0, 34.0, 108] },
     wideView: { from: [10, 37.4, 95], to: [-10, 38, 95.5], look: [0, 34.1, 108], lookTo: [0, 34.1, 108] },
   });
+
+  // ==================== 11. MORE FOR THE WORDS' PICTURES ====================
+  // ('dolina') a frozen brook winds down along the floor of the valley, from its head to the plateau
+  b.object(() => { onSnow([[-52, 84], [-57, 76], [-50, 68], [-58, 60], [-51, 52], [-57, 45], [-53, 37.5]], 1.15, 0.2, { tag: 'dolina', col: '#7fbfe0', bleed: '#4a8fbe', pool: 0.5, taper: true, pen: 84 }, 60); });
+  // ('magla') more of the low cloud, and firs that look out of it: that is what one knows a mist by
+  b.object(() => { for (const [x, z, up, l, h] of [[-64.2, 69, 2.6, 10, 1.6], [-68.6, 51, 2.4, 10, 1.9], [-69, 63, 2.8, 11, 2.0], [-68.6, 75, 2.6, 9, 1.8], [-74, 47, 2.6, 10, 2.0], [-74.4, 59, 3.0, 12, 2.2], [-74, 71, 2.8, 11, 2.0]]) mist(x, z, up, l, h); }); b.nAdd += 14;
+  for (const [x, z, s] of [[-67, 51, 0.95], [-70.8, 57, 1.15], [-66.4, 64.4, 1.0], [-71.4, 67.4, 1.2], [-67.6, 73, 1.05]]) addFir(x, z, s, 'jela', 'jela');
+  // ('vidikovac') the telescope on its stand by the railing: that is what one comes up here for
+  b.object(() => {
+    const x = -10.4, y = 32.42, z = 104.3, TV = { tag: 'vidikovac', col: '#3f6f95', bleed: '#274a68', hull: true, orb: 'vidikovac' }, IRON = { ...TV, col: '#5b6670', bleed: '#3a434c' }, t = 0.16;
+    A(CYL, x, y + 0.03, z, IRON, 0, 0, 0, [0.24, 0.06, 0.24]); A(CYL, x, y + 0.6, z, { ...IRON, wall: true }, 0, 0, 0, [0.06, 1.14, 0.06]); box(0.2, 0.2, 0.24, x, y + 1.24, z, IRON);
+    const D = V(0, -Math.sin(t), -Math.cos(t)), at = (u) => [x + D.x * u, y + 1.46 + D.y * u, z + D.z * u];      // (it looks out to the north, a little down)
+    A(CYL, ...at(0.1), TV, 0, Math.PI / 2 - t, 0, [0.14, 0.72, 0.14]); A(CYL, ...at(0.5), { ...TV, col: '#d9a63a', bleed: '#a3761c' }, 0, Math.PI / 2 - t, 0, [0.165, 0.12, 0.165]); A(CYL, ...at(-0.36), IRON, 0, Math.PI / 2 - t, 0, [0.08, 0.24, 0.08]);
+  });
+  // ('mraz') ice crystals stand on the frosted rail and hang under it
+  b.object(() => {
+    const Q = makeRng(29), q = (a, c) => a + Q() * (c - a), list = [], NEEDLE = new THREE.ConeGeometry(1, 1, 4).translate(0, 0.5, 0), up = V(0, 1, 0);
+    for (let i = 0; i < 112; i++) {
+      const z = -4.1 + i * 12.2 / 111 + q(-0.03, 0.03), down = i % 4 === 3;
+      for (let k = 0; k < 4; k++) {      // (a tuft of four needles each)
+        const d = V(q(-0.8, 0.8), down ? -1 : 1, q(-0.7, 0.7)).normalize(), h = q(0.12, 0.3), w = h * 0.15;
+        list.push(NEEDLE.clone().applyMatrix4(new THREE.Matrix4().compose(V(33.2 + d.x * 0.05, PLATEAU_Y + 0.92 + (down ? -0.06 : 0.06), z), new THREE.Quaternion().setFromUnitVectors(up, d), V(w, h, w))));
+      }
+    }
+    b.add(mergeGeometries(list), mat4(0, 0, 0), { tag: 'mraz', col: '#e2f2fd', bleed: '#6cb0de', pool: 0.5, hull: true, solid: false, orb: 'mraz' });
+  });
+  // ('sir') the wedge that was cut out of the cheese, and the holes in both
+  b.object(() => {
+    const x = -18.88, y = PLATEAU_Y + 1.26, z = -1.32, a0 = -Math.PI / 2 - 0.7, a1 = -Math.PI / 2 + 0.2, a = (a0 + a1) / 2, SR = { tag: 'sir', col: '#f7eecb', bleed: '#dcc98a', hull: true, orb: 'sir' }, wx = x + Math.cos(a) * 0.3, wz = z + Math.sin(a) * 0.3;
+    A(cheese(a0 + 0.04, 0.82), wx, y, wz, SR, 0, 0, 0, [0.22, 0.14, 0.22]);
+    const hole = (hx, hy, hz, r) => A(ICO, hx, hy, hz, { tag: 'sir', col: '#d9bd6c', bleed: '#a78634', ink: false, solid: false }, 0, 0, 0, [r, r, r]);
+    for (const [k, dy, r] of [[0.06, 0.02, 0.018], [0.115, -0.025, 0.024], [0.17, 0.022, 0.02]]) for (const c of [a0, a1]) hole(x + Math.cos(c) * k * 1.1, y + dy, z + Math.sin(c) * k * 1.1, r);
+    for (const [c, k, r] of [[0.5, 0.12, 0.024], [1.9, 0.15, 0.02], [2.9, 0.1, 0.026], [-0.6, 0.15, 0.02], [1.2, 0.06, 0.018]]) hole(x + Math.cos(c) * k, y + 0.064, z + Math.sin(c) * k, r);
+    for (const [k, r] of [[0.1, 0.018], [0.17, 0.022]]) hole(wx + Math.cos(a) * k, y + 0.064, wz + Math.sin(a) * k, r);
+  });
+
+  // ('cijepati') the log on the stump is just splitting: its halves fall apart; some that he has split before lie in the snow, chips all round
+  b.object(() => {
+    const side = new THREE.CylinderGeometry(1, 1, 1, 9, 1, false, 0, Math.PI).toNonIndexed(), HALF = mergeGeometries([side, new THREE.PlaneGeometry(2, 1).rotateY(-Math.PI / 2).toNonIndexed()]), N = HALF.attributes.normal, tint = [], dark = [], c = new THREE.Color();      // (half a log, standing: its bark towards +x, its split side towards -x)
+    for (let i = 0; i < N.count; i++) { const bark = N.getX(i) > -0.5 && Math.abs(N.getY(i)) < 0.5; for (const [l, a, e] of [[tint, '#7d5535', '#f0cf98'], [dark, '#472d1a', '#c4965c']]) { c.set(bark ? a : e); l.push(c.r, c.g, c.b); } }
+    HALF.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); HALF.setAttribute('dark', new THREE.Float32BufferAttribute(dark, 3));
+    const log = (m, r, h, solid) => { m = m.multiply(new THREE.Matrix4().makeScale(r, h, r)); b.add(HALF, m, { tag: 'cijepati', edge: 40, hatch: 0.5, solid, orb: 'cijepati' }); for (const z of [-0.55, -0.12, 0.4]) { const P = V(-0.05, -0.42, z).applyMatrix4(m), E = V(-0.05, 0.4, z * 0.85).applyMatrix4(m); b.ink.push(P.x, P.y, P.z, E.x, E.y, E.z); b.press.push(46, 30, 0, 0); } };
+    for (const [turn, a] of [[0, 0.72], [Math.PI, 0.26]]) { const r = 0.2, h = 0.46; log(mat4(-19.2, PLATEAU_Y + 0.89, 6.4, turn).multiply(mat4(0.03 + h / 2 * Math.sin(a), h / 2 * Math.cos(a) + r * Math.sin(a), 0, 0, 0, -a)), r, h, false); }
+    for (const [x, z, turn, r, tip] of [[-18.3, 6.75, 0.5, 0.16, 0.35], [-18.62, 5.85, -0.35, 0.15, 0.3], [-19.95, 5.75, 0.9, 0.17, -0.35], [-20.3, 6.45, 0.15, 0.16, 0.3]]) log(mat4(x, PLATEAU_Y + r * 0.95, z, turn, tip).multiply(mat4(0, 0, 0, 0, 0, -Math.PI / 2)), r, 0.46);
+    for (let i = 0; i < 16; i++) { const a = i * 2.4, d = 0.62 + (i * 7 % 5) * 0.13; box(0.1 + (i % 3) * 0.03, 0.025, 0.05, -19.2 + Math.cos(a) * d, PLATEAU_Y + 0.03, 6.2 + Math.sin(a) * d * 0.8, { tag: 'cijepati', col: '#f0cf98', bleed: '#c4965c', solid: false, ink: false }, a * 1.7, 0.12); }
+  });
+  // ('klizati') the bows their skates have cut into the ice, white, up to where they are now
+  tag('klizati').sheer = true;      // (not to be seen before their own paint comes: on the painted ice they would be holes)
+  b.object(() => { for (const line of [[[39.6, 2.6], [41.3, 0.9], [43.4, 0.9], [44.9, 2.2], [46.0, 3.4]], [[39.4, 3.6], [41.0, 1.6], [43.3, 1.4], [44.7, 2.6], [45.6, 3.7]], [[56.8, 3.6], [56.4, 1.4], [54.6, 0.4], [52.6, -0.5]], [[42.6, 8.6], [44.6, 6.2], [47.2, 6.1], [48.2, 7.9], [46.6, 9.2], [45.0, 7.8], [46.2, 5.4], [49.0, 4.4], [51.2, 2.4]]]) onSnow(line, 0.045, 0.19, { tag: 'klizati', col: '#ffffff', bleed: '#cfe2ef', hatch: 0, orb: 'klizati', taper: true }, line.length * 9, PLATEAU_Y); });
 
   // Paint sources for every orb tag & sky/sun
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();
@@ -1335,4 +1396,91 @@ export function buildJahorinaWorld(scene) {
     flags,
     windsock,
   };
+}
+
+// What the people of the shared code wear are plain shapes. The sweater gets its knitted pattern, the jacket its seams, its zip and its collar, the
+// helmet its ear pads, its strap and its slots: they hang on the figure, so they go along when it moves (called once, src/maps/jahorina.js)
+export function dress(people) {
+  const BODY = [[0, 0.15], [0.14, 0.155], [0.28, 0.145], [0.5, 0.19], [0.57, 0.2], [0.64, 0.15], [0.68, 0.07], [0.74, 0.06]];      // (the chest: how wide at which height)
+  const wide = (y) => { const i = Math.max(1, BODY.findIndex(([h]) => h >= y)), [h0, r0] = BODY[i - 1], [h1, r1] = BODY[i]; return r0 + (r1 - r0) * (y - h0) / (h1 - h0); }, mats = {};
+  let flakes = [];
+  for (const p of people) {
+    if (p.o.kind === 'jahShiver') flakes = freeze(p);
+    const o = p.o, put = (t, parent, geo, col, bleed, out) => { const m = new THREE.Mesh(paintGeo(geo, { col, bleed, seed: [o.x, o.y + 1.2, o.z], radius: 2.6, dur: 3.2, hatch: 0.4 }), mats[t] ||= washMat(t)); if (out) addHull(m, 1.1); parent.add(m); return m; };
+    if (o.topTag === 'dzemper' || o.topTag === 'jakna') {
+      const t = o.topTag, on = new THREE.Group(); on.scale.set(o.padded ? 1.14 : 1.04, 1, o.padded ? 0.92 : 0.76); p.torso.add(on);
+      const band = (y0, y1, up, a = 0, turn = Math.PI * 2) => new THREE.LatheGeometry([0, 1, 2, 3].map((i) => { const y = y0 + (y1 - y0) * i / 3; return new THREE.Vector2(wide(y) + up, y); }), turn > 6 ? 20 : 3, a, turn);
+      const ring = (r, h, y) => new THREE.CylinderGeometry(r, r, h, 12, 1, true).translate(0, y, 0);
+      if (t === 'dzemper') {
+        const teeth = (y0, y1, n = 16) => { const q = []; for (let i = 0; i < n; i++) for (const [u, y] of [[0, y0], [1, y0], [0.5, y1]]) { const a = (i + u) / n * Math.PI * 2, r = wide(y) + 0.008; q.push(Math.sin(a) * r, y, Math.cos(a) * r); } if (y1 < y0) for (let i = 0; i < q.length; i += 9) for (let k = 0; k < 3; k++) [q[i + k], q[i + 3 + k]] = [q[i + 3 + k], q[i + k]]; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q, 3)); g.computeVertexNormals(); return g; };
+        const CREAM = ['#f6ead0', '#d9c59a'], RED = ['#cf4a35', '#96301f'];
+        for (const [y0, y1, c] of [[0.004, 0.05, CREAM], [0.22, 0.236, CREAM], [0.3, 0.34, RED], [0.405, 0.42, CREAM]]) put(t, on, band(y0, y1, 0.006), ...c);
+        put(t, on, teeth(0.236, 0.295), ...CREAM); put(t, on, teeth(0.405, 0.345), ...CREAM); put(t, on, teeth(0.42, 0.475), ...RED);
+        put(t, on, new THREE.LatheGeometry([[0.1, 0.655], [0.088, 0.68], [0.086, 0.745], [0.07, 0.75]].map(([r, y]) => new THREE.Vector2(r, y)), 14), ...CREAM, true);
+        for (const a of p.arms) { for (const [y, c] of [[-0.12, CREAM], [-0.15, RED], [-0.18, CREAM]]) put(t, a.el, ring(0.054, 0.022, y), ...c); put(t, a.el, ring(0.056, 0.05, -0.245), ...CREAM); }
+      } else {
+        const SEAM = ['#7d2018', '#581510'], ZIP = ['#e8edf2', '#a9b4c0'];
+        for (const y of [0.09, 0.185, 0.28, 0.375, 0.47, 0.56]) put(t, on, band(y, y + 0.014, 0.006), ...SEAM);
+        put(t, on, band(0.0, 0.655, 0.011, -0.07, 0.14), ...ZIP); for (const s of [-1, 1]) put(t, on, band(0.1, 0.19, 0.012, s * 0.72 - 0.03, 0.06), ...ZIP);
+        put(t, on, new THREE.LatheGeometry([[0.13, 0.64], [0.102, 0.68], [0.1, 0.77], [0.08, 0.775]].map(([r, y]) => new THREE.Vector2(r, y)), 14), '#a93426', '#7d2018', true);
+        for (const a of p.arms) { for (const y of [-0.06, -0.14, -0.22]) put(t, a.sh, ring(0.057, 0.013, y), ...SEAM); for (const y of [-0.06, -0.14]) put(t, a.el, ring(0.053, 0.013, y), ...SEAM); put(t, a.el, ring(0.056, 0.035, -0.25), ...SEAM); }
+      }
+    }
+    if (o.helmetTag) {
+      const t = o.helmetTag, DARK = ['#2b3038', '#171a1f'], ball = (x, y, z, sx, sy, sz) => new THREE.SphereGeometry(1, 10, 7).scale(sx, sy, sz).translate(x, y, z);
+      for (const s of [-1, 1]) put(t, p.head, ball(s * 0.142, -0.035, -0.015, 0.026, 0.062, 0.055), ...DARK, true);
+      put(t, p.head, new THREE.TorusGeometry(0.136, 0.008, 5, 16, Math.PI).rotateZ(Math.PI).rotateX(-0.42), ...DARK);
+      for (const [x, z] of [[-0.06, 0.07], [0, 0.085], [0.06, 0.07], [-0.05, -0.02], [0.05, -0.02]]) put(t, p.head, ball(x, 0.025 + Math.sqrt(0.159 ** 2 - x * x - (z + 0.005) ** 2), z, 0.011, 0.008, 0.026), ...DARK);
+    }
+  }
+  return flakes;
+}
+
+// He who is cold ('hladno') hugs himself: the arms of the shared code are only bent, so he gets two that are crossed over his chest and shiver with him.
+// His breath stands in the air, strokes on both sides say how he trembles, and flakes of snow come down round him (src/maps/jahorina.js lets them fall)
+function freeze(p) {
+  const o = p.o, mat = washMat('hladno'), down = new THREE.Vector3(0, -1, 0), way = (x, y, z) => new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(x, y, z).normalize());
+  for (const a of p.arms) {
+    const c = a.sh.clone(), up = way(a.s * 0.045, -0.225, 0.135); c.quaternion.copy(up); a.sh.visible = false; p.torso.add(c);
+    c.children[a.sh.children.indexOf(a.el)].quaternion.copy(up).invert().multiply(way(a.s * -0.31, a.s > 0 ? 0.12 : 0.03, a.s > 0 ? 0.09 : 0.05));
+  }
+  const put = (to, geo, col, bleed, out) => { const m = new THREE.Mesh(paintGeo(geo, { col, bleed, seed: [o.x, o.y + 1.2, o.z], radius: 2.6, dur: 3.2, hatch: 0 }), mat); if (out) addHull(m, out); to.add(m); return m; };
+  for (const [x, y, z, r] of [[0.02, -0.05, 0.24, 0.035], [0.05, -0.03, 0.33, 0.055], [0.02, 0.01, 0.44, 0.075], [0.1, 0.03, 0.48, 0.06]]) put(p.head, new THREE.SphereGeometry(r, 10, 7).translate(x, y, z), '#e6f2fa', '#9cc6e2', 0.8);
+  const g = new THREE.Group(), bar = (l, x, y, a, turn) => new THREE.BoxGeometry(l, 0.1, 0.1).rotateZ(a).translate(x, y, 0).rotateZ(turn); g.rotation.y = 1.4 - o.ry; p.root.add(g);      // (all this faces the one who looks)
+  for (const s of [-1, 1]) for (const [x, y, k] of [[0.44, 1.25, 1], [0.57, 1.25, 1.4], [0.36, 0.45, 0.9], [0.48, 0.45, 1.25]]) put(g, new THREE.TorusGeometry(0.2 * k, 0.015, 5, 10, 1.5).rotateZ(s > 0 ? -0.75 : Math.PI - 0.75).translate(s * (x - 0.2 * k), y, 0), '#3f86bd', '#27608f');
+  const FLAKE = mergeGeometries([0, 1, 2, 3, 4, 5].flatMap((i) => [bar(0.5, 0.25, 0, 0, i * Math.PI / 3), bar(0.2, 0.36, 0.07, 0.9, i * Math.PI / 3), bar(0.2, 0.36, -0.07, -0.9, i * Math.PI / 3)]));
+  return [[-0.92, 1.95, 0.2], [0.9, 1.78, 0.24], [-0.88, 0.95, 0.24], [0.98, 0.98, 0.19], [-0.42, 1.98, 0.17], [0.46, 2.04, 0.18], [-1.3, 1.45, 0.17], [1.36, 1.4, 0.16], [0.8, 0.22, 0.17], [-0.78, 0.2, 0.18]].map(([x, y, k], i) => { const m = put(g, FLAKE.clone().rotateZ(i).scale(k, k, k), '#7dbde6', '#3f8abd', 0.7); m.position.set(x, y, (i % 3 - 1) * 0.12); return { m, y }; });
+}
+
+// Two poses of the shared code are too quiet for their words, so their joints are hung into groups that turn a little more (called once; what it returns
+// is called every moment, src/maps/jahorina.js). Whoever skates ('klizati') glides on one leg, the other stretched out behind, on bright blades; the
+// woodcutter ('cijepati') has his axe up over his head while his word is asked, and strikes when it has been answered
+export function pose(people) {
+  const wrap = (x) => { const g = new THREE.Group(); g.position.copy(x.position); x.parent.add(g); x.position.set(0, 0, 0); g.add(x); return g; }, all = [], ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  for (const p of people) {
+    if (p.o.kind === 'jahSkater') {
+      const hips = p.legs.map((l) => wrap(l.hip)), knees = p.legs.map((l) => wrap(l.knee)), arms = p.arms.map((a) => wrap(a.sh)), body = wrap(p.torso), head = wrap(p.head), fast = !p.o.woman, mat = washMat('klizaljke');
+      const put = (parent, geo, col, bleed) => { const m = new THREE.Mesh(paintGeo(geo, { col, bleed, seed: [p.o.x, p.o.y + 0.5, p.o.z], radius: 2.6, dur: 3.2, hatch: 0 }), mat); addHull(m, 1.2); parent.add(m); };
+      body.rotation.x = fast ? 0.42 : 0.3; head.rotation.x = -body.rotation.x * 0.9;
+      for (const l of p.legs) {
+        put(l.knee, mergeGeometries([new THREE.BoxGeometry(0.034, 0.062, 0.44).translate(0, -0.555, 0.06), new THREE.BoxGeometry(0.034, 0.062, 0.13).rotateX(-0.75).translate(0, -0.52, 0.31)]), '#f7fbfd', '#8fa9bd');
+        put(l.knee, new THREE.CylinderGeometry(0.108, 0.1, 0.09, 12).translate(0, -0.26, 0), '#fdf8ec', '#cfc3a6');      // (a blade that shines, with a curled tip, and a white cuff on the boot)
+      }
+      const foot = new THREE.Vector3(), low = () => { p.hips.updateWorldMatrix(true, true); return Math.min(...p.legs.flatMap((l) => [-0.16, 0.28].map((z) => foot.set(0, -0.586, z).applyMatrix4(l.knee.matrixWorld).y))); };      // (the lower one of the two blades)
+      all.push((dt, time, alive) => {
+        const s = alive ? Math.sin((time + p.phase) * 2.2) : fast ? -1 : 1;
+        for (const i of [0, 1]) { const k = ease(i ? -s : s), o = i ? 1 : -1; hips[i].rotation.x = (i ? 1.3 : 1.08) * k; knees[i].rotation.x = -0.32 * k; if (fast) arms[i].rotation.set(o * s * -1.0, 0, o * 0.1); else arms[i].rotation.z = o * 0.75; }
+        p.hips.position.y += p.o.y - 0.012 - low();      // (however he swings his legs, he stands on the ice)
+      });
+    }
+    if (p.o.kind === 'jahChop') {
+      const body = wrap(p.torso), ax = new THREE.Group(); let up = 0; p.torso.add(ax); ax.add(p.axe);
+      for (const s of tag('cijepati').subs) if (!s.ranges.length) s.box.max.y = p.o.y + 2.8;      // (the picture leaves room for what he holds up)
+      all.push((dt, time, alive, asked) => {      // (in the shared code's resting pose the axe lies at y 0.281, z 0.241, turned by -0.343)
+        const want = !alive && asked === 'cijepati' ? 1 : 0; up += (want - up) * (1 - Math.exp(-(want ? 5 : 16) * dt)); if (alive) up = 0;
+        const a = -1.5 * up, c = Math.cos(a), s = Math.sin(a), y = 0.281, z = 0.241; ax.rotation.x = a; ax.position.set(0, y + 0.66 * up - (y * c - z * s), z - 0.08 * up - (y * s + z * c)); body.rotation.x = -0.3 * up;
+      });
+    }
+  }
+  return (...now) => { for (const f of all) f(...now); };
 }

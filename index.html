@@ -281,9 +281,9 @@ addEventListener('error', (e) => {
   .tape { position: absolute; left: 50%; top: -11px; width: 74px; height: 21px; margin-left: -37px; transform: rotate(-3.5deg); background: #f4e3aee0; box-shadow: 1px 2px 0 #3b352f17; z-index: 1;
     clip-path: polygon(0 6%, 3% 22%, 0 40%, 3% 58%, 0 78%, 2% 100%, 98% 97%, 100% 78%, 97% 60%, 100% 42%, 97% 22%, 100% 0); }
 
-  /* ---- the question: a folded sheet of paper opens beside the bird ---- */
+  /* ---- the question: a folded sheet of paper opens beside the thing it asks about (the picture moves over for it: moveOver in src/main.js) ---- */
   #words { --w: clamp(276px, 50vw - 92px, 37vh + 100px); --k: calc(var(--fit, 1) * var(--tight, 1)); --wz: clamp(42px, 6.6vh, 76px); position: fixed; z-index: 4; width: var(--w); box-sizing: border-box; padding: 18px 20px 16px 28px; perspective: 1000px; outline: none;
-    left: min(calc(50% + clamp(34px, 8vw, 150px)), calc(100% - var(--w) - 16px)); top: 48%; transform: translateY(-50%) rotate(-1.2deg); transform-origin: 0 40%; animation: l-sheet .34s var(--out); }
+    left: calc(100% - var(--w) - clamp(16px, 6vw, 210px)); top: 48%; transform: translateY(-50%) rotate(-1.2deg); transform-origin: 0 40%; animation: l-sheet .34s var(--out); }
   #words.off { visibility: hidden; transform: translateY(-48%) rotate(-3deg) scale(.96); animation: none; transition: opacity .17s var(--in), transform .17s var(--in), visibility 0s .18s; }
   #words.gone { animation: l-closer .26s var(--in) forwards; pointer-events: none; }
   @keyframes l-sheet { from { opacity: 0; transform: translate(-44px, -45%) rotate(-8deg) scale(.84); } 40% { opacity: 1; } }
@@ -397,7 +397,7 @@ addEventListener('error', (e) => {
   .flip { flex: none; width: 52px; height: 52px; padding: 11px; box-sizing: border-box; background: var(--card); border: 2.5px solid var(--ink); border-radius: 50% 46% 52% 48%; box-shadow: var(--sh1); cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .2s var(--pop), background .15s, opacity .2s; } .flip svg { stroke-width: 2.6; } .flip.next svg { transform: scaleX(-1); } .flip:active { transform: scale(.94); } .flip[hidden] { display: none; }
 
   @media (hover: hover) {
-    .say:hover { transform: scale(1.1); background: var(--butter); opacity: 1; } .say.playing:hover { background: var(--yellow); } .word:hover:not(:disabled) .lit { clip-path: inset(0); } .word:hover:not(:disabled) .txt { transform: translateX(3px) rotate(-.8deg); } .word:hover small { background: var(--butter); } #wclose:hover { opacity: 1; transform: rotate(8deg) scale(1.12); }
+    .say:hover { transform: scale(1.1); background: var(--butter); opacity: 1; } .say.playing:hover { background: var(--yellow); } :where(#words:not(.still)) .word:hover:not(:disabled) .lit { clip-path: inset(0); } :where(#words:not(.still)) .word:hover:not(:disabled) .txt { transform: translateX(3px) rotate(-.8deg); } :where(#words:not(.still)) .word:hover small { background: var(--butter); } #wclose:hover { opacity: 1; transform: rotate(8deg) scale(1.12); }
     .snap:hover { transform: rotate(0deg) translateY(-3px) scale(1.03); z-index: 2; } #jclose:hover { background: var(--butter); transform: rotate(-1.5deg); } .flip:hover { background: var(--butter); transform: scale(1.08); } #nextMap a:hover { background: #ffd34a; transform: translate(-1px, -2px) rotate(-.7deg); box-shadow: 4px 6px 0 #3b352f33; }
   }
   /* on a phone: no key numbers, bigger targets; the journal fills the visible screen (--vh and --vw: without the browser's bars) and each page scrolls */
@@ -408,6 +408,10 @@ addEventListener('error', (e) => {
   @media (max-width: 760px) and (orientation: portrait) {      /* (a narrow window: one long page) */
     .book { transform: none; overflow: auto; background: var(--paper); border: 2.5px solid var(--ink); border-radius: 10px; } .leaf, .page, .leaf .page, #culture, #culture.locked { position: relative; left: 0; width: auto; height: auto; overflow: visible; border: 0; background-image: none; }
     .leaf::before, .book::before, .turning .cover, .unwritten { display: none; } #journal .turning .leaf { animation: none; } #jclose { position: fixed; }
+  }
+  @media (max-aspect-ratio: 4/5) and (min-height: 521px), (max-aspect-ratio: 13/10) and (min-height: 600px) {      /* (an upright window, or half a screen: the question lies below the thing, beside it there is no room) */
+    #words { --w: min(100vw - 32px, 37vh + 100px, 480px); left: calc(50% - var(--w) / 2); top: auto; bottom: calc(3.2vh + env(safe-area-inset-bottom)); transform: rotate(-.8deg); transform-origin: 50% 90%; } #words.off { transform: translateY(12px) rotate(-2.4deg) scale(.96); }
+    @keyframes l-sheet { from { opacity: 0; transform: translateY(46px) rotate(-6deg) scale(.86); } 40% { opacity: 1; } } @keyframes l-closer { to { opacity: 0; transform: translateY(-3vh) rotate(.6deg) scale(1.12); } }
   }
   @media (max-height: 520px) {      /* (a phone held sideways, or a low window) */
     #words { --w: min(calc(50vw - 46px - env(safe-area-inset-right)), 350px); --wz: 43px; left: calc(50% + 34px); top: auto; bottom: 10px; transform: rotate(-1deg); padding: 9px 12px 7px 20px; } #words.off { transform: translateY(8px) rotate(-2.4deg) scale(.96); }

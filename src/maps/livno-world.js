@@ -108,9 +108,9 @@ const snowY = (a, b, rise) => (x, z) => rise * (1 - Math.min(1, (Math.abs(x / (a
 const snowTop = (a, b, h, s, n, rise) => { const y = snowY(a, b, rise); return sheet([[1, 0.42, -0.55], [1, 0.4, 0.05], [0.88], [0.66], [0.36], [0.02]].map(([q, more = 0, dy]) => RIM(a, b, n).map((P) => { const [x, z] = wall(P, s, 8, more).map((v) => v * q); return [x, h + (dy ?? y(x, z)), z]; }))); };
 const snowLedge = (a, b, h, s, n, i) => sheet([[i, 0.16, -0.12], [i, 0.14, 0.16], [i + 1, -0.1, 0.34]].map(([k, more, dy]) => RIM(a, b, n).map((P) => { const [x, z] = wall(P, s, k, more); return [x, stepY(P[4], s, i, h) + dy, z]; })));
 
-// a horse of about 2.2 m, its feet on y = 0, looking along +z, in parts by colour. Poses: stand, step (its right forefoot put forward), gallop
+// a horse of about 2.2 m, its feet on y = 0, looking along +z, in parts by colour. Poses: stand, step (its right forefoot put forward), gallop, graze (its mouth in the grass)
 const TRUNK = [[1.3, -1, 0.03, 0.03], [1.32, -0.93, 0.17, 0.2], [1.33, -0.72, 0.3, 0.34], [1.28, -0.35, 0.32, 0.35], [1.24, 0, 0.33, 0.36], [1.27, 0.34, 0.31, 0.37], [1.34, 0.62, 0.26, 0.36]];
-const NECK = { up: [[1.53, 0.82, 0.18, 0.28], [1.76, 0.95, 0.13, 0.2], [1.98, 1.04, 0.105, 0.155], [2.1, 1.09, 0.08, 0.11], [2.16, 1.11, 0.01, 0.01]], out: [[1.48, 0.86, 0.18, 0.27], [1.66, 1.07, 0.13, 0.19], [1.84, 1.25, 0.105, 0.15], [1.93, 1.34, 0.08, 0.11], [1.97, 1.38, 0.01, 0.01]] };
+const NECK = { up: [[1.53, 0.82, 0.18, 0.28], [1.76, 0.95, 0.13, 0.2], [1.98, 1.04, 0.105, 0.155], [2.1, 1.09, 0.08, 0.11], [2.16, 1.11, 0.01, 0.01]], out: [[1.48, 0.86, 0.18, 0.27], [1.66, 1.07, 0.13, 0.19], [1.84, 1.25, 0.105, 0.15], [1.93, 1.34, 0.08, 0.11], [1.97, 1.38, 0.01, 0.01]], down: [[1.24, 0.9, 0.18, 0.28], [1.04, 1.12, 0.13, 0.2], [0.86, 1.28, 0.105, 0.155], [0.72, 1.38, 0.08, 0.11], [0.67, 1.41, 0.01, 0.01]] };
 const FORE = [[0.1, 0.17], [0.085, 0.12], [0.055, 0.066], [0.04, 0.045], [0.05, 0.055]], HIND = [[0.13, 0.26], [0.1, 0.17], [0.055, 0.075], [0.042, 0.048], [0.05, 0.055]];
 const EYE = new THREE.SphereGeometry(1, 6, 4), EAR = new THREE.ConeGeometry(1, 1, 5), HOOF = loft([[0.02, 0, 0.055, 0.06], [-0.14, 0.03, 0.082, 0.095], [-0.15, 0.03, 0.082, 0.095], [-0.151, 0.03, 0.002, 0.002]], 8);
 const mane = (way) => [-1, 1].map((s) => {      // two falls of hair from the crest of the neck, one down each side of it
@@ -119,7 +119,7 @@ const mane = (way) => [-1, 1].map((s) => {      // two falls of hair from the cr
   return skin([[0, 0.02, 0], [0.85, -0.1, 0.05], [1.12, -0.3, 0.1]].map(([w, dy, dz], r) => Array.from({ length: n + 1 }, (_, i) => { const [y, z, h] = at(i / n); return [s * (h * w + (r ? 0.03 : 0)), y + dy * (r === 2 ? 0.72 + (i % 2) * 0.5 : 1), z + dz]; })), false);
 });
 const horse = (pose = 'stand') => {
-  const run = pose === 'gallop', way = [...TRUNK, ...NECK[run ? 'out' : 'up']], [hy, hz] = run ? [-0.19, 0.27] : [0, 0], head = (g) => moved(g, 0, hy, hz);
+  const run = pose === 'gallop', low = pose === 'graze', way = [...TRUNK, ...NECK[run ? 'out' : low ? 'down' : 'up']], [hy, hz] = run ? [-0.19, 0.27] : [0, 0], head = (g) => (low ? moved(moved(g, 0, -2.12, -1.05), 0, 0.74, 1.36, 1, 0.8) : moved(g, 0, hy, hz));
   const leg = (x, pts, r) => { const [a, c] = pts.slice(-2); return [loft([...pts.map((q, i) => [...q, ...r[i], x])], 6), moved(HOOF, x, c[0], c[1], 1, run ? Math.atan2(a[1] - c[1], a[0] - c[0]) : 0)]; };
   const F0 = [[1.22, 0.55], [0.95, 0.55], [0.62, 0.56], [0.34, 0.55], [0.15, 0.56]], H0 = [[1.25, -0.62], [0.98, -0.6], [0.68, -0.72], [0.36, -0.69], [0.15, -0.66]];
   const legs = run ? [leg(-0.17, [[1.2, 0.6], [1.08, 0.86], [0.92, 1.14], [0.74, 1.4], [0.64, 1.52]], FORE), leg(0.17, [[1.2, 0.55], [0.98, 0.74], [0.72, 0.86], [0.5, 0.68], [0.44, 0.56]], FORE), leg(-0.17, [[1.25, -0.66], [1.02, -0.9], [0.84, -1.2], [0.6, -1.46], [0.5, -1.57]], HIND), leg(0.17, [[1.25, -0.62], [0.98, -0.62], [0.66, -0.72], [0.34, -0.6], [0.15, -0.55]], HIND)]
@@ -147,6 +147,12 @@ const GUST = (() => {
 })();
 // a snowdrift: long and low on the side the wind comes from, steep behind its crest (towards -z), its ends run out
 const DRIFT = sheet(Array.from({ length: 13 }, (_, i) => { const u = i / 6 - 1, k = Math.sqrt(Math.max(0, 1 - u * u)), h = k ** 1.4; return [[2.4, -0.03], [1.5, 0.3], [0.8, 0.7], [0.25, 0.97], [0, 1], [-0.3, 0.74], [-0.5, 0.25], [-0.62, -0.03]].map(([z, y]) => [u * 3.4, y > 0 ? y * h - 0.02 : y, z * (0.35 + 0.65 * k) + 0.9 * u * u + 0.12 * Math.sin(i * 1.3)]); }));
+
+// turned on the lathe: a dripstone 1 long that hangs from y 0, thick and thin by turns as the water left it; an open tub; a milk can with two handles, with and without its lid
+const turned = (way, n = 14) => new THREE.LatheGeometry(way.map(([r, y]) => new THREE.Vector2(r, y)), n);
+const DRIP = [0, 2.1, 4.4].map((a) => turned([1, 0.93, 0.83, 0.72, 0.6, 0.47, 0.34, 0.21, 0.09, 0].map((v, i) => [i > 8 ? 1.15 : 0.02 + (1 - v) ** 1.4 * (0.84 + 0.3 * Math.sin(i * 2.6 + a)), -v]), 9));
+const TUB = turned([[0.02, 0], [0.7, 0], [0.8, 1.34], [0.71, 1.34], [0.68, 0.98], [0.02, 0.98]], 16);
+const CAN = [[[0.16, 0.9], [0.15, 0.95], [0.02, 0.96]], [[0.13, 0.9], [0.1, 0.8], [0.02, 0.8]]].map((top) => mergeGeometries([turned([[0.02, 0], [0.24, 0], [0.25, 0.05], [0.24, 0.56], [0.2, 0.68], [0.12, 0.76], [0.12, 0.86], [0.16, 0.87], ...top]), ...[-1, 1].map((s) => new THREE.TorusGeometry(0.07, 0.018, 5, 8).translate(s * 0.235, 0.64, 0))]));
 
 export function buildLivnoWorld(scene) {
   const b = new Builder(), R = rng(739);
@@ -318,12 +324,12 @@ export function buildLivnoWorld(scene) {
   // where they have trodden: from under the runner back to the pasture, and round the trough
   for (let i = 0; i < 34; i++) { const run = i < 14, a = i * 2.4, x = run ? -28.6 - i * 0.62 : -27.6 + Math.cos(a) * (2 + (i % 5) * 1.05), z = run ? 26.4 + (i % 2) * 0.42 + i * 0.05 : 19.2 + Math.sin(a) * (2 + (i % 4)); A(PRINT, x, TOWN_Y + 0.05, z, { tag: 'riverbank', col: '#9fb6ce', bleed: '#7c97b4', ink: false, solid: false, hatch: 0 }, run ? 1.45 : a, 0, 0, 1.15); }
 
-  // Krug plateau terrace & cairn ('visoravan')
+  // Krug plateau & the cairn on it ('visoravan')
   b.object(() => {
-    land(new THREE.SphereGeometry(1, 28, 8, 0, Math.PI * 2, 0, Math.PI / 2), -48, TOWN_Y - 0.3, 24, { tag: 'visoravan', col: '#eaf2fa', bleed: '#b4cde8', hull: true, orb: 'visoravan' }, 0, [11.2, 2.4, 10.4]);
-    for (let i = 0; i < 4; i++) {
-      A(STONE, -48, TOWN_Y + 2.15 + i * 0.42, 24, { tag: 'visoravan', col: STONE_K[0], bleed: STONE_K[1], hull: true }, i * 0.8, 0, 0, [0.85 - i * 0.15, 0.36, 0.8 - i * 0.14]);
-    }
+    const K = [7.6, 7.4, 4.4, 4.05, 24];      // (flat on top, steep all round: one sees that it is high AND level. With this seed and so few points no part of its rim folds over)
+    A(bluff(...K), -50.6, TOWN_Y - 0.2, 23, { tag: 'visoravan', col: '#d2c9b8', bleed: '#94897a', hatch: 0.55, edge: 46, hull: true });
+    land(mergeGeometries([snowTop(...K, 0.4), snowLedge(...K, 2), snowLedge(...K, 5)]), -50.6, TOWN_Y - 0.2, 23, { tag: 'visoravan', col: '#f0f6fc', bleed: '#b4cde8', hatch: 0.2, ink: false, hull: true, orb: 'visoravan' }, 0, 1);
+    for (let i = 0; i < 3; i++) A(STONE, -50.4, TOWN_Y + 4.85 + i * 0.5, 22.8, { tag: 'visoravan', col: STONE_K[0], bleed: STONE_K[1], hull: true }, i * 0.8, 0, 0, [0.95 - i * 0.22, 0.42, 0.9 - i * 0.2]);
   });
 
   // Winter highland pasture clearing ('pasnjak')
@@ -373,11 +379,12 @@ export function buildLivnoWorld(scene) {
     for (const [x, z, L] of [[-1.6, -11.6, 1.5], [1.1, -11.1, 1.9], [0.2, -10.2, 1.2], [2.6, -11.9, 1.0]]) A(patch(0, 0, L, 0.16, () => 0, x, 14), x, 0.05, z, { tag: 'vrelo', col: '#ffffff', bleed: '#9fe0e6', ink: false, solid: false }, 0.1 * x);
   });
 
-  // Sparkling icicles ('siga')
+  // Dripstones ('siga') under the arch: lime that the dripping water has left there, drop by drop, no two of them alike
+  const vaultY = (x) => 5.9 - 0.9 * (Math.abs(x) / 2.75) ** 3.7;      // (how high the rock over the opening is)
   b.object(() => {
-    for (let i = 0; i < 9; i++) {
-      const len = 1.1 + (i % 3) * 0.42;
-      const x = -2.56 + i * 0.64; A(CONE8, x, 6.28 - (x / 2.56) ** 4 * 0.72 - len / 2, -16.25, { tag: 'siga', col: '#d4f2ff', bleed: '#8ecae6', hull: true, orb: 'siga' }, 0, Math.PI, 0, [0.15, len, 0.15]);
+    const ST = [['#dcb27c', '#9a6c3c'], ['#ecd2a4', '#b88a54'], ['#c99a64', '#855a30']];
+    for (const [i, [dx, len, w]] of [[0.05, 0.85, 0.2], [-0.04, 1.75, 0.27], [0.06, 1.05, 0.2], [0.02, 2.2, 0.33], [-0.08, 0.8, 0.19], [0.05, 1.5, 0.26], [0, 2.0, 0.3], [0.08, 0.95, 0.21], [-0.06, 1.35, 0.25]].entries()) {
+      const x = -2.56 + i * 0.64 + dx; A(DRIP[i % 3], x, vaultY(x) + 0.1, -16.7, { tag: 'siga', col: ST[i % 3][0], bleed: ST[i % 3][1], edge: 60, hull: true, orb: 'siga' }, i * 1.3, 0, 0, [w, len, w]);
     }
   });
 
@@ -421,7 +428,7 @@ export function buildLivnoWorld(scene) {
   b.object(() => {
     box(0.32, 2.5, 0.32, 17.5, TOWN_Y + 1.25, -4.5, { tag: 'hladnoca', col: WOOD[0], bleed: WOOD[1] });
     box(0.55, 1.35, 0.16, 17.5, TOWN_Y + 1.85, -4.3, { tag: 'hladnoca', col: '#f2f7fc', bleed: '#c4d8ec', orb: 'hladnoca' });
-    box(0.10, 0.88, 0.18, 17.5, TOWN_Y + 1.75, -4.22, { tag: 'hladnoca', col: '#2474c4', bleed: '#124a8a', solid: false });
+    box(0.10, 0.30, 0.18, 17.5, TOWN_Y + 1.48, -4.22, { tag: 'hladnoca', col: '#2474c4', bleed: '#124a8a', solid: false });
     A(SPHERE, 17.5, TOWN_Y + 1.28, -4.22, { tag: 'hladnoca', col: '#2474c4', bleed: '#124a8a', hull: true }, 0, 0, 0, [0.14, 0.14, 0.14]);
     for (let i = 0; i < 4; i++) {
       const a = i * 1.57 + 0.4;
@@ -435,7 +442,7 @@ export function buildLivnoWorld(scene) {
     A(hipRoofGeo(8.2, 6.4, 2.7), -47.0, TOWN_Y + 3.6, -9.0, { tag: 'mljekara', col: SLATE[0], bleed: SLATE[1], pat: PAT.roof }); A(hipRoofGeo(6.4, 5.0, 2.12), -47.0, TOWN_Y + 4.3, -9.0, { tag: 'mljekara', col: SNOW[0], bleed: SNOW[1] });
     box(1.15, 2.05, 0.16, -47.0, TOWN_Y + 1.02, -6.24, { tag: 'mljekara', col: WOOD[0], bleed: WOOD[1], wall: true });
     for (const dx of [-2.1, 2.1]) box(1.05, 1.15, 0.16, -47.0 + dx, TOWN_Y + 2.1, -6.24, { tag: 'mljekara', col: '#3a6e98', bleed: '#224868', solid: false });
-    for (const dx of [-1.2, -0.5]) A(CYL12, -45.2 + dx, TOWN_Y + 0.42, -5.6, { tag: 'mljekara', col: '#cfd8e0', bleed: '#9aa6b2', hull: true }, 0, 0, 0, [0.22, 0.82, 0.22]);
+    for (const [x, z] of [[-45.75, -5.55], [-44.95, -5.7]]) A(CAN[0], x, TOWN_Y, z, { tag: 'mljekara', col: '#c3d0dc', bleed: '#7f92a6', edge: 40, hull: true }, 0.4, 0, 0, 1.2);
   });
 
   b.object(() => {
@@ -455,9 +462,9 @@ export function buildLivnoWorld(scene) {
     A(CYL12, -32.02, TOWN_Y + 1.38, -4.28, { tag: 'sirutka', col: '#f3efb4', bleed: '#d6cc7c', ink: false, solid: false }, 0, 0, 0, [0.155, 0.03, 0.155]);
   });
   b.object(() => {
-    A(CYL12, -34.2, TOWN_Y + 0.68, -4.2, { tag: 'kaca', col: WOOD[0], bleed: WOOD[1], hull: true, orb: 'kaca' }, 0, 0, 0, [0.76, 1.32, 0.76]);
-    for (const hy of [0.32, 1.02]) A(CYL12, -34.2, TOWN_Y + hy, -4.2, { tag: 'kaca', col: '#3a3e44', bleed: '#1e2024' }, 0, 0, 0, [0.79, 0.08, 0.79]);
-    A(CYL12, -34.2, TOWN_Y + 1.28, -4.2, { tag: 'kaca', col: '#f7f2dc', bleed: '#ded5b6' }, 0, 0, 0, [0.68, 0.08, 0.68]);
+    A(TUB, -34.2, TOWN_Y, -4.2, { tag: 'kaca', col: '#a87443', bleed: '#6c4422', edge: 50, hull: true, orb: 'kaca', jitter: 0.01 });      // (open, and full of milk)
+    for (const [hy, r] of [[0.3, 0.722], [1.08, 0.78]]) A(turned([[r - 0.03, -0.055], [r + 0.024, -0.055], [r + 0.034, 0.055], [r - 0.02, 0.055]], 16), -34.2, TOWN_Y + hy, -4.2, { tag: 'kaca', col: '#3a3e44', bleed: '#1e2024', edge: 50, hull: true, solid: false, jitter: 0.004 });
+    A(turned([[0.01, 0], [0.69, 0]], 16), -34.2, TOWN_Y + 1.12, -4.2, { tag: 'kaca', col: '#fbf8ea', bleed: '#d9d6c4', ink: false, solid: false });
   });
   b.object(() => {
     for (let i = 0; i < 3; i++) {
@@ -771,7 +778,49 @@ export function buildLivnoWorld(scene) {
   people.push({ kind: 'chat', x: 22.8, y: TOWN_Y + 0.04, z: 10.6, ry: 0.8, tag: 'passerby', beanie: true });
   people.push({ kind: 'chat', x: 24.0, y: TOWN_Y + 0.04, z: 11.2, ry: -2.2, tag: 'passerby', woman: true, beanie: true });
 
+  // What a word's picture needs to be known at a glance (built last, so that little above moves by its hair's breadth)
+  // More dripstones behind the first row, the uneven lip of the same stone they all grow from, and three that stand under the drops and grow upwards
+  b.object(() => {
+    const S = { tag: 'siga', col: '#e2c08c', bleed: '#a87a48', edge: 60, hull: true, solid: false };
+    for (const [i, [x, len, w]] of [[-1.95, 0.9, 0.17], [-1.1, 1.3, 0.2], [-0.35, 0.75, 0.16], [0.3, 1.2, 0.2], [1.2, 0.8, 0.17], [1.85, 1.1, 0.19]].entries()) A(DRIP[(i + 1) % 3], x, vaultY(x) + 0.1, -17.4, { ...S, col: i % 2 ? '#c49a66' : '#d8b480' }, i, 0, 0, [w, len, w]);
+    A(skin(Array.from({ length: 74 }, (_, i) => {
+      const x = -2.92 + i * 0.08, k = Math.min(1, (2.96 - Math.abs(x)) / 0.3), d = 0.3 + 0.13 * Math.cos((x + 2.56) / 0.64 * Math.PI * 2) + 0.05 * Math.sin(x * 5);
+      return Array.from({ length: 10 }, (_, j) => { const u = j / 9 * Math.PI * 2, v = Math.sin(u); return [x, vaultY(x) + 0.16 + v * k * (v > 0 ? 0.2 : d), -16.92 + Math.cos(u) * 0.46 * k]; });
+    }), true), 0, 0, 0, { ...S, col: '#d3aa72', bleed: '#94683a' });
+    for (const [i, [x, z, len, w]] of [[-2.5, -17.4, 1.25, 0.34], [-1.85, -18.1, 0.75, 0.26], [2.45, -17.6, 1.05, 0.32]].entries()) A(DRIP[i], x, 2.6, z, { ...S, col: i % 2 ? '#d8b480' : '#e2c08c' }, i, Math.PI, 0, [w, len, w]);
+  });
+  // It is far below zero: marks beside the short blue column, snow on the plate, icicles under it
+  b.object(() => {
+    box(0.17, 1.04, 0.17, 17.5, TOWN_Y + 1.86, -4.235, { tag: 'hladnoca', col: '#d3e0ec', bleed: '#9fb6cc', solid: false, jitter: 0.008 });
+    for (let i = 0; i < 9; i++) box(i % 2 ? 0.07 : 0.12, 0.016, 0.02, 17.66 - (i % 2 ? 0.02 : 0), TOWN_Y + 1.46 + i * 0.105, -4.214, { tag: 'hladnoca', col: '#34424f', bleed: '#1e2830', ink: false, solid: false });
+    A(SPHERE, 17.5, TOWN_Y + 2.56, -4.36, { tag: 'hladnoca', col: '#ffffff', bleed: '#bcd6ee', edge: 60 }, 0, 0, 0, [0.4, 0.13, 0.3]);
+    for (const [x, len] of [[-0.23, 0.42], [-0.12, 0.24], [0.12, 0.3], [0.23, 0.5]]) A(CONE8, 17.5 + x, TOWN_Y + 1.18 - len / 2, -4.28, { tag: 'hladnoca', col: '#a8e0ff', bleed: '#64b2e6', hull: true, solid: false }, 0, Math.PI, 0, [0.05, len, 0.05]);
+  });
+  // The dairy: an open can full of milk, and over the door a board with a bottle of milk and a piece of cheese
+  b.object(() => {
+    const M = { tag: 'mljekara', solid: false }, at = (l) => new THREE.ExtrudeGeometry(new THREE.Shape(l.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.03, bevelEnabled: false });
+    A(CAN[1], -45.4, TOWN_Y, -4.95, { tag: 'mljekara', col: '#c3d0dc', bleed: '#7f92a6', edge: 40, hull: true }, -0.5, 0, 0, 1.2); A(CYL12, -45.4, TOWN_Y + 1.02, -4.95, { ...M, col: '#ffffff', bleed: '#dfe6ea', ink: false }, 0, 0, 0, [0.15, 0.03, 0.15]);
+    box(1.9, 0.92, 0.1, -47.0, TOWN_Y + 2.86, -6.22, { ...M, col: '#3a6e98', bleed: '#224868' });
+    A(at([[-0.14, -0.36], [0.14, -0.36], [0.14, 0.05], [0.06, 0.19], [0.06, 0.3], [0.085, 0.3], [0.085, 0.37], [-0.085, 0.37], [-0.085, 0.3], [-0.06, 0.3], [-0.06, 0.19], [-0.14, 0.05]]), -47.5, TOWN_Y + 2.86, -6.165, { ...M, col: '#ffffff', bleed: '#cfdbe4', jitter: 0.008 });
+    A(at([[-0.42, -0.26], [0.42, -0.26], [0.42, 0.02], [-0.42, 0.02]]), -46.62, TOWN_Y + 2.84, -6.165, { ...M, col: '#f3c93f', bleed: '#c08f1a', jitter: 0.008 }); A(at([[-0.42, 0.02], [0.42, 0.02], [0.42, 0.28]]), -46.62, TOWN_Y + 2.84, -6.165, { ...M, col: '#fbe083', bleed: '#d6a838', jitter: 0.008 });
+    for (const [x, y, r] of [[-0.2, -0.13, 0.065], [0.06, -0.07, 0.045], [0.24, -0.16, 0.075], [-0.02, -0.19, 0.035]]) A(new THREE.CircleGeometry(r, 10), -46.62 + x, TOWN_Y + 2.84 + y, -6.13, { ...M, col: '#c8941e', bleed: '#94690c', ink: false });
+  });
+  // The staves of the tub
+  for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, P = (r, y) => [-34.2 + Math.sin(a) * r, TOWN_Y + y, -4.2 + Math.cos(a) * r]; b.ink.push(...P(0.71, 0.02), ...P(0.808, 1.33)); b.press.push(60, 78, 0, 0); }
+  // Straw all over the haystack: strokes of the pen that run down it, and wisps that stand off from it
+  b.object(() => {
+    const R = (y) => (y < 0.5 ? 1.75 + 0.6 * y : y < 1.2 ? 2.05 + 0.214 * (y - 0.5) : 2.2 - 0.25 * (y - 1.2)), P = (a, y, r = 0.05) => [-36.0 + Math.cos(a) * (R(y) + r), TOWN_Y + y, 42.0 + Math.sin(a) * (R(y) + r)];
+    for (let i = 0; i < 170; i++) { const a = i * 3.5804, y = 0.1 + ((i * 0.75488) % 1) * 1.45, L = 0.2 + (i % 4) * 0.08; b.ink.push(...P(a, y + L), ...P(a + 0.05 * Math.sin(i * 5), y)); b.press.push(50 + (i % 3) * 14, 20, 0, 0); }
+    for (let i = 0; i < 40; i++) { const a = i * 2.39996 + 0.4, y = 0.3 + (i % 7) * 0.24; A(TUFT, ...P(a, y, -0.04), { tag: 'stog', col: i % 2 ? '#f3dc94' : '#b98c34', bleed: '#a87f24', ink: false, solid: false }, Math.PI / 2 - a, 2.15, 0, 0.62 + (i % 3) * 0.12); }
+  });
+  // Two of the wild horses feed on the pasture
+  for (const [x, z, ry, sc, col, bleed, hair] of [[-38.0, 28.4, 2.3, 1.0, '#a8683a', '#74421f', '#2c1d14'], [-35.0, 26.9, -2.2, 0.94, '#e6d8be', '#bda988', '#7c6a52']]) b.object(() => {
+    const c = { body: [col, bleed], tail: [hair, '#1c1814'], mane: [hair, '#1c1814'], dark: ['#2b2622', '#171412'], hoof: ['#2b2622', '#171412'] };
+    for (const [k, g] of Object.entries(horse('graze'))) A(g, x, TOWN_Y + 0.08, z, { tag: 'props', col: c[k][0], bleed: c[k][1], edge: k === 'mane' ? 80 : 74 }, ry, 0, 0, sc);
+  });
+
   // ==================== 11. ALL 65 ORBS, GATES & HAND-TUNED CAMERAS ====================
+  // (also: what belongs to other words and takes its colour along in the picture, because without it one would not know what is seen)
   // Zone 1 (11, Stage 0: krdo)
   orbs.push({
     id: 'krdo', focus: V(-28.5, TOWN_Y + 1.3, 16.5), size: 9.0, tags: ['krdo'], shot: 'combo',
@@ -790,7 +839,7 @@ export function buildLivnoWorld(scene) {
   });
   orb('zdrijebe', [-34.0, TOWN_Y + 0.9, 12.2], 2.2, ['zdrijebe'], 'close', TOWN_Y + 1.8, {
     requires: ['kobila'], near: { p: [-31.5, TOWN_Y + 0.2, 12.2], r: 3.8 },
-    view: { from: [-31.2, TOWN_Y + 1.9, 14.5], to: [-31.2, TOWN_Y + 1.9, 10.2], look: [-34.0, TOWN_Y + 0.9, 12.2] },
+    shot: 'wide', wideView: { from: [-35.4, TOWN_Y + 2.1, 18.9], to: [-34.2, TOWN_Y + 2.0, 18.9], look: [-34.5, TOWN_Y + 1.0, 11.4], lookTo: [-34.5, TOWN_Y + 1.0, 11.4] },      // (beside its mother: one sees how small it is)
   });
   orb('griva', [-19.72, TOWN_Y + 2.0, 8.68], 1.3, ['griva'], 'close', TOWN_Y + 2.6, {
     requires: ['pastuh'], near: { p: [-17.4, TOWN_Y + 0.2, 8.68], r: 3.8 },
@@ -804,14 +853,14 @@ export function buildLivnoWorld(scene) {
     at: V(-23.0, TOWN_Y + 2.2, 26.0), near: { p: [-23.0, TOWN_Y + 0.2, 26.0], r: 4.5 },
     view: { from: [-23.0, TOWN_Y + 2.6, 30.6], to: [-27.8, TOWN_Y + 2.0, 31.0], look: [-26.4, TOWN_Y + 1.3, 26.0] },
   });
-  orb('visoravan', [-48.0, TOWN_Y + 2.4, 24.0], 11.0, ['visoravan'], 'combo', TOWN_Y + 4.4, {
-    at: V(-41.0, TOWN_Y + 2.8, 24.0), near: { p: [-41.0, TOWN_Y + 1.4, 24.0], r: 5.3 },
-    view: { from: [-34, TOWN_Y + 6.5, 34], to: [-34, TOWN_Y + 6.5, 14], look: [-48, TOWN_Y + 2.0, 24] },
-    wideView: { from: [-24, TOWN_Y + 12, 38], to: [-24, TOWN_Y + 12, 10], look: [-48, TOWN_Y + 2.0, 24], lookTo: [-48, TOWN_Y + 2.0, 24] },
+  orb('visoravan', [-48.0, TOWN_Y + 3.6, 23.0], 11.0, ['visoravan'], 'combo', TOWN_Y + 6.4, {
+    at: V(-46.0, TOWN_Y + 6.6, 23.0), near: { p: [-46.0, TOWN_Y + 4.8, 23.0], r: 5.3 },
+    view: { from: [-30.5, TOWN_Y + 6.8, 36.6], to: [-28.6, TOWN_Y + 6.6, 33.4], look: [-49.6, TOWN_Y + 2.2, 23.2] },
+    wideView: { from: [-24, TOWN_Y + 13, 38], to: [-24, TOWN_Y + 13, 10], look: [-49, TOWN_Y + 2.4, 23.0], lookTo: [-49, TOWN_Y + 2.4, 23.0] },
   });
   orb('pasnjak', [-36.0, TOWN_Y + 0.4, 29.0], 6.5, ['pasnjak'], 'close', TOWN_Y + 1.8, {
-    near: { p: [-31.8, TOWN_Y + 0.2, 28.6], r: 4.8 },
-    view: { from: [-28.4, TOWN_Y + 4.2, 35.0], to: [-28.4, TOWN_Y + 4.2, 23.4], look: [-36.0, TOWN_Y + 0.4, 29.0] },
+    also: ['props'], near: { p: [-31.8, TOWN_Y + 0.2, 28.6], r: 4.8 },
+    view: { from: [-29.6, TOWN_Y + 3.0, 34.6], to: [-31.2, TOWN_Y + 3.0, 35.6], look: [-36.8, TOWN_Y + 1.4, 27.6] },
   });
   orb('pojilo', [-23.5, TOWN_Y + 0.8, 20.0], 2.8, ['pojilo'], 'close', TOWN_Y + 1.8, {
     near: { p: [-23.5, TOWN_Y + 0.2, 23.0], r: 4.0 },
@@ -824,7 +873,7 @@ export function buildLivnoWorld(scene) {
 
   // Zone 2 (8)
   orb('vrelo', [0, 1.8, -15.5], 7.5, ['vrelo'], 'combo', 4.6, {
-    at: V(0, 3.8, -10.5), swim: { p: [0, 0, -9.0], r: 9.0 },
+    also: ['spilja'], at: V(0, 3.8, -10.5), swim: { p: [0, 0, -9.0], r: 9.0 },
     view: { from: [-7.5, 5.4, -5.5], to: [7.5, 5.4, -5.5], look: [0, 1.8, -15.5] },
     wideView: { from: [-12, 10, 4], to: [12, 10, 4], look: [0, 2.4, -15.5], lookTo: [0, 2.4, -15.5] },
   });
@@ -861,7 +910,7 @@ export function buildLivnoWorld(scene) {
   // Zone 3 (11)
   orb('mljekara', [-47.0, TOWN_Y + 2.8, -9.0], 8.0, ['mljekara'], 'close', TOWN_Y + 6.4, {
     at: V(-47.0, TOWN_Y + 2.6, -4.2), near: { p: [-47.0, TOWN_Y + 0.2, -4.2], r: 5.0 },
-    view: { from: [-41.5, TOWN_Y + 5.2, 2.4], to: [-53.5, TOWN_Y + 5.2, 2.0], look: [-47.0, TOWN_Y + 2.7, -9.0] },
+    view: { from: [-42.6, TOWN_Y + 3.7, 1.9], to: [-43.9, TOWN_Y + 3.6, 2.4], look: [-46.5, TOWN_Y + 1.8, -7.0] },      // (with the milk cans before the door)
   });
   orb('sirana', [-35.5, TOWN_Y + 2.2, -8.5], 7.5, ['sirana'], 'close', TOWN_Y + 5.6, {
     at: V(-35.5, TOWN_Y + 2.4, -4.8), near: { p: [-35.5, TOWN_Y + 0.2, -4.8], r: 5.0 },
@@ -949,11 +998,11 @@ export function buildLivnoWorld(scene) {
   // Zone 5 (10)
   orb('stala', [-46.0, TOWN_Y + 2.8, 42.0], 8.5, ['stala'], 'close', TOWN_Y + 6.4, {
     at: V(-46.0, TOWN_Y + 2.6, 36.5), near: { p: [-46.0, TOWN_Y + 0.2, 36.5], r: 5.2 },
-    view: { from: [-39.0, TOWN_Y + 4.6, 29.5], to: [-51.0, TOWN_Y + 4.6, 29.5], look: [-46.0, TOWN_Y + 2.7, 42.0] },
+    view: { from: [-36.8, TOWN_Y + 4.6, 30.2], to: [-41.0, TOWN_Y + 4.6, 29.6], look: [-46.0, TOWN_Y + 2.7, 42.0] },      // (beside the high plateau, not through it)
   });
   orb('stog', [-36.0, TOWN_Y + 1.9, 42.0], 4.8, ['stog'], 'close', TOWN_Y + 3.8, {
     near: { p: [-36.0, TOWN_Y + 0.2, 37.8], r: 4.6 },
-    view: { from: [-32.5, TOWN_Y + 3.4, 36.5], to: [-39.5, TOWN_Y + 3.4, 36.5], look: [-36.0, TOWN_Y + 1.9, 42.0] },
+    view: { from: [-30.2, TOWN_Y + 4.2, 31.6], to: [-33.4, TOWN_Y + 4.3, 30.6], look: [-36.0, TOWN_Y + 2.0, 42.0] },
   });
   orb('snjegovic', [22.0, TOWN_Y + 1.5, 32.0], 2.6, ['snjegovic'], 'close', TOWN_Y + 2.9, {
     near: { p: [22.0, TOWN_Y + 0.2, 28.8], r: 4.0 },
@@ -977,8 +1026,8 @@ export function buildLivnoWorld(scene) {
   });
   orb('vjetrenjaca', [-44.0, 24.0, -52.0], 14.0, ['vjetrenjaca'], 'combo', 20.5, {
     at: V(-44.0, 19.5, -42.0), near: { p: [-44.0, 14.0, -42.0], r: 8.5 },
-    view: { from: [-29, 27, -20], to: [-52, 27, -18], look: [-44, 27, -52] },
-    wideView: { from: [-18, 33, -10], to: [-66, 33, -14], look: [-44, 25, -52], lookTo: [-44, 25, -52] },
+    also: ['elisa'], view: { from: [-33, 25, -5], to: [-41, 25, -4], look: [-44, 28, -51] },      // (all of it, from the foot to the tip of the topmost blade)
+    wideView: { from: [-18, 35, -1], to: [-65, 35, -4], look: [-44, 28.2, -52] },
   });
   orb('elisa', [-44.0, 31.8, -49.6], 10.0, ['elisa'], 'close', 33.0, {
     requires: ['vjetrenjaca'], at: V(-43.3, 35.0, -52.0), near: { p: [-44.0, 32.9, -51.6], r: 4.0 },      // (on the roof behind the rotor)
@@ -1037,7 +1086,7 @@ export function buildLivnoWorld(scene) {
     at: V(-16.0, 25.4, -19.4), near: { p: [-16.0, 22.8, -20.0], r: 4.7 },
     view: { from: [-19.5, 25.7, -17.0], to: [-12.5, 25.7, -17.0], look: [-16.0, 24.2, -23.0] },
   });
-  orb('sedlo', [0, 16.0, -76.0], 28.0, ['sedlo'], 'combo', 22.0, {
+  orb('sedlo', [0, 16.0, -76.0], 28.0, ['sedlo'], 'wide', 22.0, {
     sky: false, at: V(0, topAt(0, -75) + 2.4, -75.0), near: { p: [0, topAt(0, -75) + 0.1, -75.0], r: 5.5 },
     view: { from: [-10, 24, -46], to: [10, 24, -46], look: [0, 16, -76] },
     wideView: { from: [-18, 28, -32], to: [18, 28, -32], look: [0, 16, -76], lookTo: [0, 16, -76] },
@@ -1052,7 +1101,7 @@ export function buildLivnoWorld(scene) {
     view: { from: [-14, 28, -36], to: [14, 28, -36], look: [0, 34, -138] },
     wideView: { from: [-24, 34, -18], to: [24, 34, -18], look: [0, 32, -138], lookTo: [0, 32, -138] },
   });
-  orb('utvrda', [24.0, FORT_Y + 7.5, -48.0], 15.0, ['utvrda'], 'combo', FORT_Y + 2.0, {
+  orb('utvrda', [24.0, FORT_Y + 7.5, -48.0], 15.0, ['utvrda'], 'wide', FORT_Y + 2.0, {
     stage: 2, at: V(24.0, FORT_Y + 4.2, -37.5),
     near: { p: [24.0, FORT_Y + 2.0, -37.5], r: 6.5 },
     view: { from: [12, FORT_Y + 10, -28], to: [36, FORT_Y + 10, -28], look: [24.0, FORT_Y + 7.5, -48.0] },

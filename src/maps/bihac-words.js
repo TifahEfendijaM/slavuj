@@ -2,7 +2,7 @@
 // Keep this module import-free so the Bosnia map (src/maps/counts.js) stays light.
 export const WORDS = {
   // Zone 1: Emerald Una River, Cascades, River Island and Una Boat (10)
-  smaragd:     { word: 'smaragd',      en: 'emerald',                      q: 'The Una River glows the deep green colour of this precious gemstone. Which word is it?', choices: ['smaragd', 'bakar', 'kamen'] },
+  smaragd:     { word: 'smaragd',      en: 'emerald',                      q: 'The Una River glows the deep green colour of this precious gemstone. Which word is it?', choices: ['smaragd', 'bakar', 'drvo'] },
   ada:         { word: 'ada',          en: 'river island',                 q: 'A small lush green island resting right in the middle of the Una River. Which word is it?', choices: ['ada', 'planina', 'dolina'] },
   tok:         { word: 'tok',          en: 'river current, flow',          q: 'The steady rush of clear water carrying leaves downstream along the Una. Which word is it?', choices: ['tok', 'led', 'magla'] },
   buk:         { word: 'buk',          en: 'roaring cascade, ledge',       q: 'A foaming step where the Una tumbles over mossy travertine ledges, like Štrbački ___. Which word is it?', choices: ['buk', 'bunar', 'most'] },
@@ -16,11 +16,11 @@ export const WORDS = {
   // Zone 2: Japodes Prehistoric Stilt Village and Riverbank Pottery (10)
   brvnara:     { word: 'brvnara',      en: 'wooden cabin, timber house',   q: 'An ancient wooden timber house built on pilings over the Una by the Japodes tribe. Which word is it?', choices: ['brvnara', 'vijećnica', 'bolnica'] },
   trstika:     { word: 'trstika',      en: 'thatch, marsh cane roof',      q: 'Bundled river canes tied thickly to roof the prehistoric timber houses. Which word is it?', choices: ['trstika', 'cigla', 'staklo'] },
-  stup:        { word: 'stup',         en: 'wooden piling, tall post',     q: 'The thick oak legs driven into the riverbed holding up each lakeside cabin. Which word is it?', choices: ['stup', 'stepenice', 'zid'] },
+  stup:        { word: 'stup',         en: 'wooden piling, tall post',     q: 'The thick oak legs driven into the riverbed that hold up each cabin. Which word is it?', choices: ['stup', 'stepenice', 'zid'] },
   glina:       { word: 'glina',        en: 'clay',                         q: 'Soft reddish-brown riverside earth shaped by hand into pots and jugs. Which word is it?', choices: ['glina', 'brašno', 'snijeg'] },
   krcag:       { word: 'krčag',        en: 'clay pitcher, earthenware jug',q: 'A round earthen jug with a narrow neck dried beside the potter\'s table. Which word is it?', choices: ['krčag', 'čaša', 'tanjir'] },
   zdjela:      { word: 'zdjela',       en: 'bowl',                         q: 'A deep round clay dish used for serving fruit, soup or cream. Which word is it?', choices: ['zdjela', 'daska', 'knjiga'] },
-  lonac:       { word: 'lonac',        en: 'cooking pot',                  q: 'The big round lidded pot set beside the hearth for slow stews. Which word is it?', choices: ['lonac', 'šolja', 'kašika'] },
+  lonac:       { word: 'lonac',        en: 'cooking pot',                  q: 'The big round iron pot on three short feet, with a stew in it, beside the hearth. Which word is it?', choices: ['lonac', 'šolja', 'kašika'] },
   ognjiste:    { word: 'ognjište',     en: 'hearth, open stone fireplace', q: 'The low stone circle where glowing logs warm the stilt-village yard. Which word is it?', choices: ['ognjište', 'bunar', 'stolica'] },
   pepeo:       { word: 'pepeo',        en: 'ash',                          q: 'Soft pale grey powder left behind after the hearth wood burns down. Which word is it?', choices: ['pijesak', 'pepeo', 'šećer'] },
   grncar:      { word: 'grnčar',       en: 'potter',                       q: 'Who shapes wet clay into pitchers and bowls by the Una riverbank?', choices: ['grnčar', 'vozač', 'konobar'] },
@@ -41,7 +41,7 @@ export const WORDS = {
   // Zone 4: Una Riverside Park, Art and Krajina Music (10)
   drvored:     { word: 'drvored',      en: 'tree-lined avenue',            q: 'A neat double row of shady spring trees bordering the Bihać riverside walk. Which word is it?', choices: ['drvored', 'kanjon', 'trg'] },
   skulptura:   { word: 'skulptura',    en: 'sculpture, statue',            q: 'A carved stone artwork standing on a pedestal in the riverside park. Which word is it?', choices: ['skulptura', 'kuća', 'klupa'] },
-  tambura:     { word: 'tambura',      en: 'Bosnian folk lute, tamburitza',q: 'The warm wooden stringed instrument strumming lively Krajina tunes in the Una park. Which word is it?', choices: ['gitara', 'tambura', 'violina'] },
+  tambura:     { word: 'tambura',      en: 'Bosnian folk lute, tamburitza',q: 'The warm wooden stringed instrument strumming lively Krajina tunes in the Una park. Which word is it?', choices: ['harmonika', 'tambura', 'truba'] },
   saz:         { word: 'saz',          en: 'traditional Bosnian lute',     q: 'A slender long-necked stringed instrument used for traditional Bosnian sevdalinka songs. Which word is it?', choices: ['saz', 'veslo', 'štap'] },
   frula:       { word: 'frula',        en: 'wooden shepherd flute',        q: 'A simple carved wooden pipe resting on the musician\'s bench. Which word is it?', choices: ['frula', 'kašika', 'ključ'] },
   muzicar:     { word: 'muzičar',      en: 'musician',                     q: 'Who sits on the park bench strumming lively Krajina tunes on the tambura?', choices: ['muzičar', 'kuhar', 'krojač'] },
@@ -51,28 +51,28 @@ export const WORDS = {
   okvir:       { word: 'okvir',        en: 'picture frame',                q: 'The carved golden wooden border surrounding the river painting. Which word is it?', choices: ['okvir', 'prozor', 'ograda'] },
 
   // Zone 5: Krajina Orchard and Una River Camp (9)
-  kamp:        { word: 'kamp',         en: 'campsite',                     q: 'The shady riverside clearing pitched with tents and benches for Una travellers. Which word is it?', choices: ['kamp', 'han', 'muzej'] },
+  kamp:        { word: 'kamp',         en: 'campsite',                     q: 'The riverside clearing with a tent and a table for Una travellers. Which word is it?', choices: ['kamp', 'han', 'muzej'] },
   jorgan:      { word: 'jorgan',       en: 'quilt, padded blanket',        q: 'A warm quilted roll laid out beside the camp tent for cool Krajina nights. Which word is it?', choices: ['jorgan', 'haljina', 'torba'] },
   baklja:      { word: 'baklja',       en: 'torch, camp torch',            q: 'A tall wooden stake with a glowing flame lighting the Una campsite at dusk. Which word is it?', choices: ['baklja', 'čajnik', 'kanta'] },
   dnevnik:     { word: 'dnevnik',      en: 'travel journal, diary',        q: 'The leather-bound notebook on the camp table recording adventures along the Una. Which word is it?', choices: ['dnevnik', 'sat', 'novčić'] },
   mapa:        { word: 'mapa',         en: 'map',                          q: 'The unfolded paper guide spread on the camp table showing the Una trails. Which word is it?', choices: ['mapa', 'knjiga', 'tanjir'] },
   cuturica:    { word: 'čuturica',     en: 'water flask, canteen',         q: 'A flat round travel flask filled with cold Una spring water. Which word is it?', choices: ['čuturica', 'džezva', 'šolja'] },
-  visnja:      { word: 'višnja',       en: 'sour cherry',                  q: 'Glossy dark-red tart cherries heaped in a Krajina orchard basket. Which word is it?', choices: ['jabuka', 'višnja', 'dunja'] },
+  visnja:      { word: 'višnja',       en: 'sour cherry',                  q: 'Glossy dark-red tart cherries from a Krajina orchard, heaped in a bowl. Which word is it?', choices: ['jabuka', 'višnja', 'dunja'] },
   kajsija:     { word: 'kajsija',      en: 'apricot',                      q: 'Velvety golden-orange summer-ripening orchard fruit set beside the cherries. Which word is it?', choices: ['kajsija', 'jagoda', 'bundeva'] },
   ljesnjak:    { word: 'lješnjak',     en: 'hazelnut',                     q: 'Small round brown nuts gathered from wild bushes along the Krajina hills. Which word is it?', choices: ['kukuruz', 'lješnjak', 'krompir'] },
 
   // Zone 6: National Park Una Wildlife and Emerald Forest (11)
   dabar:       { word: 'dabar',        en: 'beaver',                       q: 'The busy flat-tailed riverside mammal building wooden dams along quiet Una coves. Which word is it?', choices: ['dabar', 'mačka', 'zec'] },
   orao:        { word: 'orao',         en: 'eagle',                        q: 'A broad-winged golden bird of prey perched majestically on the high rock. Which word is it?', choices: ['golub', 'orao', 'patka'] },
-  vodomar:     { word: 'vodomar',      en: 'kingfisher',                   q: 'A tiny jewel-blue and orange river bird diving into the clear Una for minnows. Which word is it?', choices: ['vodomar', 'vrana', 'sova'] },
-  bumbar:      { word: 'bumbar',       en: 'bumblebee',                    q: 'A fuzzy black-and-gold striped spring insect buzzing low over the emerald river reeds. Which word is it?', choices: ['pčela', 'bumbar', 'leptir'] },
+  vodomar:     { word: 'vodomar',      en: 'kingfisher',                   q: 'A tiny jewel-blue and orange river bird on a branch over the Una, watching for minnows. Which word is it?', choices: ['vodomar', 'vrana', 'sova'] },
+  bumbar:      { word: 'bumbar',       en: 'bumblebee',                    q: 'A fuzzy black-and-gold striped spring insect buzzing low over the emerald river reeds. Which word is it?', choices: ['mrav', 'bumbar', 'leptir'] },
   kornjaca:    { word: 'kornjača',     en: 'turtle',                       q: 'The slow shelled reptile sunning itself on a flat riverside stone. Which word is it?', choices: ['kornjača', 'žaba', 'riba'] },
   ris:         { word: 'ris',          en: 'lynx',                         q: 'The elusive tufted-eared wildcat prowling the quiet mountain woods of National Park Una. Which word is it?', choices: ['ris', 'pas', 'ovca'] },
   jazavac:     { word: 'jazavac',      en: 'badger',                       q: 'A stocky black-and-white striped woodland animal foraging beneath the forest trees. Which word is it?', choices: ['lisica', 'jazavac', 'koza'] },
   medvjed:     { word: 'medvjed',      en: 'bear',                         q: 'The mighty brown king of the dense Bosnian mountain forests around Una. Which word is it?', choices: ['medvjed', 'vuk', 'konj'] },
   paprat:      { word: 'paprat',       en: 'fern',                         q: 'Feathery arching green woodland fronds growing in the cool damp shade. Which word is it?', choices: ['paprat', 'lala', 'trava'] },
   mahovina:    { word: 'mahovina',     en: 'moss',                         q: 'Soft velvety green carpet covering damp rocks and roots beside the river. Which word is it?', choices: ['mahovina', 'snijeg', 'pijesak'] },
-  jasen:       { word: 'jasen',        en: 'ash tree',                     q: 'A tall pale-barked woodland tree shading the banks of National Park Una. Which word is it?', choices: ['jasen', 'bor', 'vrba'] },
+  jasen:       { word: 'jasen',        en: 'ash tree',                     q: 'A tall broad-leaved forest tree of National Park Una whose tough wood makes good tool handles. Which word is it?', choices: ['jasen', 'bor', 'čempres'] },
 
   // Zone 7: Stari Grad Sokolac Watchtower and Finale (5 + 1)
   stepeniste:  { word: 'stepenište',   en: 'stone staircase',              q: 'The winding flight of stone steps climbing up to the hilltop tower of Sokolac. Which word is it?', choices: ['stepenište', 'cesta', 'brvno'] },

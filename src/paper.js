@@ -142,6 +142,11 @@ void main(){
   // a thing that is turned (people, animals) has its own page's right, so that the strokes hold fast on it when it turns
   vHand = uHand; vec3 rx = modelMatrix[0].xyz, rz = modelMatrix[2].xyz;
   if (rx.y != 0.0 || rx.z != 0.0) { vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); float t = atan(dot(r, normalize(rz)), dot(r, normalize(rx)) + 1e-6) / 0.785398, i = floor(t); vHand = vec3(cos(i * 0.785398), sin(i * 0.785398), smoothstep(0.38, 0.62, t - i)); }
+#ifdef MIRROR
+  // (an image in the water, laid out on it as it is seen from the place MIRROR, uv.x: where what it shows stands. It lies where whoever looks now sees it, so it is never a pattern on the river)
+  vec3 at = MIRROR; float k = (w.z - at.z) / (uv.x - at.z), up = at.y / k - at.y, me = max(cameraPosition.y, 0.3);
+  w.xz = mix(cameraPosition.xz, vec2(at.x + (w.x - at.x) / k, uv.x), me / (me + up));
+#endif
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
@@ -521,8 +526,9 @@ export function tag(name) {
 }
 
 export function washMat(tagName, o = {}) {
+  const defines = { ...(o.sheer && { SHEER: '' }), ...(o.mirror && { MIRROR: `vec3(${o.mirror.map((x) => x.toFixed(2))})` }) };
   const m = new THREE.ShaderMaterial({
-    vertexShader: VERT, fragmentShader: FRAG, side: o.side ?? THREE.FrontSide, defines: { ...styleDefines(), ...(o.sheer && { SHEER: '' }) }, userData: { defines: o.sheer && { SHEER: '' } },
+    vertexShader: VERT, fragmentShader: FRAG, side: o.side ?? THREE.FrontSide, defines: { ...styleDefines(), ...defines }, userData: { defines },
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     uniforms: { ...shared, uT: tag(tagName).uT, uVivid: { value: o.vivid ?? 0 }, uFar: { value: tagName === 'sun' ? 0 : 1 } },      // (no air in front of the sun, and no shady side on it)
   });
@@ -715,13 +721,7 @@ export class Builder {
           seed[i * 3] = sd.x; seed[i * 3 + 1] = sd.y; seed[i * 3 + 2] = sd.z;
           ani[i * 4] = radius; ani[i * 4 + 1] = delay; ani[i * 4 + 2] = dur; ani[i * 4 + 3] = t.sway[i];
         }
-        t.end = Math.max(t.end || 0, delay + dur);
-        // the first object, the one the orb sits on: when it is fully coloured (a wave over everything reaches it early)
-        if (own === s) t.nearEnd = dur;
-        else if (t.mode === 'one' && !own) { if (dist < (t._nearest ?? 1e9)) {      // only the piece nearest the orb; (the shader: dry colour once
-          t._nearest = dist;                                               // the front, minus its wet band and ragged edge, has passed)
-          const pr = Math.min(1, ((dist + rad) / radius + 1.25) / 2.3); t.nearEnd = (1 - Math.pow(1 - pr, 2 / 3)) * dur; } }
-        else if (delay === 0) t.nearEnd = Math.max(t.nearEnd || 0, dur);      // seconds after painting starts until the last of it is coloured
+        t.end = Math.max(t.end || 0, delay + dur);      // seconds after painting starts until the last of it is coloured
         for (const [v0, cnt] of s.hranges) for (let i = v0; i < v0 + cnt; i++) {
           hseed[i * 3] = sd.x; hseed[i * 3 + 1] = sd.y; hseed[i * 3 + 2] = sd.z; hani[i * 4 + 3] = t.hsway[i];
         }
@@ -730,7 +730,7 @@ export class Builder {
       g.setAttribute('position', F(t.pos, 3)); g.setAttribute('normal', F(t.nor, 3)); g.setAttribute('uv', F(t.uv, 2));
       g.setAttribute('aCol', F(t.col, 3)); g.setAttribute('aBleed', F(t.bleed, 3)); g.setAttribute('aPar', F(t.par, 4));
       g.setAttribute('aSeed', F(seed, 3)); g.setAttribute('aAni', F(ani, 4)); g.setAttribute('aFace', new THREE.BufferAttribute(new Uint16Array(t.face), 2));
-      const mesh = new THREE.Mesh(g, washMat(t.name, { side: t.side ?? THREE.DoubleSide, sheer: t.sheer })); mesh.frustumCulled = false; scene.add(mesh); t.mesh = mesh;      // (kept for src/ground.js, which cuts the bird's shadow and the landing ring out of it. So it is never moved)
+      const mesh = new THREE.Mesh(g, washMat(t.name, { side: t.side ?? THREE.DoubleSide, sheer: t.sheer, mirror: t.mirror })); mesh.frustumCulled = false; scene.add(mesh); t.mesh = mesh;      // (kept for src/ground.js, which cuts the bird's shadow and the landing ring out of it. So it is never moved)
       if (t.hpos.length) {
         const hg = new THREE.BufferGeometry();
         hg.setAttribute('position', F(t.hpos, 3)); hg.setAttribute('normal', F(t.hnor, 3)); hg.setAttribute('aSeed', F(hseed, 3)); hg.setAttribute('aAni', F(hani, 4));

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import S from './settings.js';
 import { Builder, tag, PAT, rng, SUN_DIR } from './paper.js';
+import { STEAM } from './maps/small.js';
 
 export const BANK = 12; // height of the bank tops; the Neretva is at 0
 const { Matrix4, Vector3, Quaternion, Euler } = THREE;
@@ -146,7 +147,7 @@ export function buildWorld(scene) {
   orb('potok', [-24, 3.6, 38.2], 7, ['creek'], 'close', 3.7, { swim: { p: [-24, 3.5, 38], r: 8 } });
   // pebble beach under the bridge and the stone steps up from it
   box(5.6, 1.7, 16, -7.6, -0.15, 13, { tag: 'shore', col: '#dfddd6', bleed: '#a7b2b6', pat: PAT.cobble, ps: 1.7, orb: 'obala' });
-  orb('obala', [-7.6, 0.7, 13], 8, ['shore'], 'close', 1.2);
+  orb('obala', [-7.6, 0.7, 13], 8, ['shore'], 'close', 1.2, { also: ['river'], view: { from: [1.5, 5.6, 23.5], to: [1.2, 5.2, 22.6], look: [-6.9, 0.4, 12.4] } });      // (land is a shore only beside its water)
   for (let i = 0; i < 15; i++) { const y = 0.7 + (i + 1) * 0.753; box(2.6, 1.3, 0.78, -cliffX(y) + 0.75, y - 0.65, 21.4 + i * 0.75, { tag: 'stairs', col: '#b89478', bleed: '#8d6a55', orb: 'stepenice' }); }
   orb('stepenice', [-10.4, 6.4, 26.8], 7, ['stairs'], 'close', 7.4);
   // boulders at the foot of the cliffs and one big outcrop
@@ -200,7 +201,7 @@ export function buildWorld(scene) {
   // streets (kaldrma) and squares
   for (const [x0, x1, z0, z1, id] of [[17, 64, -2.6, 2.6], [38, 43, -64, -2.6], [17, 21, 2.6, 62], [52, 67, -22, -8.5], [-64, -17, -2.6, 2.6], [-42, -37, 2.6, 33.2], [-42, -37, 40.8, 72, 'kaldrma'],
     [-45, -40, -64, -2.6], [-61, -45, 3, 19], [43, 52, -17, -13]]) slab(x0, x1, z0, z1, { ...STREET, orb: id }, BANK + 0.06, 0.12);
-  orb('kaldrma', [-39.5, BANK, 52], 8, ['street'], 'combo', BANK + 1.2);      // a quiet street on the west bank
+  orb('kaldrma', [-39.5, BANK, 52], 8, ['street'], 'combo', BANK + 1.2, { view: { from: [-39.2, BANK + 5, 38.6], to: [-39.3, BANK + 4.6, 39.4], look: [-39.5, BANK + 0.6, 52] } });      // a quiet street on the west bank (near enough to see its stones)
   tag('street').holdRest = 2.9;      // that street first; the rest of the cobbles start just after the cut to the wide shot
 
   // grass: the outskirts and a few gardens, each a slightly different green
@@ -503,16 +504,18 @@ export function buildWorld(scene) {
   // ---------- boats ----------
   const boatShape = new THREE.Shape(); boatShape.moveTo(-2.3, 0); boatShape.quadraticCurveTo(-1, 0.85, 1, 0.75); boatShape.quadraticCurveTo(2, 0.5, 2.5, 0); boatShape.quadraticCurveTo(2, -0.5, 1, -0.75); boatShape.quadraticCurveTo(-1, -0.85, -2.3, 0);
   const boatGeo = new THREE.ExtrudeGeometry(boatShape, { depth: 0.55, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2);
+  const rim = boatShape.clone(); rim.holes.push(new THREE.Path(boatShape.getPoints(5).map((p) => new THREE.Vector2(p.x * 0.92, p.y * 0.78))));      // (the sides only: it is an open boat)
+  const rimGeo = new THREE.ExtrudeGeometry(rim, { depth: 0.55, bevelEnabled: false, curveSegments: 5 }).rotateX(-Math.PI / 2);
   const boat = (x, z, ry, id, c, tg = 'boat') => b.object(() => {
-    A(boatGeo, x, 0.02, z, { tag: tg, col: c[0], bleed: c[1], pat: PAT.planks, ps: 2, orb: id, edge: 40 }, ry);
-    A(boatGeo, x, 0.46, z, { tag: tg, col: '#c8372d', bleed: '#9c2a22', edge: 40, hull: false }, ry, 0, 0, [1.04, 0.26, 1.07]);     // a red gunwale
+    A(rimGeo, x, 0.02, z, { tag: tg, col: c[0], bleed: c[1], pat: PAT.planks, ps: 2, orb: id, edge: 40 }, ry);
+    A(rimGeo, x, 0.46, z, { tag: tg, col: '#c8372d', bleed: '#9c2a22', edge: 40, hull: false }, ry, 0, 0, [1.04, 0.26, 1.07]);     // a red gunwale
     b.push(mat4(x, 0, z, ry)); for (const sx of [-0.9, 0.5]) box(0.3, 0.1, 1.3, sx, 0.5, 0, { tag: tg, col: '#c8372d', bleed: '#9c2a22' }); b.pop();
   });
 
   boat(-3.75, 15.2, Math.PI / 2, 'camac', ['#2f6fb0', '#234f86']);
   A(CYL, -5.05, 1.1, 17.4, { tag: 'boat', col: '#7a5636', bleed: '#5f4028', edge: 50 }, 0, 0, 0, [0.07, 0.8, 0.07]);                              // the mooring post
   box(1.5, 0.035, 0.035, -4.35, 0.95, 17.4, { tag: 'boat', col: '#c9b48a', bleed: '#a8905a', solid: false, ink: false }, 0, 0, -0.55);      // and the rope
-  orb('camac', [-3.75, 0.5, 15.2], 3.2, ['boat'], 'close', 1, { near: { p: [-5.4, 0.9, 15.2], r: 2.4 } });
+  orb('camac', [-3.75, 0.5, 15.2], 3.2, ['boat'], 'close', 1, { also: ['river'], near: { p: [-5.4, 0.9, 15.2], r: 2.4 }, view: { from: [2.2, 3.4, 19.3], to: [1.7, 3.0, 18.8], look: [-3.9, 0.35, 15.2] } });      // (from the river side, all of it, on the green water)
 
   // ---------- the cat on a wall (the animal itself is built in people.js) ----------
   const catBlock = b.block(BOX, mat4(33.5, BANK + 1.5, 12.45, 0, 0, 0, [1.1, 0.8, 0.5]), { orb: 'macka', wall: true });
@@ -582,12 +585,12 @@ export function buildWorld(scene) {
   orb('trcati', [-57, BANK + 1, 0.5], 2.6, ['run'], 'close', BANK + 2.1, { near: { p: [-57, BANK + 0.6, 1.7], r: 2.6 }, view: { from: [-51.6, BANK + 2, -2.6], to: [-53, BANK + 1.75, -1.6], look: [-56.8, BANK + 1.05, 0.7] } });      // (he runs towards us)
   orb('bicikl', [40.5, BANK + 0.6, -56], 2.2, ['bike'], 'close', BANK + 1, { near: { p: [41.6, BANK + 0.6, -57.3], r: 3.2 }, at: new Vector3(40.5, BANK + 1.5, -54.8) });
   orb('voziti', [40.5, BANK + 1.2, -56], 2.4, ['ride'], 'close', BANK + 2.2, { requires: ['bicikl'], near: { p: [41.6, BANK + 0.6, -57.3], r: 3.2 } });
-  orb('sjediti', [18.75, BANK + 1, 50], 2.8, ['sit'], 'combo', BANK + 1.9, { near: { p: [20.2, BANK + 0.6, 50], r: 2.6 }, second: { focus: [30.4, BANK + 0.9, -23.92], size: 1.6, front: Math.PI } });      // then a close look at the man on the other bench
+  orb('sjediti', [18.75, BANK + 1, 50], 2.8, ['sit'], 'combo', BANK + 1.9, { also: ['bench'], near: { p: [20.2, BANK + 0.6, 50], r: 2.6 }, view: { from: [22.9, BANK + 2.4, 52.6], to: [22.5, BANK + 2.2, 52.1], look: [18.6, BANK + 0.9, 50] }, second: { focus: [30.4, BANK + 0.9, -23.92], size: 1.6, front: Math.PI } });      // then a close look at the man on the other bench
   // fes: the shopkeeper under his awning, seen from the street in front of him at head height (from above the awning hides
   // him); then a close look at the other fes, on the man walking in the mosque courtyard, coloured as that shot begins
   orb('fes', [36, BANK + 1.9, -1.95], 1.2, ['fes'], 'combo', BANK + 2.2, { near: { p: [36.3, BANK + 0.6, -0.4], r: 2.3 }, at: new Vector3(36, BANK + 2.9, -1.95),
     view: { from: [37.6, BANK + 1.95, 0.75], to: [36.7, BANK + 2.0, 0.9], look: [36, BANK + 1.8, -1.95] }, groups: [{ focus: [27, BANK + 1.8, -32.1], size: 1.1, view: { from: [27.8, BANK + 2.3, -34.5], to: [27.5, BANK + 2.25, -34], look: [27, BANK + 1.72, -32.1] } }] });
-  orb('plivati', [-3.5, 0.3, 44.6], 2.6, ['swimmer'], 'close', 0.5, { near: { p: [-3.5, 0.2, 43.2], r: 3.4 }, at: new Vector3(-3.5, 2, 44.8) });
+  orb('plivati', [-3.5, 0.3, 44.6], 2.6, ['swimmer'], 'close', 0.5, { also: ['river'], near: { p: [-3.5, 0.2, 43.2], r: 3.4 }, at: new Vector3(-3.5, 2, 44.8), view: { from: [-0.4, 2.6, 49.2], to: [-0.8, 2.3, 48.8], look: [-3.5, 0.1, 45.2] } });
   orb('ribar', [-5.4, 1.7, 19.6], 2.6, ['fisher'], 'close', 2.8, { near: { p: [-6.6, 1.2, 19.7], r: 2 } });
   orb('riba', [2.8, 0.6, 14], 1.3, ['fish'], 'close', 0.8, { near: { p: [2.8, 0.2, 15.8], r: 3 }, at: new Vector3(2.8, 1.9, 14) });
   orb('golub', [55.5, BANK + 0.3, -12.6], 2.6, ['pigeon'], 'close', BANK + 0.5, { near: { p: [55.5, BANK + 0.5, -12.6], r: 4 }, at: new Vector3(55.5, BANK + 1.9, -12.6),
@@ -706,7 +709,7 @@ export function buildWorld(scene) {
   });
   b.pop();
   tag('icecream').hullWidth = 1.3;
-  orb('sladoled', [-46.8, BANK + 1.3, 15], 2.8, ['icecream'], 'close', BANK + 1.6, { near: { p: [-45.5, BANK + 0.6, 13.2], r: 3 }, at: new Vector3(-47.3, BANK + 2.6, 16.9) });
+  orb('sladoled', [-46.8, BANK + 1.3, 15], 2.8, ['icecream'], 'close', BANK + 1.6, { near: { p: [-45.5, BANK + 0.6, 13.2], r: 3 }, at: new Vector3(-47.3, BANK + 2.6, 16.9), view: { from: [-47.6, BANK + 2.35, 11.1], to: [-47.5, BANK + 2.25, 11.4], look: [-46.8, BANK + 1.5, 14.9] } });      // (the one in her hand and the three on the cart)
   orb('jesti', [-46.3, BANK + 1.3, 14.2], 2.4, ['eat'], 'close', BANK + 2.2, { requires: ['sladoled'], near: { p: [-45.5, BANK + 0.6, 13.2], r: 3 }, view: { from: [-49.5, BANK + 2.4, 10.6], to: [-49.0, BANK + 2.2, 11.1], look: [-46.2, BANK + 1.12, 14.2] } });
 
   // ---------- the mosque courtyard: a paved path from the gate to the door ----------
@@ -761,9 +764,9 @@ export function buildWorld(scene) {
     box(11.9, 0.08, 0.06, 55.55, BANK + 0.62, 77.8, { tag: 'park', solid: false, col: '#f6f1e6', bleed: '#d9d2c2' }); b.block(BOX, mat4(55.55, BANK + 0.45, 77.8, 0, 0, 0, [11.9, 0.8, 0.25]), { wall: true });
   });
   orb('tobogan', [55, BANK + 1.3, 72.5], 4.5, ['slide'], 'close', BANK + 3);
-  orb('ljuljacka', [52.6, BANK + 1.4, 76.4], 3.2, ['swing'], 'close', BANK + 2.6, { near: { p: [52.6, BANK + 0.6, 74.6], r: 2.2 } });
-  orb('igraliste', [55.5, BANK + 0.5, 72.5], 9, ['park'], 'close', BANK + 1, { at: new Vector3(52.2, BANK + 2.7, 69.6) });
-  orb('djeca', [56.4, BANK + 1.2, 74.0], 4.6, ['kids'], 'combo', BANK + 1.7, { near: { p: [59.8, BANK + 0.6, 71.2], r: 3.2 }, at: new Vector3(59.2, BANK + 3.6, 71.8), second: { view: { from: [40, BANK + 2.9, 69], to: [38.4, BANK + 2.3, 70.2], look: [30.3, BANK + 0.75, 75.2] } } });      // first the slide and the swing, then a close look at the football
+  orb('ljuljacka', [52.6, BANK + 1.4, 76.4], 3.2, ['swing'], 'close', BANK + 2.6, { near: { p: [52.6, BANK + 0.6, 74.6], r: 2.2 }, view: { from: [50.2, BANK + 2.4, 71.4], to: [50.5, BANK + 2.2, 71.9], look: [52.6, BANK + 1.2, 76.4] } });
+  orb('igraliste', [55.5, BANK + 0.5, 72.5], 9, ['park'], 'close', BANK + 1, { also: ['slide', 'swing'], at: new Vector3(52.2, BANK + 2.7, 69.6), view: { from: [43.6, BANK + 7.9, 60.1], to: [44.2, BANK + 7.5, 61], look: [55, BANK, 72.2] } });
+  orb('djeca', [56.4, BANK + 1.2, 74.0], 4.6, ['kids'], 'combo', BANK + 1.7, { also: ['slide', 'swing'], near: { p: [59.8, BANK + 0.6, 71.2], r: 3.2 }, at: new Vector3(59.2, BANK + 3.6, 71.8), view: { from: [50.6, BANK + 2.4, 69.6], to: [51, BANK + 2.3, 69.9], look: [57.6, BANK + 1.25, 71.6] }, second: { view: { from: [40, BANK + 2.9, 69], to: [38.4, BANK + 2.3, 70.2], look: [30.3, BANK + 0.75, 75.2] } } });      // first the slide and the swing, then a close look at the football
 
   // the kayak on the river: it floats low in the water and the bird can land on it (the paddler is built in people.js)
   b.object(() => {
@@ -793,11 +796,12 @@ export function buildWorld(scene) {
   }
   b.object(() => {      // on the first table: a džezva and a small cup
     const K = { tag: 'coffee', edge: 50 }, y = G0 + 0.77;
-    A(new THREE.CylinderGeometry(0.7, 1, 1, 10), -57.45, y + 0.07, 8.3, { ...K, col: '#c98a4a', bleed: '#a8672f' }, 0, 0, 0, [0.06, 0.13, 0.06]); box(0.2, 0.015, 0.015, -57.34, y + 0.12, 8.3, { ...K, col: '#5a3a22', ink: false }, 0, 0, 0.5);
-    A(CYL12, -57.93, y + 0.008, 8.07, { ...K, col: '#f8f4ea', bleed: '#d9d2c2' }, 0, 0, 0, [0.07, 0.012, 0.07]);     // the saucer; the cup itself is in the guest's hand (people.js)
-    A(CYL12, -57.6, y + 0.006, 8.2, { ...K, col: '#c98a4a', bleed: '#a8672f' }, 0, 0, 0, [0.3, 0.012, 0.3]);    // the copper tray
+    // (the pot is of dark copper, wide below, with a narrow neck and a lip, on a small tray of pale brass: both in one copper were a plate of food)
+    A(new THREE.LatheGeometry([[0, 0], [0.92, 0], [1, 0.1], [0.94, 0.34], [0.62, 0.72], [0.6, 0.8], [0.76, 1], [0.66, 1], [0, 0.9]].map(([x, y]) => new THREE.Vector2(x, y)), 14), -57.46, y + 0.014, 8.1, { ...K, col: '#a5411f', bleed: '#6a2410', hull: true }, 0, 0, 0, [0.088, 0.2, 0.088]); A(CYL, -57.335, y + 0.225, 8.1, { ...K, col: '#4a2f1c', bleed: '#2c1a0e' }, 0, 0, -1.05, [0.012, 0.2, 0.012]);
+    A(CYL12, -57.96, y + 0.008, 8.07, { ...K, col: '#f8f4ea', bleed: '#d9d2c2' }, 0, 0, 0, [0.1, 0.012, 0.1]);     // the saucer; the cup itself is in the guest's hand (people.js)
+    A(CYL12, -57.46, y + 0.006, 8.13, { ...K, col: '#ead9a6', bleed: '#bfa566' }, 0, 0, 0, [0.21, 0.012, 0.21]);    // the brass tray
   });
-  orb('piti', [-58.1, G0 + 0.9, 8.2], 2.2, ['drink', 'coffee'], 'close', G0 + 1.6, { near: { p: [-58.5, BANK + 0.6, 6.7], r: 1.9 } });
+  orb('piti', [-58.1, G0 + 0.9, 8.2], 2.2, ['drink', 'coffee'], 'close', G0 + 1.6, { near: { p: [-58.5, BANK + 0.6, 6.7], r: 1.9 }, view: { from: [-55.98, G0 + 1.5, 11.5], to: [-55.6, G0 + 1.52, 11.28], look: [-58.05, G0 + 1.0, 8.2] } });      // (from the side where his hand does not hide the cup)
   orb('stolice', [-56.75, G0 + 0.5, 8.2], 1.5, ['chair'], 'close', G0 + 1, { near: { p: [-56.3, BANK + 0.6, 8.9], r: 1.7 }, at: new Vector3(-56.75, G0 + 1.9, 8.2) });
 
   orb('svadjanje', [-57.6, G0 + 0.8, 12.2], 2.2, ['argue'], 'close', G0 + 1.7, { near: { p: [-57.6, BANK + 0.6, 13.8], r: 2.2 } });
@@ -836,7 +840,7 @@ export function buildWorld(scene) {
     box(0.4, 0.07, 2.2, 82.15, BANK + 0.65, 12.5, { ...St, col: '#8a5a34', bleed: '#5f4028' });
     box(0.07, 2.6, 0.07, 82.7, BANK + 1.4, 15.4, St); A(CYL12, 82.7, BANK + 2.8, 15.4, { ...St, col: '#3f6f9a', bleed: '#2f5578', edge: 40 }, 0, 0, Math.PI / 2, [0.35, 0.06, 0.35]);
   });
-  orb('cekati', [82.7, BANK + 1.2, 10.4], 2.4, ['wait'], 'close', BANK + 2.1, { near: { p: [82.3, BANK + 0.6, 9.2], r: 2.4 } });
+  orb('cekati', [82.7, BANK + 1.2, 10.4], 2.4, ['wait'], 'close', BANK + 2.1, { also: ['stop'], near: { p: [82.3, BANK + 0.6, 9.2], r: 2.4 }, view: { from: [86.9, BANK + 2.6, 6.4], to: [86.6, BANK + 2.4, 6.9], look: [82.6, BANK + 1.15, 11.2] } });      // (she looks out for the bus)
   orb('stanica', [82.3, BANK + 1.4, 12.5], 3, ['stop'], 'close', BANK + 2.5, { front: Math.PI / 2 });
   orb('cesta', [86.5, BANK + 0.1, -44], 9, ['road'], 'close', BANK + 0.4, { at: new Vector3(86.5, BANK + 2.6, -44), view: { from: [88.5, BANK + 12, -8], to: [87.2, BANK + 10.5, -13], look: [86.5, BANK, -48] } });      // (along the road, no roof or chimney in front)
   orb('semafor', [82.4, BANK + 3.4, -2], 1.8, ['light'], 'close', BANK + 4, { near: { p: [82.4, BANK + 0.3, -2], r: 2.2 }, at: new Vector3(81.2, BANK + 4.6, -2), view: { from: [79.2, BANK + 4, -8.2], to: [80.3, BANK + 3.6, -6.7], look: [82.3, BANK + 2.95, -2] } });      // (in front of the three lights) standing beside its post opens it (its head is hard to land on)
@@ -902,6 +906,13 @@ export function buildWorld(scene) {
 
   // ---------- the rock the bird starts on ----------
   A(DODE, -19.5, BANK + 0.45, 47, { tag: 'rock', col: BOULDERS[1][0], bleed: BOULDERS[1][1] }, 0.4, 0, 0, [1.4, 0.8, 1.2]);
+
+  // the boat's floor and its oars, laid on the benches (last, so that every piece before keeps its number: Builder.add)
+  A(boatGeo, -3.75, 0.03, 15.2, { tag: 'boat', col: '#a87a4a', bleed: '#6b4526', pat: PAT.planks, ps: 2, orb: 'camac', edge: 40, hull: false }, Math.PI / 2, 0, 0, [0.94, 0.32, 0.86]);
+  b.push(mat4(-3.75, 0, 15.2, Math.PI / 2)); for (const s of [-1, 1]) { box(2.3, 0.05, 0.05, 0.1, 0.58, s * 0.26, { tag: 'boat', col: '#d9b27a', bleed: '#a8844c', solid: false }); box(0.6, 0.04, 0.19, -1.2, 0.58, s * 0.26, { tag: 'boat', col: '#d9b27a', bleed: '#a8844c', solid: false }); } b.pop();
+
+  // the coffee in the pot is hot (of blue-grey: white steam is not to be seen on white paper)
+  A(STEAM, -57.46, G0 + 1.19, 8.1, { tag: 'coffee', col: '#c3d3df', bleed: '#7f97ab', hatch: 0, ink: false, solid: false, shadow: false, sway: 0.03 }, 0.7, 0, 0, [0.17, 0.36, 0.13]);
 
   // where each tag's colour starts from: the orb that paints it
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();
