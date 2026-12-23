@@ -289,7 +289,12 @@ export function uiClose() { if (ctx) noise(now(), 0.14, { f0: 4000, f1: 1800, q:
 export function scribble(dur = 0.4) { if (!ctx) return; const t = now(), n = Math.round(dur / 0.07); for (let i = 0; i < n; i++) noise(t + i * 0.07, 0.075, { f0: 2600 + Math.random() * 1500, f1: 3300 + Math.random() * 1200, q: 2.2, vol: 0.13, attack: 0.012 }); }
 export function underline(dur = 0.45) { if (!ctx) return; const t = now(); noise(t, dur, { f0: 2400, f1: 3800, q: 1.8, vol: 0.1, attack: 0.03 }); BELL.slice(0, 3).forEach((f, i) => bell(t + dur * 0.7 + i * 0.09, f, 0.09, 1.1)); }
 export function orbRelease() { if (!ctx) return; const t = now(); noise(t, 1.2, { f0: 900, f1: 6000, q: 0.6, vol: 0.06, attack: 0.3 }); [0, 1, 2, 3].forEach((i) => bell(t + 0.15 + i * 0.16, BELL[i], 0.07, 1.4)); }
-export function paintWash(dur) { if (!ctx) return; const t = now(); noise(t, dur, { type: 'lowpass', f0: 500, f1: 1400, q: 0.5, vol: 0.05, attack: dur * 0.3 }); for (let i = 0; i < 9; i++) tone(t + 0.3 + i * dur * 0.09, [[0, 500 + Math.random() * 500], [0.06, 900 + Math.random() * 700]], 0.025); }
+let washBus = null;
+export function paintWash(dur) {
+  if (!ctx) return; const t = now(), bus = washBus = ctx.createGain(); bus.connect(sfx);
+  noise(t, dur, { type: 'lowpass', f0: 500, f1: 1400, q: 0.5, vol: 0.05, attack: dur * 0.3, bus }); for (let i = 0; i < 9; i++) tone(t + 0.3 + i * dur * 0.09, [[0, 500 + Math.random() * 500], [0.06, 900 + Math.random() * 700]], 0.025, { bus });
+}
+export function stopWash() { if (ctx && washBus) { washBus.gain.setTargetAtTime(0, now(), 0.06); washBus = null; } }      // (its colour is gone again)
 export function learned() { if (ctx) { const t = now(); bell(t, BELL[2], 0.1, 0.9); bell(t + 0.12, BELL[3], 0.1, 1.2); } }
 export function page() { if (ctx) noise(now(), 0.28, { f0: 1200, f1: 4200, q: 0.5, vol: 0.09, attack: 0.05 }); }
 export function orbsAppear() { if (ctx) { const t = now(); [0, 2, 1, 3].forEach((n, i) => bell(t + i * 0.13, BELL[n] * 0.5, 0.09, 1.6)); } }

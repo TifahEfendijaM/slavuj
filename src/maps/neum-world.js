@@ -2,8 +2,10 @@
 // North up (-z = rising Herzegovinian hillside & villas, +z = open Adriatic Sea & Klek peninsula,
 // -x = west harbour, pier & lighthouse, +x = east pebble beach, rocky cove & island).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, paintGeo, washMat, addHull, tag, PAT, shared } from '../paper.js';
 import { beast } from '../fauna.js';
+import * as small from './small.js';
 
 export const SEA_Y = 0.0;
 export const PROM_Y = 2.6;
@@ -112,6 +114,38 @@ const mountain = (s, n = 20, m = 6) => {
   }
   g.computeVertexNormals(); return g;
 };
+
+// several shapes in one, each in its own colours: [shape, colour, colour of the paint's edge]. (What lies flat on another thing belongs in one piece with it: single pieces are shifted by up to a centimetre each)
+const tinted = (parts) => mergeGeometries(parts.map(([g, col, low]) => {
+  const q = g.index ? g.toNonIndexed() : g.clone(), n = q.attributes.position.count;
+  for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k);
+  for (const [k, c] of [['tint', new THREE.Color(col)], ['dark', new THREE.Color(low || col)]]) q.setAttribute(k, new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+  return q;
+}));
+const placed = (g, x, y, z, s, ry = 0, rx = 0, rz = 0) => g.clone().applyMatrix4(mat4(x, y, z, ry, rx, rz, Array.isArray(s) ? s : [s, s, s]));
+const CUBE = new THREE.BoxGeometry(1, 1, 1), BALL = new THREE.SphereGeometry(1, 12, 8), BEAD = new THREE.SphereGeometry(1, 7, 5), ROUND = new THREE.CylinderGeometry(1, 1, 1, 16);
+const slab = (draw, depth = 1) => { const s = new THREE.Shape(); draw(s); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -depth / 2); };
+// a slice of watermelon, 1 high, its point up: rind, white, red, and the seeds on both sides
+const SLICE = (() => {
+  const a = -Math.PI / 2, w = 0.72, ring = (r0, r1) => slab((s) => { if (r0) { s.absarc(0, 0, r1, a - w, a + w, false); s.absarc(0, 0, r0, a + w, a - w, true); } else { s.moveTo(0, 0); s.lineTo(r1 * Math.cos(a - w), r1 * Math.sin(a - w)); s.absarc(0, 0, r1, a - w, a + w, false); } }, 0.3).translate(0, 1, 0);
+  const seeds = [[0.34, 0], [0.5, -0.36], [0.52, 0.34], [0.7, -0.52], [0.68, -0.08], [0.7, 0.4]];
+  return tinted([[ring(0.9, 1), '#2f8a44', '#1d5c2c'], [ring(0.83, 0.9), '#eef3cf', '#cfdba0'], [ring(0, 0.83), '#e83a42', '#b81f2c'], ...[-1, 1].flatMap((e) => seeds.map(([r, t]) => [placed(BEAD, r * Math.sin(t), 1 - r * Math.cos(t), e * 0.15, [0.032, 0.055, 0.02], 0, 0, t), '#2a1a18']))]);
+})();
+// a pomegranate, its little crown up
+const POME = (() => { const c = Array.from({ length: 6 }, (_, i) => { const a = i / 6 * Math.PI * 2; return [placed(new THREE.ConeGeometry(0.13, 0.42, 4), Math.cos(a) * 0.2, 1.13, Math.sin(a) * 0.2, 1, -a, 0, -0.35), '#c4423c', '#8a1e22']; }); return tinted([[new THREE.LatheGeometry([[0, -0.94], [0.5, -0.86], [0.86, -0.5], [1, 0], [0.9, 0.44], [0.6, 0.78], [0.28, 0.9], [0.2, 1.0], [0, 1.0]].map(([r, y]) => new THREE.Vector2(r, y)), 12), '#d2343a', '#961c26'], ...c]); })();
+// a volleyball in yellow and blue
+const VOLLEY = tinted([[new THREE.SphereGeometry(1, 16, 12), '#f7cd45', '#d39c1e'], ...[[0, 0], [Math.PI / 2, 0], [0, Math.PI / 2]].map(([rx, ry]) => [new THREE.TorusGeometry(0.93, 0.12, 5, 24).applyMatrix4(mat4(0, 0, 0, ry, rx)), '#2f6fb8', '#1c4a86'])]);
+// four postcards (0.5 x 0.37): a sail on the sea, a palm on the beach, the lighthouse; and one from its back, with its stamp and its lines
+const CARDS = (() => {
+  const at = (g, x, y, sx, sy, col, low, up = 1, rz = 0) => [placed(g, x, y, 0.02 + up * 0.003, [sx, sy, 0.004], 0, 0, rz), col, low], paper = [placed(CUBE, 0, 0, 0, [0.5, 0.37, 0.04]), '#fffdf6', '#dcd6c6'];
+  const view = (...l) => tinted([paper, at(CUBE, 0, 0.075, 0.45, 0.17, '#9ad6f2', '#5fb0dc'), at(CUBE, 0, -0.085, 0.45, 0.15, '#2b8fc6', '#1b6c9e'), ...l]), tri = slab((s) => { s.moveTo(-0.5, -0.5); s.lineTo(0.5, -0.5); s.lineTo(-0.5, 0.5); });
+  return [
+    view(at(BALL, 0.13, 0.095, 0.035, 0.035, '#f9cf36', '#e0a41c', 2), at(tri, 0.01, 0.02, 0.12, 0.2, '#ffffff', '#d8e2e8', 3), at(CUBE, -0.02, -0.1, 0.19, 0.035, '#c8412f', '#8e2a1c', 3)),
+    view(at(CUBE, 0, -0.13, 0.45, 0.07, '#f1cf82', '#cfa651', 2), at(CUBE, -0.07, -0.02, 0.022, 0.2, '#8a5f38', '#5f3f22', 3, 0.12), ...[-1.25, -0.6, 0, 0.6, 1.25].map((a) => at(CUBE, -0.082 - Math.sin(a) * 0.055, 0.082 + Math.cos(a) * 0.03, 0.028, 0.11, '#3f9a48', '#256a2e', 4, a))),
+    view(at(BALL, -0.13, -0.01, 0.1, 0.06, '#5fa050', '#3d7434', 2), at(BALL, 0.02, -0.01, 0.1, 0.045, '#74b061', '#4c8640', 2), at(CUBE, 0.12, 0.0, 0.055, 0.19, '#ffffff', '#d5dde2', 4), at(CUBE, 0.12, 0.11, 0.075, 0.035, '#d23c2e', '#92241a', 5), at(CUBE, 0.1, -0.11, 0.2, 0.045, '#cbbfa6', '#a3967c', 3)),
+    tinted([paper, at(CUBE, 0.01, -0.01, 0.006, 0.29, '#9aa6b2'), ...[0.06, 0.015, -0.03, -0.075, -0.12].map((y, i) => at(CUBE, -0.115, y, i % 2 ? 0.17 : 0.2, 0.012, '#5c7fb4')), ...[-0.03, -0.075, -0.12].map((y) => at(CUBE, 0.125, y, 0.18, 0.009, '#9aa6b2')), at(CUBE, 0.175, 0.1, 0.095, 0.115, '#d8483a', '#a52a20', 2), at(CUBE, 0.175, 0.1, 0.068, 0.088, '#f7e3a8', '#dcb965', 3), at(CUBE, 0.175, 0.095, 0.03, 0.05, '#3a78a8', '#24557c', 4)]),
+  ];
+})();
 
 export function buildNeumWorld(scene) {
   // Bright sunlit Adriatic summer palette + warm golden-coral sunset finale uniforms
@@ -451,7 +485,7 @@ export function buildNeumWorld(scene) {
       box('odbojka', '#fbf7ec', vx, neumGroundY(vx, vz + s * 3.8) + 0.08, vz + s * 3.8, 10.4, 0.03, 0.14, { bleed: '#d8cfb8', solid: false });
       const x = vx + s * 5.2, y0 = neumGroundY(x, vz - 3.8), y1 = neumGroundY(x, vz + 3.8); box('odbojka', '#fbf7ec', x, (y0 + y1) / 2 + 0.08, vz, 0.14, 0.03, 7.7, { rx: Math.atan((y0 - y1) / 7.6), bleed: '#d8cfb8', solid: false });
     }
-    sph('odbojka', '#faf6ec', vx - 0.35, vy + 2.95, vz - 0.2, 0.24, 0.24, 0.24, { bleed: '#e2a830' });
+    add(VOLLEY, 'odbojka', '#ffffff', mat4(vx - 0.35, vy + 2.98, vz - 0.2, 0.5, 0.3, 0.2, [0.27, 0.27, 0.27]), { ink: false, hull: true, wall: true });
   }
 
   // Pedal boat ('pedolina')
@@ -681,9 +715,9 @@ export function buildNeumWorld(scene) {
     cyl('limunada', '#f4dc48', -33.82, ty + 0.12, -4.05, 0.065, 0.22, { bleed: '#d2b420', solid: true });
     cyl('limunada', '#f8e664', -34.55, ty + 0.12, -4.3, 0.065, 0.22, { solid: true });
     blk(-34.19, ty + 0.12, -4.17, 0.73, 0.22, 0.13, { wall: true, ry: -0.33 });      // (no squeezing in between the pitcher and its glasses)
-    for (const [dx, dz, ry2] of [[-0.18, 0.05, 0.3], [0.16, -0.04, -0.5], [0.02, 0.18, 1.1]]) {
-      cone('lubenica', '#e23b3c', -29.8 + dx, ty + 0.13, -1.6 + dz, 0.22, 0.26, { ry: ry2, rz: 0.4, bleed: '#aa2224', solid: true, wall: false, orb: 'lubenica' });
-      box('lubenica', '#2f8a44', -29.8 + dx, ty + 0.04, -1.6 + dz, 0.32, 0.06, 0.10, { ry: ry2, solid: false });
+    for (const [dx, dz, a, x2, z2, a2] of [[-0.2, 0.02, 0.35, -0.34, 0.36, 0.2], [0.14, -0.06, 0.95, 0.02, 0.4, 1.3], [-0.06, -0.27, 0.62, 0.36, 0.3, 2.3]]) {      // (three slices that stand, three small ones that lie before them)
+      add(SLICE, 'lubenica', '#ffffff', mat4(-29.8 + dx, ty + 0.02, -1.6 + dz, a, -0.14, 0, [0.36, 0.36, 0.36]), { ink: false, hull: true, solid: true, wall: false, orb: 'lubenica' });
+      add(SLICE, 'lubenica', '#ffffff', mat4(-29.8 + x2, ty + 0.05, -1.6 + z2, a2, -Math.PI / 2, 0, [0.2, 0.2, 0.2]).multiply(mat4(0, -0.5, 0)), { ink: false, hull: true });
     }
     for (let k = 0; k < 5; k++) {
       const a = (k / 5) * Math.PI * 2;
@@ -702,11 +736,10 @@ export function buildNeumWorld(scene) {
     const px = -16, pz = -1.5, py = PROM_Y;
     cyl('razglednica', '#465058', px, py + 0.9, pz, 0.06, 1.8, { solid: true, wall: false, orb: 'razglednica' });
     box('razglednica', '#e8e4da', px, py + 1.25, pz, 0.62, 0.92, 0.62, { bleed: '#c4bfb2', wall: false, orb: 'razglednica' });
-    const CARD_COLS = ['#3498cc', '#f2b830', '#e06448', '#48a878', '#8a68c8', '#d86888'];
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2;
       for (let r = 0; r < 2; r++) {
-        box('razglednica', CARD_COLS[(k * 2 + r) % CARD_COLS.length], px + Math.sin(a) * 0.34, py + 1.05 + r * 0.42, pz + Math.cos(a) * 0.34, 0.38, 0.28, 0.04, { ry: a, solid: false });
+        add(CARDS[[[0, 2], [1, 3], [2, 1], [3, 0]][k][r]], 'razglednica', '#ffffff', mat4(px + Math.sin(a) * 0.34, py + 1.03 + r * 0.43, pz + Math.cos(a) * 0.34, a), { ink: false, hull: true });
       }
     }
   }
@@ -813,7 +846,7 @@ export function buildNeumWorld(scene) {
     sph('nar', '#4c8840', nx, ny + 2.2, nz, 1.9, 1.45, 1.8, { bleed: '#326028', solid: true, wall: false, orb: 'nar' });
     for (let k = 0; k < 9; k++) {
       const a = (k / 9) * Math.PI * 2;
-      sph('nar', '#cc2e36', nx + Math.cos(a) * 1.8, ny + 1.95 + (k % 3) * 0.3, nz + Math.sin(a) * 1.7, 0.22, 0.22, 0.22, { bleed: '#961c22' });
+      add(POME, 'nar', '#ffffff', mat4(nx + Math.cos(a) * 1.84, ny + 1.95 + (k % 3) * 0.3, nz + Math.sin(a) * 1.74, Math.PI / 2 - a, 2.2, 0, [0.25, 0.25, 0.25]), { ink: false, hull: true, wall: true });      // (the crown hangs down and outwards)
     }
   }
 
@@ -980,6 +1013,84 @@ export function buildNeumWorld(scene) {
   O('ulica',   -18, 8.0, -26,    [-18, 14.5, -10],   [-18, 8.5, -28], { size: 7, pan: 3, p: [-18, 5.4, -26.4] });
   O('sest',      1, 6.8, 2.4,    [-39, 9.2, 13],     [0, 4.4, 2.4],  { size: 10, pan: 2, p: [1, 2.7, 1.9] });
 
+  // ==================== 13. MORE FOR THE WORDS' PICTURES (last of all, so that everything else keeps its place) ====================
+  const flat = { noOutline: true, hatch: 0 }, line = { ink: false, hull: true };
+
+  // sljunak: a bed of small round stones, one beside the other (the big ones lie far apart)
+  {
+    const cx = 15.3, cz = 17.3, bed = (x, z) => neumGroundY(x, z) + 0.12, cols = [['#f1ede3', '#c6bfb0'], ['#b9c0c4', '#8b959b'], ['#d6bd9c', '#a98c67'], ['#fbf8f0', '#cfc8ba'], ['#8f9ba3', '#66727a'], ['#e2d8c4', '#b3a88f'], ['#a48f7a', '#76634f']];
+    add(patch(cx, cz, 2.75, 2.2, bed, 3, 24), 'sljunak', '#b9ae9a', new THREE.Matrix4(), { bleed: '#8f8573', noOutline: true, hatch: 0.3, solid: true });
+    add(tinted(Array.from({ length: 210 }, (_, i) => { const a = i * 2.39996, r = Math.sqrt((i + 0.5) / 210), x = cx + Math.cos(a) * r * 2.65, z = cz + Math.sin(a) * r * 2.1, k = 0.13 + ((i * 7) % 11) * 0.008; return [placed(PEBBLE, x, bed(x, z) + 0.05, z, [k * 1.25, k * 0.62, k * 0.95], i * 1.3), ...cols[(i * 5 + (i >> 3)) % 7]]; })), 'sljunak', '#ffffff', new THREE.Matrix4(), line);
+  }
+
+  // spavati: the sleeper's z z z
+  {
+    const Z = (x, y, k) => [[0, 0.42, 1, 0], [0, -0.42, 1, 0], [0, 0, 1.16, 0.84]].map(([dx, dy, w, rz]) => [placed(CUBE, x + dx * k, y + dy * k, 0, [w * k * 0.8, 0.17 * k, 0.06], 0, 0, rz), '#3c78b8', '#23507f']);
+    add(tinted([...Z(0, 0, 0.2), ...Z(0.27, 0.28, 0.27), ...Z(0.6, 0.66, 0.35)]), 'spavati', '#ffffff', mat4(8.72, 1.82, 12.35, 0.69), line);
+  }
+
+  // maslina: olives and slender silvery leaves, all over the crown towards the one who looks
+  {
+    const l = [], y0 = neumGroundY(-36, -34) + 3.4, n = new THREE.Vector3(), up = V(0, 1, 0), q = new THREE.Quaternion(), look = V(4.6, 2, 8.6).normalize();
+    for (let i = 0; i < 150; i++) {
+      const h = 1 - (i + 0.5) / 75, a = i * 2.39996, r = Math.sqrt(1 - h * h); n.set(Math.cos(a) * r, h, Math.sin(a) * r); if (n.dot(look) < 0.1) continue;
+      const m = new THREE.Matrix4().compose(V(-36 + n.x * 2.38, y0 + n.y * 1.68, -34 + n.z * 2.18), q.setFromUnitVectors(up, n), V(1, 1, 1)), on = (g, x, y, z, s, ry, rx, col, low) => l.push([placed(g, x, y, z, s, ry, rx).applyMatrix4(m), col, low]);
+      on(small.LEAF, 0.16, 0.07, 0.05, [0.13, 0.03, 0.46], 1.9 + i, 0.2, '#c3d2b4', '#8fa580'); on(small.LEAF, -0.12, 0.07, -0.08, [0.13, 0.03, 0.44], i - 0.9, 0.15, '#a9bd98', '#758c68');
+      if (i % 2) on(BEAD, 0, 0.12, 0.05, [0.12, 0.13, 0.17], i, 0, ...(i % 4 === 1 ? ['#4a3a5c', '#2c2138'] : ['#6f8a34', '#4a611d']));
+    }
+    add(tinted(l), 'maslina', '#ffffff', new THREE.Matrix4(), line);
+  }
+
+  // nar: one of them has burst open and shows its seeds
+  {
+    const l = [[placed(ROUND, 0, 0, 0.02, [0.86, 0.04, 0.86], 0, Math.PI / 2), '#f6e3b4', '#dcb878']]; for (let i = 0; i < 26; i++) { const a = i * 2.39996, r = 0.74 * Math.sqrt((i + 0.4) / 26); l.push([placed(BEAD, Math.cos(a) * r, Math.sin(a) * r, 0.07, [0.13, 0.12, 0.1]), i % 3 ? '#c2183a' : '#e04a62', '#8a0f26']); }
+    const y = neumGroundY(-25, -34) + 2.0, m = mat4(-24.05, y, -32.28, 0.5, -0.25, 0, [0.42, 0.42, 0.42]);
+    add(new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), 'nar', '#d2343a', m, { bleed: '#961c26', ...line, wall: true }); add(tinted(l), 'nar', '#ffffff', m, flat);
+  }
+
+  // ulica: the houses along the lane, each a little higher than the one before
+  [['#f3cf8d', '#c99b52', '#3f7f86'], ['#eeb29c', '#c07a62', '#4d7d4a'], ['#b5d2e2', '#7ea3b8', '#a5583a']].forEach(([col, low, shut], i) => {
+    const x = -22.85, z = -14.9 - i * 4.15, y = neumGroundY(-18, z) + 0.2, top = y + 4.1 + (i % 2) * 0.7, on = (c, dy, dz, h, w, d = 0.1, bl) => box('ulica', c, x + 2 + d / 2 - 0.03, y + dy, z + dz, d, h, w, { bleed: bl, solid: false });
+    box('ulica', col, x, (top + 1.6) / 2, z, 4, top - 1.6, 4.05, { bleed: low });
+    add(gableRoof(4.9, 4.5, 1.25), 'ulica', '#c8663e', mat4(x, top, z), { bleed: '#944424', pat: PAT.roof, ps: 1.2, solid: true, wall: false });
+    on('#8a5a36', 1.15, -1.05, 2.3, 1.0, 0.12, '#5c3a20'); on('#f6f2e8', 1.5, 0.95, 1.15, 0.95, 0.1, '#cfc8b6'); on('#4f7f9e', 1.5, 0.95, 0.95, 0.72, 0.16, '#2f566f');
+    for (const dz of [-1.05, 0.95]) { on('#f6f2e8', 3.05, dz, 1.2, 0.95, 0.1, '#cfc8b6'); on('#4f7f9e', 3.05, dz, 1.0, 0.72, 0.16, '#2f566f'); for (const e of [-1, 1]) on(shut, 3.05, dz + e * 0.68, 1.2, 0.36, 0.14); }
+    on('#b8653c', 0.75, 0.95, 0.24, 1.0, 0.34, '#84421f'); for (const dz of [0.65, 0.95, 1.25]) sph('ulica', dz > 0.9 && dz < 1 ? '#f07a90' : '#e04a5c', x + 2.18, y + 1.0, z + dz, 0.17, 0.16, 0.18, { bleed: '#a8283c', noOutline: true });      // (a box of flowers under the window)
+  });
+
+  // delfin: a third one in the middle of its leap, and the water that splashes up. src/maps/neum.js moves it
+  const leaper = (() => {
+    const g = new THREE.Group(), geo = beast('dolphin').clone(), p = geo.attributes.position = geo.attributes.position.clone(); for (let i = 0; i < p.count; i++) { const z = p.getZ(i) + 0.15; p.setY(i, p.getY(i) - 0.17 * z * z); }      // (its back bent)
+    const o = { seed: [-9.9, 1.2, 56.6], radius: 5, dur: 2.4, hatch: 0.35 }, m = new THREE.Mesh(paintGeo(geo, o), washMat('delfin')); addHull(m, 1.2); g.add(m); g.rotation.order = 'YXZ'; g.scale.setScalar(1.15); scene.add(g);
+    const drops = [[0, 0.02, 0, 0.75, 0.07, 0.5], [0.55, 0.03, 0.2, 0.45, 0.06, 0.3], [-0.6, 0.03, -0.1, 0.5, 0.06, 0.32], ...Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * 2.5, r = 0.55 + (i % 3) * 0.3; return [Math.sin(a) * r, Math.cos(a) * r * 1.15, ((i * 5) % 7 - 3) * 0.08, 0.05 + (i % 4) * 0.018, 0.075 + (i % 4) * 0.02, 0.05]; })];
+    const f = new THREE.Mesh(paintGeo(tinted(drops.map(([x, y, z, a, h, d]) => [placed(BEAD, x, y, z, [a, h, d]), '#fbfeff', '#a9d8ea'])), o), washMat('delfin')); addHull(f, 1); scene.add(f);
+    const at = (u) => { const k = 2 * u - 1; g.position.set(-8.7 + k * 3.1, -1.15 + 2.75 * (1 - k * k), 56.6); g.rotation.set(k * 0.95, Math.PI / 2, 0); const e = Math.abs(k); f.position.set(-8.7 + Math.sign(k || 1) * 2.75, 0.04, 56.6); f.scale.setScalar(Math.max(0.001, 1.15 * Math.sqrt(e))); };
+    at(0.3); return { g, f, at };
+  })();
+
+  // the pictures of some words: what else takes its colour along, and from where they are seen
+  const set = (id, o) => Object.assign(orbs.find((q) => q.id === id), o), seen = (from, to, look, lookTo) => ({ from, to, look, ...(lookTo && { lookTo }) });
+  for (const [id, ...also] of [['plaza', 'pijesak', 'suncobran', 'peskir', 'lezaljka'], ['citati', 'knjiga', 'sesir', 'peskir', 'suncobran'], ['spavati', 'peskir', 'suncobran'], ['suncati', 'lezaljka', 'suncobran'], ['roniti', 'maska', 'peraje'], ['spasilac', 'pojas'], ['odbojka', 'skakati'], ['jedriti', 'jedrilica', 'jedro'], ['restoran', 'sto', 'tanjir', 'casa', 'limunada', 'salata'], ['hotel', 'balkon', 'bazen'], ['sest', 'palma'], ['luka', 'mol', 'jahta', 'brod'], ['mol', 'luka']]) set(id, { also });
+  set('luka', { shot: 'wide', wideView: seen([-64, 28, 64], [-68, 26, 60], [-70, 1, 13]) });      // (the basin with its boats, between quay and pier)
+  set('mol', { shot: 'wide', wideView: seen([-82, 24, -10], [-80, 22, -6], [-58, 0, 38]) });      // (from the shore out to its end in the sea: a bridge would go on)
+  set('jedriti', { shot: 'wide', wideView: seen([-45.5, 6.6, 55.5], [-43.4, 5.6, 54.2], [-32, 3.5, 46]) });
+  set('hotel', { shot: 'wide', wideView: seen([36, 24, 20], [32, 23, 22], [6, 8, -20]) });
+  set('sest', { shot: 'wide', wideView: seen([-38, 15.5, 39], [-35, 14.5, 40], [2, 3.4, 2.4]) });
+  set('cempres', { shot: 'wide', wideView: seen([62, 14, 2], [60, 13.4, 1], [50, 8.8, -25]) });
+  set('ulica', { shot: 'wide', wideView: seen([-13.4, 11.4, 0.5], [-14.4, 10.9, -1.5], [-20.2, 6.4, -22]) });      // (over the palms)
+  set('svjetionik', { view: seen([-2.8, 24.3, 98.8], [-7.4, 22.5, 96.5], [-58, 10.8, 62]) });
+  set('odbojka', { view: seen([20, 7.4, 27.8], [21.5, 6.8, 26.8], [24, 2.0, 16]) });
+  set('suncati', { shot: 'wide', wideView: seen([-22.4, 4.2, 18.9], [-22.4, 4.2, 18.4], [-22.2, 2.3, 9.6]) });      // (from the shore: the two on their loungers, the parasol between them)
+  set('lezaljka', { view: seen([0.7, 4.3, 13.8], [-0.2, 3.8, 13.1], [-3.4, 1.75, 10.3]) });      // (one of them, whole)
+  set('roniti', { view: seen([37.6, 3.2, 35], [39.8, 3.0, 36.4], [42.4, 0.1, 29.6]) });
+  set('bova', { view: seen([-15.8, 2.6, 41.6], [-15, 2.4, 41], [-8.4, 0.4, 37.2]) });      // (along their line)
+  set('delfin', { view: seen([-12, 3.9, 45.8], [-10.8, 3.5, 47.2], [-9.8, 1.1, 57]) });
+  set('sljunak', { at: V(15.3, 3.4, 17.3), near: { p: [15.3, 1.3, 17.3], r: 4.8 }, view: seen([14.2, 4.6, 22.6], [15, 3.6, 21.2], [15.3, 0.8, 17.4]) });
+  set('maslina', { view: seen([-29.6, 13.8, -23], [-30.6, 12.8, -24.8], [-36, 9.8, -34]) });
+  set('razglednica', { view: seen([-13.6, 5.0, 1.5], [-13.2, 4.8, 0.7], [-16, 3.85, -1.5]) });
+  set('nar', { view: seen([-20.8, 11.4, -25.8], [-21.6, 10.8, -27], [-25, 8.9, -34]) });
+  set('lubenica', { at: V(-30.35, 4.9, -2.0), view: seen([-27.9, 4.7, 0.9], [-28.3, 4.35, 0.2], [-29.75, 3.72, -1.6]) });      // (the bird behind the slices, not on them)
+
   // Register paint sources for every orb tag & sky/sun
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();
   tag('sky').source = sunPos.clone();
@@ -993,6 +1104,7 @@ export function buildNeumWorld(scene) {
     people,
     animals: [],
     neuAnimals,
+    leaper,
     clouds,
     smoke: [],
     start: V(0, PROM_Y + 0.85, 3.7),

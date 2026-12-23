@@ -1,6 +1,6 @@
 // Jahorina (winter): map module, 26 s alpenglow finale, moving chairlift & snow groomer, snowfall, and mountain sounds.
 import { Vector3 } from 'three';
-import { buildJahorinaWorld, jahorinaGroundY, PLATEAU_Y } from './jahorina-world.js';
+import { buildJahorinaWorld, dress, pose, jahorinaGroundY, PLATEAU_Y } from './jahorina-world.js';
 import { WORDS, ORDER, CULTURE } from './jahorina-words.js';
 import { createWinterSnow } from '../winter-snow.js';
 import art from '../../assets/journal-jahorina.webp';
@@ -34,6 +34,9 @@ function updateMountain(dt, time, life, ctx) {
   const { world, audio, running, nearGain } = ctx;
   const alive = life > 0.5;
   world.movers.length = 0;
+  if (!world.flakes && ctx.people) { world.flakes = dress(ctx.people.list); world.pose = pose(ctx.people.list); }
+  world.pose?.(dt, time, alive, ctx.asked?.id);      // (the skaters' stride, the woodcutter's axe)
+  if (alive) world.flakes?.forEach((f, i) => { f.m.position.y = 2.1 - ((time * 0.22 + 2.1 - f.y) % 2); f.m.rotation.y = Math.sin(time * 0.9 + i) * 0.5; });      // (the snow round the man who is cold)
 
   // Chairlift seats gliding smoothly up & down Ogorjelica once awake
   // (round the whole loop: up one side, round the top wheel, down the other, round the bottom wheel; the skiers ride it, see jahorina-world.js)

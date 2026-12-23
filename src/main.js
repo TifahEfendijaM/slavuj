@@ -19,6 +19,7 @@ import * as platform from './platform.js';
 import * as cards from './cards.js';
 import { swatch } from './swatches.js';
 import { hint } from './hint.js';
+import { reduced } from './sketch.js';
 import { showGuide, hideGuide } from './guide.js';
 import { createCoach } from './coach.js';
 import { fadeCut } from './wipe.js';
@@ -79,10 +80,11 @@ let live = false, behind = 0, nth = 0;      // (behind: how long the journal has
 
 // the canvas always fills the screen by its own style (index.html); the picture follows whatever size it actually has, so a phone
 // browser changing its bars or the safe areas (as after the journal opens) never leaves empty strips at the sides
+let viewW = 1, viewH = 1;
 function resize() {
   const r = renderer.domElement.getBoundingClientRect(), w = Math.max(1, Math.round(r.width || innerWidth)), h = Math.max(1, Math.round(r.height || innerHeight)), px = sharp(Math.min(devicePixelRatio, 2));
   renderer.setPixelRatio(px); renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix(); setResolution(w, h, px); brush.resize(w, h, px);
+  camera.aspect = w / h; camera.updateProjectionMatrix(); setResolution(w, h, px); brush.resize(w, h, px); viewW = w; viewH = h;
 }
 addEventListener('resize', resize); visualViewport?.addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 300));
 if (window.ResizeObserver) new ResizeObserver(resize).observe(renderer.domElement);
@@ -149,7 +151,8 @@ function grabFrame() {
     from = c; at = [0, 0, w, h];
   }
 }
-const paint = (name, instant) => { const t = tag(name); t.painted = true; if (instant) t.uT.value = 1e5; else { t.uT.value = 0; painting.add(t); } };
+const paint = (name, instant, haste = 1) => { const t = tag(name); t.painted = true; t.haste = haste; if (instant) t.uT.value = 1e5; else { t.uT.value = 0; painting.add(t); } };
+const unpaint = (name) => { const t = tag(name); t.painted = false; t.uT.value = -1e4; painting.delete(t); };
 
 // ---------- orbs ----------
 // (how they look, and the golden lily, the landing ring, the bird's shadow and all the drops and feathers: src/fx.js)
@@ -195,8 +198,8 @@ if (byId.sat && byId.pola) {
 }
 
 // ---------- state ----------
-let state = 'play';           // play | words | cutscene | journal | finale
-let started = false, locked = false, noLock = false, paused = false, singing = false, time = 0, cut = null, fin = null, current = null;
+let state = 'play';           // play | cutscene (a word's scene) | words (the question in it) | journal | finale
+let started = false, locked = false, noLock = false, paused = false, singing = false, time = 0, cut = null, fin = null;
 let toast = '', toastT = 0, freeSingT = 0, singTok = 0, nextCheer = 0;
 const inp = { dx: 0, dy: 0, turn: 0, tilt: 0, walk: 0, flap: false, dive: false, takeoff: false, pointer: null };
 const STILL = { ...inp };      // (nothing is pressed)
@@ -319,6 +322,9 @@ $('pause').addEventListener('click', (e) => { if (!e.target.closest('.rare') && 
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas; if (!locked) unlockedAt = performance.now();
   if (locked) { had = true; paused = false; loose = false; refusals = 0; clearTimeout(waiting); } else if (started && state === 'play' && !noLock) { paused = true; escAt = unlockedAt; }
+  // Esc while the word is only being shown. (A moment later: whoever has gone to another window or tab, which the page hears a little after this, finds the question open.
+  // refusals: if the browser will not give the mouse back so soon, it is flown on with a free one, and not to the pause card)
+  else if (state === 'cutscene' && !cut?.open) { escAt = unlockedAt; refusals = 1; setTimeout(() => { if (document.hasFocus()) closeWords(); }, 50); }
 });
 document.addEventListener('pointerlockerror', refused);
 document.addEventListener('mousemove', (e) => {
@@ -345,11 +351,13 @@ addEventListener('keydown', (e) => {
     if (code === 'KeyJ' || code === 'Tab') openJournal();
     if (code === 'KeyF') { audio.chirp(); freeSingT = 0.35; }
   } else if (state === 'words') {
-    if (code === 'Escape' || code === 'KeyE') closeWords();
+    if (code === 'Escape' || (code === 'KeyE' && learn.readable())) closeWords();
     const n = /^(?:Digit|Numpad)([1-4])$/.exec(code); if (n) pick(n[1] - 1);
   } else if (state === 'journal') {
     if ($('card').classList.contains('off') && ['Escape', 'KeyJ', 'Enter'].includes(code)) closeJournal();      // (the keys of the open book and of its pictures: src/learn.js)
-  } else if (code === 'Enter') skipScene();
+  } else if (code === 'Enter' || (code === 'KeyE' && cut && !cut.won)) skipScene();
+  else if (code === 'Escape' && !cut?.won && !locked) closeWords();
+  else if (code === 'Space' && cut?.ending && !cut.won) hop = true;
 });
 // on a phone: the touch controls (src/touch.js) and the texts that name keys say what to tap instead
 const touch = isTouch ? setupTouch(inp, {
@@ -373,17 +381,14 @@ let busy = false;
 const picOf = (id, live) => (id === FIN.word && BUNDLED[id]) || pics[id] || BUNDLED[id] || (live ? snapshot(id) : '');
 // how all the learning moments look and move: src/learn.js
 const learn = createLearn({ M, audio, touch: !!touch, picture: picOf, onPick: (i) => pick(i), onClose: () => { if (state === 'words') closeWords(); } });
-function openWords(o) { current = o; state = 'words'; document.exitPointerLock?.(); audio.uiOpen(); hideLearn(); learn.ask(o.w, o.struck); }
-function closeWords() { if (busy) return; state = 'play'; learn.putAway(); audio.uiClose(); resume(); }
 async function pick(i) {
-  const o = current;
-  if (busy || state !== 'words' || !o || o.struck.has(i) || i >= o.w.choices.length) return;
+  if (busy || state !== 'words' || !cut) return; const o = cut.o; if (o.struck.has(i) || i >= o.w.choices.length) return;
   const word = o.w.choices[i], right = word === o.w.word;
   busy = singing = true; learn.sing(i); audio.unlock();
-  if (right && !noLock) lock();                  // take the mouse back while we still have the click
+  if (right) { learned(o, false); if (!noLock) lock(); }      // (take the mouse back while we still have the click)
   await audio.speak(word);                       // the answer only shows once the bird has chirped it
   singing = false;
-  if (right) { audio.underline(0.45); await learn.right(i); busy = false; startCutscene(o); }
+  if (right) { audio.underline(0.45); await learn.right(i); busy = false; finishScene(); }
   else { o.struck.add(i); audio.scribble(0.32); learn.wrong(i); busy = false; }
 }
 
@@ -541,7 +546,7 @@ function goNear(o, s, birds) {
     const way = (from) => !inside(from, 0.15) && clear(from, to, 0) && [0.3, 0.6, 0.85].every((e) => !inside(from.clone().lerp(to, e), 0.15) && !birds.some((b) => from.clone().lerp(to, e).distanceTo(b) < 0.75));
     // from where the scene begins anyway; too far round for one sweep: it begins over there; nothing else free: straight up to it
     const over = s.lookFrom.clone().addScaledVector(dirOf(a + off, Math.max(el, 0.3)), far), start = [Math.abs(off) <= 1.2 && s.from, !s.set && !blocked(over, s.lookFrom, s.r) && !birds.some((b) => blocked(over, b, 0.7)) && over, at(a + off, el, dist * 3), at(a + off, el, dist * 2)].find((f, i) => f && way(f));
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;      // (whoever wants less motion is there from the beginning, and only drifts a little)
+    const calm = reduced();      // (whoever wants less motion is there from the beginning, and only drifts a little)
     if (start) return { ...s, from: calm ? to : start, to, drift, lookFrom: !calm && (start === s.from || start === over) ? s.lookFrom : c, lookTo: c, near: true, thing: th };
   }
   return s;
@@ -598,9 +603,9 @@ function visibleSplit(o, bird) {
   for (const sub of t.subs) (seen(sub.box.getCenter(V(0, 0, 0))) ? vis : rest).push(sub);
   if (!t.split) {      // their colouring: the ones in view start at once, the rest just after the cut
     t.split = true; let mesh = null; scene.traverse((m) => { if (!mesh && m.isMesh && m.material?.uniforms?.uT === t.uT && m.geometry.attributes.aAni) mesh = m; });
-    const an = mesh.geometry.attributes.aAni; let nearEnd = 0, end = 0;
-    for (const sub of t.subs) { const first = vis.includes(sub); for (const [v0, cnt] of sub.ranges) for (let i = v0; i < v0 + cnt; i++) { const dl = first ? Math.min(an.getY(i), 0.4) : Math.max(an.getY(i), 2.9); an.setY(i, dl); end = Math.max(end, dl + an.getZ(i)); if (first) nearEnd = Math.max(nearEnd, dl + an.getZ(i)); } }
-    an.needsUpdate = true; t.nearEnd = nearEnd; t.end = end;
+    const an = mesh.geometry.attributes.aAni; let end = 0;
+    for (const sub of t.subs) { const first = vis.includes(sub); for (const [v0, cnt] of sub.ranges) for (let i = v0; i < v0 + cnt; i++) { const dl = first ? Math.min(an.getY(i), 0.4) : Math.max(an.getY(i), 2.9); an.setY(i, dl); end = Math.max(end, dl + an.getZ(i)); } }
+    an.needsUpdate = true; t.end = end;
   }
   let shots;
   if (!rest.length) shots = [closeShot(o, bird, C.closeDuration)];
@@ -613,7 +618,7 @@ function visibleSplit(o, bird) {
   splits.set(key, shots); return shots;
 }
 function shotsFor(o, bird, real) {
-  const d = o.def, C = S.cutscene;
+  const d = o.def, C = S.cutscene, wide = (v, dur) => (v ? { from: V(...v.from), to: V(...v.to), lookFrom: V(...v.look), lookTo: V(...(v.lookTo || v.look)), dur, wide: true } : wideShot(o, dur));
   if (d.visibleFirst) return visibleSplit(o, bird);
   // view: a set first shot (where the automatic camera's view would be blocked)
   const first = (dur) => goNear(o, d.view ? { from: V(...d.view.from), to: V(...d.view.to), lookFrom: V(...d.view.look), lookTo: V(...d.view.look), dur, c: V(...d.view.look), r: 0.5, set: true } : closeShot(o, bird, dur), [bird, real].filter(Boolean));
@@ -621,26 +626,37 @@ function shotsFor(o, bird, real) {
   if (M.id === 'mostar' && d.id === 'rijeka') return [{ from: V(7, 20, 70), to: V(-4, 32, 86), lookFrom: V(1, 1, 26), lookTo: V(0, 4, 0), dur: C.wideDuration, wide: true }];
   if (d.shot === 'bridge') return [{ from: V(8.5, 6.5, 52), to: V(-8, 12, 46), lookFrom: V(0, 13, 0), lookTo: V(0, 13.5, 0), dur: 9.5, wide: true }];
   if (d.shot === 'close') return [first(C.closeDuration)];
-  if (d.shot === 'wide') return [d.wideView ? { from: V(...d.wideView.from), to: V(...d.wideView.to), lookFrom: V(...d.wideView.look), lookTo: V(...d.wideView.lookTo), dur: C.wideDuration, wide: true } : wideShot(o, C.wideDuration)];
+  if (d.shot === 'wide') return [wide(d.wideView, C.wideDuration)];      // (for a word that names a whole, like an orchard or a gorge: one near piece would show something else)
   // the rest is in one other small spot: a second close look there instead of a wide view from above
   if (d.second) { const s2 = d.second; return [first(4), s2.view ? { from: V(...s2.view.from), to: V(...s2.view.to), lookFrom: V(...s2.view.look), lookTo: V(...(s2.view.lookTo || s2.view.look)), dur: C.wideDuration - 4, c: V(...s2.view.look), r: 0.5, set: true } : closeShot({ id: '', def: { ...d, focus: V(...s2.focus), size: s2.size, front: s2.front } }, null, C.wideDuration - 4)]; }
-  const wv = d.wideView;      // a set wide view (a pan across the whole town, for something that is everywhere)
-  return [first(4), wv ? { from: V(...wv.from), to: V(...wv.to), lookFrom: V(...wv.look), lookTo: V(...wv.lookTo), dur: C.wideDuration - 4, wide: true } : wideShot(o, C.wideDuration - 4)];
+  return [first(4), wide(d.wideView, C.wideDuration - 4)];      // (wideView: a set one, a pan across the whole town, for something that is everywhere)
+}
+// The question waits in the first picture. So whatever colours there gets the time to finish, and what the next picture shows holds back until then
+// (at: seconds after the paint begins). A word with one wide picture has nothing to wait for
+const HOLD = 4.4, retimed = new Set();
+function retime(o, at) {
+  if (retimed.has(o.id)) return; retimed.add(o.id);
+  const of = new Map(); let least = 1e9; for (const n of o.def.tags) of.set(tag(n).uT, { t: tag(n), rest: false });
+  const all = new Map(); scene.traverse((m) => { const a = m.isMesh && m.geometry.attributes.aAni, g = a && of.get(m.material?.uniforms?.uT); if (g) all.set(a, g); });
+  for (const [a, g] of all) for (let i = 0; i < a.count; i++) if (a.getY(i) >= 1.6) { g.rest = true; least = Math.min(least, a.getY(i)); }      // (what colours at once begins within half a second, the rest after about two)
+  if (least > 1e8) return;
+  for (const [a, g] of all) if (g.rest) { for (let i = 0; i < a.count; i++) if (a.getY(i) >= 1.6) a.setY(i, a.getY(i) + at - least); a.needsUpdate = true; }
+  for (const g of of.values()) if (g.rest) g.t.end += at - least;
 }
 // groupPaint: each piece colours while its own close shot is on screen (the one by the orb in the first shot)
 function groupPaint(o) {
   const d = o.def, t = tag(d.tags[0]); if (t.grouped) return; t.grouped = true;
   let mesh = null; scene.traverse((m) => { if (!mesh && m.isMesh && m.material?.uniforms?.uT === t.uT && m.geometry.attributes.aAni) mesh = m; });
-  const an = mesh.geometry.attributes.aAni, P = S.cutscene.paintDelay; let end = 0, nearEnd = 0;
+  const an = mesh.geometry.attributes.aAni, P = S.cutscene.paintDelay; let end = 0;
   for (const sub of t.subs) {
     const c = sub.box.getCenter(V(0, 0, 0)), k = d.groups.findIndex((gr) => Math.hypot(gr.focus[0] - c.x, gr.focus[2] - c.z) < gr.size + 2);
     for (const [v0, cnt] of sub.ranges) for (let i = v0; i < v0 + cnt; i++) {
       const dur = Math.min(an.getZ(i), 2), dl = k < 0 ? Math.min(an.getY(i), 0.4) : 4 - P + 2.8 * k + 0.3;
       an.setY(i, dl); an.setZ(i, k < 0 ? Math.min(an.getZ(i), 4 - P - 0.3) : dur);      // (each finishes before its shot ends)
-      end = Math.max(end, dl + an.getZ(i)); if (k < 0) nearEnd = Math.max(nearEnd, dl + an.getZ(i));
+      end = Math.max(end, dl + an.getZ(i));
     }
   }
-  an.needsUpdate = true; t.nearEnd = nearEnd; t.end = end;
+  an.needsUpdate = true; t.end = end;
 }
 // used from the console to check every orb's camera without playing through it
 function checkShots() {
@@ -676,64 +692,129 @@ function checkShots() {
   return out;
 }
 
-// ---------- colouring cutscene ----------
+// ---------- a word's scene, and the question in it ----------
+// First the thing itself: its orb bursts, the paint comes, the camera stays with it. Then the question opens beside it, and the picture
+// moves over to make room. The right answer writes the word under its painting, and what else the word names is coloured. Whoever closes
+// the question takes the colour away again: the word is still to be learned.
 const look = new THREE.Vector3();
-// Enter ends a colouring scene or the finale at once; everything it would have done is simply done
+// also (on a map's orb): pieces of other words without which the picture would show something else, like the engine and the other wagons for "train".
+// They colour along with it, twice as fast (their paint sets out late, for a scene of their own), and turn back to paper when its scene is over
+const guestsOf = (o) => (o.def.also || []).filter((n) => !tag(n).painted), HASTE = 2;
+// Enter does at once what is still to come: the thing is in colour and the question opens; after the answer the scene is over. The finale too
 function skipScene() {
   if (state === 'cutscene' && cut && !cut.ending) {
-    cut.started = true; for (const t of cut.o.def.tags) paint(t, true); if (cut.o.id === 'sat') hands.visible = true;
-    cut.snapped = true;
-    cut.o.vis.visible = false; cut.t = cut.dur; audio.stopSong(); singTok++; singing = false;
+    const c = cut, o = c.o; if (!c.started) audio.paintWash(1);
+    for (const t of o.def.tags) { paint(t, c.won || !c.more); if (!c.won && c.more) tag(t).uT.value = c.hold; } for (const n of c.guests) paint(n, true);
+    c.started = true; o.vis.visible = false; if (o.id === 'sat') hands.visible = true;
+    if (!c.won) { c.t = Math.max(c.t, c.ask); c.aside = 1; }
+    else { c.snapped = true; c.t = c.dur; audio.stopSong(); singTok++; singing = false; }
   } else if (state === 'finale' && fin && !fin.ending && fin.t < 25.5) {
     for (const n of ['sing', 'sky', 'photo', 'birds', 'city', 'murmur', 'jump']) fin.ev.add(n);
     fin.t = 26; audio.stopSong(); singing = false; audio.setLife({ wind: 1, water: 1, birds: true, city: true, murmur: 0.5 }); applyAlive();
   }
 }
 $('skip').addEventListener('click', skipScene);
-// a word learned by answering. It is kept as soon as its scene begins, so that closing the page in the middle loses nothing
+// a word learned by answering. It is kept as soon as it is answered, so that closing the page in the middle loses nothing
 // (tell: the account hears of it when the scene is over, and its golden note can be seen)
 function learned(o, tell) { for (const list of [save.done, save.learned]) if (!list.includes(o.id)) list.push(o.id); store(tell); }
-function startCutscene(o) {
-  state = 'cutscene'; hideLearn(); learned(o, false);
+function openWords(o) {
+  if (state !== 'play') return; state = 'cutscene'; hideLearn();
   fadeCut(() => {
-    document.body.classList.add('cine');
-    const shots = setShots(o, flight.pos), dur = shots.reduce((s, x) => s + x.dur, 0);
-    cut = { o, t: 0, dur, shots, started: false, home: o.def.at.clone() };
-    singing = true; audio.orbRelease(); audio.duckMusic(true); const tk = ++singTok;
-    audio.song(o.id, dur - 0.9).then(() => { if (tk === singTok) singing = false; });
+    document.body.classList.add('cine'); learn.lay(o.w, o.struck);
+    const shots = setShots(o, flight.pos), more = shots.length > 1, again = o.asked;      // (again: it was closed without an answer before. The orb has been seen bursting then)
+    if (more) retime(o, HOLD); else if (o.def.shot === 'wide') retime(o, 0.3);
+    // t: where the scene is, ask: when the question opens, dur: when all is over (once it is answered), late: how much longer than planned the first picture stood,
+    // hold: how far the paint gets in the first picture, if another one follows
+    cut = { o, shots, more, guests: guestsOf(o), haste: HASTE, hold: more ? HOLD - 0.02 : 0, length: shots.reduce((s, x) => s + x.dur, 0), t: again ? 1.2 : 0, ask: (again ? 2.6 : S.cutscene.ask) + (o.def.shot === 'wide' ? 0.8 : 0), dur: Infinity, late: 0, pace: 1, aside: 0, since: 0, home: o.def.at.clone() };
+    audio.duckMusic(true); if (early) closeWords(); else if (!again) audio.orbRelease(); early = false;
   });
 }
+function ask() { cut.open = cut.o.asked = true; state = 'words'; document.exitPointerLock?.(); audio.uiOpen(); audio.duckMusic(false); learn.ask(); }
+let early = false, hop = false;      // (closed again before its scene had begun, while the brush was over the page; and Space pressed while it closes: off it flies)
+function closeWords() {
+  const c = cut; if (!c && state === 'cutscene') early = true; if (busy || !c || c.won || c.ending) return;
+  c.ending = true; state = 'cutscene'; learn.putAway(); audio.stopWash(); audio.uiClose();
+  fadeCut(() => { leaveScene(); for (const t of c.o.def.tags) unpaint(t); if (c.o.id === 'sat') hands.visible = false; c.o.vis.visible = true; c.o.grow = 0; resume(); if (hop) inp.takeoff = true; hop = false; });
+}
+// the right answer has been given
+function finishScene() {
+  const c = cut; c.won = true; state = 'cutscene';
+  if (c.more) { c.late = Math.max(0, c.t + 1.5 - c.shots[0].dur); c.dur = c.length + c.late; }
+  else { c.snap = c.t + Math.max(0.9, paintEnd(c.o) + 0.4 - tag(c.o.def.tags[0]).uT.value); c.dur = Math.max(c.t + 3.6, c.snap + 1.4); }
+  audio.duckMusic(true); singing = true; const tk = ++singTok; audio.song(c.o.id, c.dur - c.t - 0.6).then(() => { if (tk === singTok) singing = false; });
+}
+function leaveScene() { for (const n of cut.guests) if (!orbs.some((x) => x.done && x.def.tags.includes(n))) unpaint(n); cut = null; singing = false; document.body.classList.remove('cine'); audio.duckMusic(false); moveOver(null, 0); camera.fov = S.camera.fov; camera.updateProjectionMatrix(); camSnap = true; state = 'play'; }
 function updateCutscene(dt) {
-  const c = cut, o = c.o; c.t += dt;
-  let seg = c.shots[0], t0 = 0;
-  for (const s of c.shots) { if (c.t < t0 + s.dur || s === c.shots[c.shots.length - 1]) { seg = s; break; } t0 += s.dur; }
-  c.seg = seg;
-  along(seg, c.t - t0, camera.position, look); camera.lookAt(look);
+  const c = cut, o = c.o, first = c.shots[0], asking = c.open && !c.won, P = S.cutscene.paintDelay;
+  // (while the question is open the camera only drifts on a little, and never to the end of its picture)
+  c.pace += ((asking ? 0.06 : 1) - c.pace) * k(asking ? 1.6 : 5, dt); c.t += dt * c.pace; if (asking) c.t = Math.min(c.t, first.dur - (c.more ? 0.1 : 3.6));
+  let seg = first, t0 = 0, end = first.dur + c.late; for (const s of c.shots.slice(1)) if (c.t >= end) { seg = s; t0 = end; end += s.dur; }
+  c.seg = seg; along(seg, c.t - t0, camera.position, look); camera.lookAt(look);
   if (camera.fov !== S.cutscene.fov) { camera.fov = S.cutscene.fov; camera.updateProjectionMatrix(); }
   // the orb rises, trembles and bursts, its light brings the paint, and drops fly from the wet edge as it spreads (src/arrive.js)
-  effects.colouring(c, snapTime(o, c.dur)); if (c.t >= S.cutscene.paintDelay) o.vis.visible = false;
-  if (!c.started && c.t >= S.cutscene.paintDelay) { c.started = true; for (const t of o.def.tags) paint(t); audio.paintWash(4.5); if (o.id === 'sat') hands.visible = true; }
-  if (!c.snapped && c.t >= snapTime(o, c.dur)) { c.snapped = true; if (o.def.shot !== 'combo') snapId = o.id; }
-  learn.title(o.w, c.t - S.cutscene.paintDelay);      // the word is written under its painting
-  if (c.t >= c.dur && !c.ending) {
-    c.ending = true;
-    fadeCut(() => {
-      cut = null; singing = false; document.body.classList.remove('cine'); audio.duckMusic(false);
-      camera.fov = S.camera.fov; camera.updateProjectionMatrix(); camSnap = true; state = 'play';
-      finishOrb(o);
-    });
-  }
+  effects.colouring(c);
+  if (!c.started && !c.ending && c.t >= P) { c.started = true; o.vis.visible = false; for (const t of o.def.tags) paint(t); for (const n of c.guests) paint(n, false, HASTE); audio.paintWash(4.5); if (o.id === 'sat') hands.visible = true; }
+  if (c.more && seg === first) for (const n of o.def.tags) { const t = tag(n); t.uT.value = Math.min(t.uT.value, c.hold); }      // (what the next picture shows is not coloured behind the question)
+  if (c.ending) return;
+  if (!c.open && c.t >= c.ask) ask();
+  if (reduced()) c.aside = +(seg === first); else c.aside = clamp(c.aside + (c.t >= c.ask - 0.2 && !c.won ? dt : -dt) / 0.7, 0, 1);      // (whoever wants less motion has the room for the question from the beginning)
+  moveOver(c, smooth(c.aside)); if (!c.won) return;
+  c.since += dt; learn.title(o.w, c.since - 0.2);      // the word is written under its painting
+  if (c.t >= c.snap && !c.snapped) { c.snapped = true; if (o.def.shot === 'combo') { /* (taken when all is over, below) */ } else if (c.aside) keepPic(o.id, snapshot(o.id)); else snapId = o.id; }
+  if (c.t >= c.dur) { c.ending = true; fadeCut(() => { if (o.def.shot === 'combo') keepPic(o.id, snapshot(o.id)); leaveScene(); finishOrb(o); }); }      // (its photo while the neighbours that colour along are still in colour)
 }
-// the journal photo is taken once everything this word colours has finished colouring
-const paintEnd = (o) => Math.max(0, ...o.def.tags.map((t) => tag(t).end || 4.6));      // (the clock hands and the diver colour on their own, within 4.6 s)
-// in a scene with a close look and then a wide one, the colour often reaches the first object only after the cut: its photo is
-// taken when all is done (finishOrb), and the drops have left the first picture by then
-const nearEnd = (o) => Math.max(0, ...o.def.tags.map((t) => tag(t).nearEnd ?? tag(t).end ?? 4.6));
-const snapTime = (o, dur) => o.def.shot === 'combo' ? Math.min(S.cutscene.paintDelay + nearEnd(o) + 0.2, 3.8) : Math.min(S.cutscene.paintDelay + paintEnd(o) + 0.4, dur - 0.2);
+// The question's sheet takes a part of the window. So the picture moves over (n: how far, 0 to 1), until what the word colours lies well in the part
+// that is left, and it gets a little smaller where that is not enough
+function moveOver(c, n) {
+  if (n > 0 && (c.room?.w !== viewW || c.room.h !== viewH)) c.room = roomFor(c);      // (worked out again if the window changes)
+  if (n > 0 && c.room) { camera.zoom = 1 + (c.room.zoom - 1) * n; camera.setViewOffset(viewW, viewH, c.room.x * n, c.room.y * n, viewW, viewH); }
+  else if (camera.view?.enabled) { camera.zoom = 1; camera.clearViewOffset(); }
+}
+const stage = new THREE.PerspectiveCamera(), join = (a, b) => [Math.min(a[0], b[0]), Math.max(a[1], b[1]), Math.min(a[2], b[2]), Math.max(a[3], b[3])];
+// how far a piece of a word reaches in that picture (left, right, top, bottom, how much of it is in there): by its box, or exactly, to its very tips
+const _vp = new THREE.Matrix4(), _h = new THREE.Vector4();
+function reach(n, { box: { min: a, max: b }, ranges }, exact) {
+  const pos = exact && ranges.length && tag(n).mesh.geometry.attributes.position, r = [1e9, -1e9, 1e9, -1e9, 0]; let all = 0;
+  const add = (x, y, z) => { all++; const { w } = _h.set(x, y, z, 1).applyMatrix4(_vp); if (w < 0.2) return; x = _h.x / w; y = _h.y / w; if (Math.abs(x) < 1 && Math.abs(y) < 0.9) r[4]++; x = (1 + x) / 2 * viewW; y = (1 - y) / 2 * viewH; r[0] = Math.min(r[0], x); r[1] = Math.max(r[1], x); r[2] = Math.min(r[2], y); r[3] = Math.max(r[3], y); };
+  if (pos) for (const [v0, cnt] of ranges) for (let i = v0, by = Math.ceil(cnt / 900); i < v0 + cnt; i += by) add(pos.getX(i), pos.getY(i), pos.getZ(i)); else for (let i = 0; i < 8; i++) add(i & 1 ? a.x : b.x, i & 2 ? a.y : b.y, i & 4 ? a.z : b.z);      // (somebody who moves has only a box)
+  r[4] /= all; return r;
+}
+function roomFor(c) {
+  const s = c.shots[0], d = c.o.def, own = [[], []], every = [[], []], add = (p, guest) => { p.project(stage); if (p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 0.8) for (const l of guest ? [every] : [own, every]) { l[0].push((1 + p.x) / 2 * viewW); l[1].push((1 - p.y) / 2 * viewH); } };
+  stage.fov = S.cutscene.fov; stage.aspect = viewW / viewH; stage.updateProjectionMatrix(); along(s, c.ask + 0.5, stage.position, _t); stage.lookAt(_t); stage.updateMatrixWorld(); _vp.multiplyMatrices(stage.projectionMatrix, stage.matrixWorldInverse);
+  if (!effects.places(c, c.hold || 9, add)) return null;
+  learn.fit(); const at = learn.place(), bar = viewH * 0.11, m = Math.min(viewW, viewH) * 0.04, right = at.beside ? at.left : viewW, low = at.beside ? viewH - bar : at.top;      // (free: from the left to right, from the upper bar to low)
+  const W = right - 2 * m, H = low - bar - 2 * m, fit = (r) => Math.min(W / (r[1] - r[0]), H / (r[3] - r[2])), mid = [viewW * 0.35, viewW * 0.65, viewH * 0.35, viewH * 0.65];
+  // what lies farthest out on each side does not count: a piece or two of it may stand far off
+  const span = (l) => l.flatMap((v) => (v.sort((a, b) => a - b), [v[Math.floor(v.length * 0.05)], v[Math.floor(v.length * 0.95)]]));
+  let it, all, least = !at.beside ? 0.5 : d.shot === 'wide' ? 0.6 : 0.72;
+  if (s.near) { const f = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(stage.fov) / 2), r = s.thing.r / stage.position.distanceTo(s.thing.c) * f, q = s.thing.c.clone().project(stage), x = (1 + q.x) / 2 * viewW, y = (1 - q.y) / 2 * viewH; it = all = [x - r, x + r, y - r, y + r]; }      // (a small thing the camera has gone up to: just that)
+  else {
+    const pieces = d.tags.flatMap((n) => tag(n).subs.map((p) => ({ n, p }))), area = (r) => (r[1] - r[0]) * (r[3] - r[2]), core = own[0].length >= 8 && span(own);
+    const partOf = (r) => { const w = Math.min(r[1], core[1]) - Math.max(r[0], core[0]), h = Math.min(r[3], core[3]) - Math.max(r[2], core[2]); return w > 0 && h > 0 && w * h > Math.min(area(r), area(core)) / 2; };
+    if (/^How many/.test(c.o.w.q || c.o.w.prompt || '')) { it = pieces.map(({ n, p }) => reach(n, p, true)).reduce(join); least = 0.2; }      // (what is to be counted has to be in the picture to the last piece)
+    else if (core) { it = core; for (const { n, p } of pieces) if (partOf(reach(n, p))) { const r = reach(n, p, true); if (r[4] > 0.5 && partOf(r)) it = join(it, r); } }      // (but a tower counts to the tip of its spire)
+    // hardly any of it is to be seen: the window is narrower than the one its view was made for. Then what is nearest to it, and as many more as there is room for
+    else for (const r of pieces.map(({ n, p }) => reach(n, p)).filter((r) => r[1] > r[0] && (r[4] > 0.5 || !at.beside)).sort((p, q) => Math.hypot(p[0] + p[1] - viewW, p[2] + p[3] - viewH) - Math.hypot(q[0] + q[1] - viewW, q[2] + q[3] - viewH))) { const both = it ? join(it, r) : r; if (it && fit(both) < 0.6) break; it = both; if (r[4] < 0.5) least = 0.2; }
+    it ||= mid; all = d.also && every[0].length >= 8 ? join(it, span(every)) : it;
+  }
+  // The picture gets smaller for all that colours, but only so much. What still has no room then is left out: first of the other words' pieces, and of the
+  // word's own as little as may be (two deckchairs far apart: one of them is shown, and not the sand between them)
+  const zoom = clamp(fit(all), least, 1), hold = (k, room, v) => {
+    const a = all[k], b = all[k + 1], p = it[k], q = it[k + 1]; if (b - a <= room) return [a, b]; if (q - p <= room) { const l = clamp((a + b - room) / 2, q - room, p); return [l, l + room]; }
+    let l = (p + q - room) / 2, most = 0; for (const from of [l, ...v.map((x) => clamp(x - room * 0.04, p, q - room))]) { let n = 0; for (const x of v) if (x > from && x < from + room) n++; if (n > most * 1.1) { most = n; l = from; } }
+    return [l, l + room];
+  };
+  const [x0, x1] = hold(0, W / zoom, own[0]), [y0, y1] = hold(2, H / zoom, own[1]), now = (a, b, full) => full / 2 + ((a + b - full) / 2) * zoom, x = now(x0, x1, viewW), y = now(y0, y1, viewH);
+  const put = (half, a, b, wish) => (half * 2 > b - a - 2 * m + 1 ? (a + b) / 2 : clamp(wish, a + m + half, b - m - half));
+  return { w: viewW, h: viewH, zoom, x: x - put((x1 - x0) / 2 * zoom, 0, right, at.beside ? Math.min(x, right * 0.6) : x), y: y - put((y1 - y0) / 2 * zoom, bar, low, at.beside ? y : (bar + low) / 2) };
+}
+// the journal photo is taken once everything this word colours has finished colouring. (Of a scene with more than one picture when all is over: updateCutscene)
+const paintEnd = (o) => Math.max(0, ...o.def.tags.map((t) => tag(t).end || 4.6), ...(o.def.also || []).map((t) => (tag(t).end || 4.6) / HASTE));      // (the clock hands and the diver colour on their own, within 4.6 s)
 function finishOrb(o) {
   o.done = true; o.alive = o.vis.visible = false; if (o.id === 'sat') hands.visible = true;
   audio.setMusic(0.2 + 0.6 * (save.done.length / orbs.length));      // (it grows richer as the town fills with colour)
-  learned(o, true); if (o.def.shot === 'combo') keepPic(o.id, snapshot(o.id));
+  learned(o, true);
   showLearn(o.id, renderJournal(o.id));
   const n = refreshOrbs(true);
   const last = TEXT.last && byId[TEXT.last.id];
@@ -757,7 +838,8 @@ function renderJournal(newId) {
 // fallback when a word has no stored photo (its scene was skipped): the same camera, taken now
 function snapshot(id) {
   if (!(canvas.width > 0)) return '';
-  const keep = { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov }, vis = bird.root.visible;
+  const keep = { p: camera.position.clone(), q: camera.quaternion.clone(), fov: camera.fov, zoom: camera.zoom, over: !!camera.view?.enabled }, vis = bird.root.visible;
+  camera.zoom = 1; if (keep.over) camera.view.enabled = false;
   let from, to;
   if (id === FIN.word) { from = FIN.photo.from; to = FIN.photo.to; }
   else { const sh = setShots(byId[id])[0], e = sh.near ? 1 : 0.7; from = sh.from.clone().lerp(sh.to, e); to = sh.lookFrom.clone().lerp(sh.lookTo, e); }
@@ -767,7 +849,7 @@ function snapshot(id) {
   brush.draw(scene, camera);
   for (const o of shown) o.vis.visible = true; effects.show(true);
   const data = grabFrame();
-  camera.position.copy(keep.p); camera.quaternion.copy(keep.q); camera.fov = keep.fov; camera.updateProjectionMatrix(); bird.root.visible = vis;
+  camera.position.copy(keep.p); camera.quaternion.copy(keep.q); camera.fov = keep.fov; camera.zoom = keep.zoom; if (keep.over) camera.view.enabled = true; camera.updateProjectionMatrix(); bird.root.visible = vis;
   return data;
 }
 const showCard = learn.card;
@@ -792,7 +874,7 @@ function diverInWater() {   // the bird cannot swim or fly through him
 }
 function applyAlive() { paint('sky', true); paint('sun', true); for (const t of FIN.paints || []) paint(t, true); shared.uSun.value = 1; shared.uLife.value = 1; audio.setMusic(0.9, true); if (diver) { diver.swimAt(V(0, 0, 10.2)); diverInWater(); } wake(); people.applaud(); M.onAlive?.(ctx()); }
 // what a map's own finale and awakening code gets to work with
-const ctx = () => ({ scene, world, people, audio, fx, splashFx, time, paint, flight, camera, V, running: live, nearGain });
+const ctx = () => ({ scene, world, people, audio, fx, splashFx, time, paint, flight, camera, V, running: live, nearGain, asked: cut && !cut.won ? cut.o : null });      // (asked: the orb whose word is shown and not yet answered)
 if (save.finale) applyAlive();
 const FIN_SHOTS = FIN.shots;
 function startFinale() {
@@ -936,7 +1018,7 @@ const clock = new THREE.Clock();
 function frame() { const dt = clock.getDelta(); pace(dt * 1000, live && !document.hidden); tick(Math.min(dt, 0.05)); requestAnimationFrame(frame); }
 function tick(dt) {
   time += dt; shared.uTime.value = time; shared.uFlow.value += dt * shared.uLife.value;
-  for (const t of painting) t.uT.value += dt;
+  for (const t of painting) t.uT.value += dt * t.haste;
   for (const n in tags) { const t = tags[n]; if (t.fadeLine) { const op = clamp(1 - (t.uT.value - 2.5) / 3, 0, 1); t.fadeLine.visible = op > 0.01; t.fadeLine.material.opacity = op; } }
   inp.turn = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0);
   inp.tilt = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0);
@@ -1000,7 +1082,7 @@ function tick(dt) {
 
   effects.update(dt);
 
-  updateHint(); updateGuide(running && !cut && !fin && !save.finale); $('skip').classList.toggle('off', !((cut && !cut.ending) || (fin && !fin.ending && fin.t < 25.5)));
+  updateHint(); updateGuide(running && !cut && !fin && !save.finale); $('skip').classList.toggle('off', !((cut && !cut.ending && state === 'cutscene') || (fin && !fin.ending && fin.t < 25.5)));
   behind = state === 'journal' ? behind + dt : 0; if (behind < 0.7 || !(++nth & 3)) brush.draw(scene, camera);      // (hardly any of the town shows beside the open journal: every fourth picture is enough)
   if (snapId) { keepPic(snapId, grabFrame()); snapId = null; }
 }
@@ -1010,13 +1092,13 @@ requestAnimationFrame(() => requestAnimationFrame(cards.ready));      // the tow
 
 // for testing from the console
 window.__game = { renderer, scene, flight, inp, keys, mouse, bird, orbs, byId, world, camera, S, tags, shared, diver, fleur, audio,
-  get state() { return state; }, get paused() { return paused; }, get noLock() { return noLock; },
+  get state() { return state; }, get paused() { return paused; }, get noLock() { return noLock; }, get cut() { return cut; },
   start() { started = true; noLock = true; cards.leaveStart(); $('hud').classList.remove('off'); refreshOrbs(false); showFleur(); },
   view(...a) { dbg = a.length ? a : null; },
   step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); },
   // writes this save's own journal photos into assets/photos/ (dev server only); returns the ids saved
   async exportPhotos() { const ids = []; for (const [id, d] of Object.entries(pics)) if ((await fetch(photoQuery(id), { method: 'POST', body: d })).ok) ids.push(id); return ids; },
-  checkShots, shotsFor, thingOf, piecesOf, inside, blocked, people, skipScene, snapshot, showCard, skipToFinale, restartLevel, closeWords, openWords, pick, startCutscene, orbHere, openJournal, closeJournal, startFinale,
+  checkShots, shotsFor, thingOf, piecesOf, inside, blocked, people, skipScene, snapshot, showCard, skipToFinale, restartLevel, closeWords, openWords, pick, orbHere, openJournal, closeJournal, startFinale,
   finish(id) { const o = byId[id]; for (const t of o.def.tags) paint(t, true); finishOrb(o); },
   unpainted() { const used = new Set(orbs.flatMap((o) => o.def.tags)); return Object.keys(tags).filter((t) => !used.has(t) && !['bird', 'sky', 'sun'].includes(t)); },
 };

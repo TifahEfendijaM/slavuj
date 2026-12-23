@@ -44,8 +44,10 @@ export function createLearn({ M, audio, touch, picture, onPick, onClose }) {
   const wordsEl = $('words'), listEl = $('wordList');
   wordsEl.querySelector('.esc').innerHTML = `<button type="button" id="wclose" aria-label="Close"${touch ? '' : ' title="Close (Esc)"'}>${CROSS}</button>`;
   $('wclose').addEventListener('click', onClose);
-  listEl.addEventListener('click', (e) => { const s = e.target.closest('.say'), b = e.target.closest('.word'); if (performance.now() - askedAt < 350) return; if (s) listen(s, s.dataset.say); else if (b) onPick([...listEl.children].indexOf(b.parentElement)); });
-  hide(wordsEl, true); let askedAt = 0;      // (a second tap on "Open" lands on a word that nobody has read yet)
+  listEl.addEventListener('click', (e) => { const s = e.target.closest('.say'), b = e.target.closest('.word'); if (!readable()) return; if (s) listen(s, s.dataset.say); else if (b) onPick([...listEl.children].indexOf(b.parentElement)); });
+  hide(wordsEl, true); let askedAt = 0, rest = null;      // (a second tap on "Open" lands on a word that nobody has read yet)
+  // the mouse comes back where it vanished when the flight began, and an answer mostly lies there now: none lights up under it before it moves
+  addEventListener('mousemove', (e) => { if (!rest) rest = [e.clientX, e.clientY]; else if (Math.hypot(e.clientX - rest[0], e.clientY - rest[1]) > 2) wordsEl.classList.remove('still'); });
   // an ink stroke through a word, or the double line under it, drawn along its way: made for the word's own length
   function ink(txt, kind, drawn) {
     const W = txt.offsetWidth, r = random(hash(txt.textContent) + kind.length), line = (x0, x1, y, j, m = 5) => smoothPath(Array.from({ length: m }, (_, i) => [x0 + ((x1 - x0) * i) / (m - 1), y + (r() - 0.5) * j]), false);
@@ -56,18 +58,25 @@ export function createLearn({ M, audio, touch, picture, onPick, onClose }) {
   }
   const txtOf = (i) => listEl.children[i].querySelector('.txt');
   const asked = (w) => w.q || w.prompt || (w.hint ? w.hint + ' Which word is it?' : '');      // (Neum, Banja Luka, Jahorina and Tuzla call it prompt; Livno has a hint)
-  function ask(w, struck) {
+  // the sheet is laid out while the word's scene begins, unseen: so the picture knows how much room to leave (place), and it opens at once (ask)
+  function lay(w, struck) {
     const q = asked(w), long = /^(.*[.!:]) ([^.!:]*\?)$/.exec(q);      // "The white froth under the waterfall. Which word is it?": what it is about, then the question
     $('wsaid').textContent = ''; $('question').innerHTML = long ? `<span>${text(long[1])}</span> ${text(long[2])}` : text(q);
     listEl.innerHTML = w.choices.map((c, i) => `<div class="row" style="--i:${i}"><button type="button" class="word" aria-label="${text(c)}"><small aria-hidden="true">${i + 1}</small><span class="txt" lang="bs">${LIT}<span class="ink" data-w="${text(c)}">${text(c)}</span></span></button>${say(c)}</div>`).join('');
-    wordsEl.classList.remove('gone', 'busy', 'won'); wordsEl.style.removeProperty('--fit'); wordsEl.style.removeProperty('--tight'); hide(wordsEl, false);
-    // the widest word fills the line at most, and the whole sheet fits the window
-    const line = listEl.querySelector('.word'), free = line.offsetLeft + line.offsetWidth - parseFloat(getComputedStyle(line).paddingRight) - txtOf(0).offsetLeft, widest = Math.max(...w.choices.map((_, i) => txtOf(i).offsetWidth));
+    hide(wordsEl, true); wordsEl.classList.remove('gone', 'busy', 'won'); titled = null; titleEl.textContent = ''; fit();
+    w.choices.forEach((_, i) => { if (struck.has(i)) { const b = listEl.children[i].firstElementChild; b.classList.add('wrong'); b.disabled = true; b.setAttribute('aria-label', `${w.choices[i]}, not this one`); ink(txtOf(i), 'strike', true); } });
+  }
+  // the widest word fills the line at most, and the whole sheet fits the window
+  function fit() {
+    wordsEl.style.removeProperty('--fit'); wordsEl.style.removeProperty('--tight');
+    const line = listEl.querySelector('.word'), free = line.offsetLeft + line.offsetWidth - parseFloat(getComputedStyle(line).paddingRight) - txtOf(0).offsetLeft, widest = Math.max(...[...listEl.children].map((_, i) => txtOf(i).offsetWidth));
     if (widest > free) wordsEl.style.setProperty('--fit', (free / widest).toFixed(3));
     for (const k of [0.92, 0.85, 0.78, 0.7, 0.62]) { if (wordsEl.offsetHeight <= innerHeight - 14) break; wordsEl.style.setProperty('--tight', k); }
-    w.choices.forEach((_, i) => { if (struck.has(i)) { const b = listEl.children[i].firstElementChild; b.classList.add('wrong'); b.disabled = true; b.setAttribute('aria-label', `${w.choices[i]}, not this one`); ink(txtOf(i), 'strike', true); } });
-    focusIn(wordsEl); askedAt = performance.now(); setTimeout(paintingReady, 700);
   }
+  // where it lies: beside the picture (its left edge), or below it (its upper edge) in a window too narrow for that
+  const place = () => ({ beside: wordsEl.offsetLeft + wordsEl.offsetWidth / 2 > innerWidth * 0.55, left: wordsEl.offsetLeft, top: wordsEl.offsetTop });
+  function ask() { rest = null; wordsEl.classList.add('still'); hide(wordsEl, false); focusIn(wordsEl); askedAt = performance.now(); setTimeout(paintingReady, 700); }
+  const readable = () => performance.now() - askedAt > 350;      // (what has just appeared is not yet answered or closed)
   function putAway() { focusBack(wordsEl); hide(wordsEl, true); }
   // the bird sings the word: it sways, and the bird's blue runs through its letters as long as the song lasts (see audio.speak)
   function sing(i) {
@@ -271,5 +280,5 @@ export function createLearn({ M, audio, touch, picture, onPick, onClose }) {
     if (e.repeat && (enter(e) || e.code === 'Escape')) return used(e);      // (one press does one thing, however long it lasts)
     laid?.(); if (!cardEl.classList.contains('off')) cardKey(e); else if (!wordsEl.classList.contains('off')) wordsKey(e); else if (!journal.classList.contains('off')) bookKey(e);
   });
-  return { ask, putAway, sing, wrong, right, title, count, yours, settle, keep, openBook, closeBook, card, prepare: paintingReady };
+  return { lay, fit, place, ask, readable, putAway, sing, wrong, right, title, count, yours, settle, keep, openBook, closeBook, card, prepare: paintingReady };
 }

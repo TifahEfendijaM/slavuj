@@ -1,11 +1,12 @@
-// Peručica (autumn): Sutjeska National Park. The Sutjeska runs through the valley (east, +x); south of it the meadow
+// Perućica (autumn): Sutjeska National Park. The Sutjeska runs through the valley (east, +x); south of it the meadow
 // of Tjentište with the great monument of 1943 and a campsite; north of it the primeval forest of golden beeches and
 // dark firs, with its giants (the huge fir with its roots, the old beech with its bark and a dormouse in its hollow, a
 // fallen giant), mushrooms, a bear and her cub, a stag, a wolf, a hedgehog; in the north-west the Skakavac waterfall
 // leaps from a cliff into its pool and runs down a gorge to the river; a chamois on the cliff, an eagle overhead,
 // fog in the valley, and far to the north-east Maglić with the first snow on its peak.
 import { town, THREE, PAT, V, G, PAL, mat4 } from './townkit.js';
-import { rng } from '../paper.js';
+import { rng, paintGeo, washMat, addHull, tag } from '../paper.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as small from './small.js';
 import { beast, moving, winging } from '../fauna.js';
 
@@ -26,7 +27,7 @@ const geoOf = (p, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute
 const stick = (p, q, r) => { const a = V(...p), d = V(...q).sub(a), L = d.length(); return new THREE.Matrix4().compose(a.addScaledVector(d, 0.5), new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.divideScalar(L)), V(r, L, r)); };      // (a round stick from p to q)
 const face = (g) => { const x = g.index ? g.toNonIndexed() : g, P = x.attributes.position, N = x.attributes.normal, p = []; for (let i = 0; i < P.count; i += 3) if (N.getY(i) > 0.9) for (let j = 0; j < 3; j++) p.push(P.getX(i + j), P.getY(i + j), P.getZ(i + j)); return geoOf(p); };      // (only the upper face of a flat shape)
 const MAPLE1 = face(small.MAPLE), LEAF1 = face(small.LEAF);
-const BALL = new THREE.SphereGeometry(1, 8, 6), ROD = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), TRUNK = new THREE.CylinderGeometry(0.66, 1, 1, 8, 1, true), POLE = new THREE.CylinderGeometry(0.25, 1, 1, 8, 1, true), ROOT = new THREE.CylinderGeometry(0.62, 1, 1, 7), CRAG = new THREE.CylinderGeometry(0.82, 1.08, 1, 6), CAP = new THREE.SphereGeometry(1, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2), BANK = new THREE.SphereGeometry(1, 12, 6), FUNNEL = new THREE.LatheGeometry([[0.2, -0.5], [0.26, 0.0], [0.5, 0.26], [1, 0.46], [0.94, 0.5], [0.4, 0.4], [0, 0.34]].map(([r, y]) => new THREE.Vector2(r, y)), 9);
+const BALL = new THREE.SphereGeometry(1, 8, 6), ROD = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), TRUNK = new THREE.CylinderGeometry(0.66, 1, 1, 8, 1, true), POLE = new THREE.CylinderGeometry(0.25, 1, 1, 8, 1, true), ROOT = new THREE.CylinderGeometry(0.62, 1, 1, 7), CRAG = new THREE.CylinderGeometry(0.82, 1.08, 1, 6), CAP = new THREE.SphereGeometry(1, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2), FUNNEL = new THREE.LatheGeometry([[0.2, -0.5], [0.26, 0.0], [0.5, 0.26], [1, 0.46], [0.94, 0.5], [0.4, 0.4], [0, 0.34]].map(([r, y]) => new THREE.Vector2(r, y)), 9);
 const STONE0 = (() => { const g = new THREE.IcosahedronGeometry(1, 0), P = g.attributes.position, n = []; for (let i = 0; i < P.count; i++) n.push(P.getX(i), P.getY(i), P.getZ(i)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return g; })();      // (a rounded stone of twenty faces)
 // a fir's skirt of branches (its hem ragged), and a fern (seven fronds arching out of one root, leaflet by leaflet, 1 long and about 0.5 high)
 const SKIRT = (() => { const n = 14, p = [0, 0.5, 0], idx = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, r = i % 2 ? 0.76 : 1; p.push(Math.sin(a) * r, i % 2 ? -0.32 : -0.5, Math.cos(a) * r); idx.push(0, 1 + i, 1 + (i + 1) % n); } return geoOf(p, idx); })();
@@ -163,7 +164,7 @@ export function buildPerucicaWorld(scene) {
     for (const u of [0.72, 0.76, 0.86]) b.add(G.CYL, stick(at(u), at(u + 0.018), 0.05), { ...SA, col: '#c8432c', bleed: '#8a2414', solid: false, ink: false });
     A(new THREE.TorusGeometry(0.11, 0.013, 4, 10), at(0.86)[0] + 0.02, at(0.86)[1] - 0.1, at(0.86)[2] + 0.08, { ...SA, col: '#c8432c', bleed: '#8a2414', solid: false, ink: false }, 0.6);
   });
-  people.push({ kind: 'chat', x: -25.4, y: TOWN_Y + 0.04, z: 43.6, ry: 2.8, tag: 'cuvar', beanie: true, hatCol: '#3a4a2a', top: '#4a6a3a' });
+  people.push({ kind: 'chat', x: -25.4, y: TOWN_Y + 0.04, z: 43.6, ry: 2.8, tag: 'cuvar', beanie: true, hatCol: '#3a4a2a', top: '#4a6a3a', bottom: '#41562f' });
   people.push({ kind: 'walk', x: -30.6, y: TOWN_Y + 0.08, z: 36, to: [-30.6, 4], speed: 0.7, tag: 'planinar', top: '#c8452c', beanie: true, hatCol: '#e8b830' });
   // the trail marker ('markacija'): a red and white ring painted round a beech by the trail
   const MK = [-35.4, 26];
@@ -340,8 +341,20 @@ export function buildPerucicaWorld(scene) {
     for (const [i, m] of MTS.entries()) A(PEAK, ...m[0], { tag: 'planina', col: ['#9c9a94', '#8f8d86', '#a29d92'][i], bleed: '#5c5a5e', hull: true, solid: false }, m[1], 0, 0, m[2]);
   });
   b.object(() => { for (const m of MTS) A(SNOW, ...m[0], { tag: 'snijeg', col: '#dce8f7', bleed: '#5b84c0', solid: false, hull: true }, m[1], 0, 0, m[2]); });
-  // fog ('magla') lying low along the valley to the east
-  b.object(() => { const n0 = b.nAdd; for (const [x, z, s, a] of [[136, 40, 1.4, 1.9], [150, 72, 1.5, 1.4], [178, 50, 1.6, 1.7], [122, 80, 1.0, 1.15]]) { b.push(mat4(x, TOWN_Y, z, a)); for (let i = 0; i < 8; i++) { const l = i >> 1, q = i % 2 ? 1 : -1; A(BANK, (q * [8.6, 6.4, 5.0, 2.4][l] + (z % 3 - 1) * l * 1.6) * s, ([0.75, 1.75, 2.8, 3.8][l] + q * 0.2) * s, q * 0.9 * s, { tag: 'magla', col: l % 2 ? '#b4c6d6' : '#cbd9e4', bleed: '#6f8fab', hatch: 0.06, solid: false, ink: false, sway: -7 }, 0, 0, 0, [[10.5, 8.4, 6.2, 4.2][l] * s, [0.4, 0.34, 0.3, 0.24][l] * s, [2.6, 2.2, 1.8, 1.4][l] * s]); } b.pop(); } b.nAdd = n0 + 24; });      // (whatever comes after keeps the number it had. Thin bands hanging one above the other, with air between them and the grass: lying on it they looked like puddles, and like snow. They drift 9 m, with the 23 of before they came over the bird and its camera)
+  // fog ('magla') along the valley to the east: long veils, some before the trees and some behind them, a little off the ground, so that the crowns look out of them and the meadow shows below (solid lumps looked like snowed-up stones, flat bands on the ground like water)
+  const veil = (seed) => {      // (1 long and 1 high to either side: tongues of different length lying over each other, thin strokes at their edges; paler above, blue-grey below)
+    const Q = rng(seed), q = (lo, hi) => lo + Q() * (hi - lo), p = [], N = [], tint = [], dark = [], TOP = new THREE.Color('#e6edf1'), LOW = new THREE.Color('#b0c3d0'), c = new THREE.Color();
+    const tongue = (x, y, l, h, w, n) => { const s = q(0, 6.28), dip = q(-0.12, 0.12), at = (k) => { const a = k / n * Math.PI * 2, e = Math.cos(a), f = Math.sin(a); return [x + e * l, y + f * h * (1 - 0.35 * e * e) * (1 + 0.16 * Math.sin(a * 3 + s)) + dip * e * e, w]; }; for (let k = 0; k < n; k++) for (const [u, v, o] of [[x, y, w], at(k), at(k + 1)]) { p.push(u, v, o); N.push(0.2, 0.82, 0.53); c.copy(LOW).lerp(TOP, Math.min(1, Math.max(0, 0.5 + v * 0.7))); tint.push(c.r, c.g, c.b); c.multiplyScalar(0.8); dark.push(c.r, c.g, c.b); } };
+    for (let i = 0; i < 8; i++) { const t = i / 7 * 2 - 1; tongue(t * 0.5 + q(-0.12, 0.12), (i % 2 ? 0.34 : -0.3) * q(0.5, 1.2), q(0.3, 0.52), q(0.2, 0.34), q(-0.3, 0.3), 20); }
+    for (let i = 0; i < 18; i++) { const t = q(-0.85, 0.85); tongue(t, (i % 2 ? 1 : -1) * q(0.35, 0.95) * (1 - 0.5 * t * t), q(0.1, 0.3), q(0.025, 0.07), q(-0.4, 0.4), 8); }
+    const g = new THREE.BufferGeometry(); for (const [n, l] of [['position', p], ['normal', N], ['tint', tint], ['dark', dark]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, 3)); return g;
+  };
+  tag('magla').sheer = true;      // (it is not seen before its own paint comes: in the pictures of other words it would be holes)
+  b.object(() => {
+    const n0 = b.nAdd, VEILS = [5, 11, 23].map(veil);
+    for (let i = 0; i < 40; i++) { const [z, up, dx, l, h] = [[84, 2.4, 6, 8.5, 0.9], [77, 2.9, 0, 10, 1.1], [70, 2.9, 9, 10.5, 1.3], [62.5, 3.6, 3, 11.5, 1.55], [55, 3.6, 12, 12, 1.7], [47, 4.3, 5, 12.5, 1.9], [39, 5.0, 11, 13, 2.1], [31, 7.2, 2, 13.5, 2.3]][i % 8], w = 0.88 + ((i * 7) % 5) * 0.07; A(VEILS[(i + (i >> 3)) % 3], 113 + (i >> 3) * 18 + dx, TOWN_Y + up + (i % 3) * 0.3, z, { tag: 'magla', pool: 0.2, hatch: 0, solid: false, ink: false, sway: -3 }, 0, 0, 0, [l * w, h * w, 1.6]); }
+    b.nAdd = n0 + 24;      // (whatever comes after keeps the number it had)
+  });
   // the eagle ('orao') circling high over the forest
   {
     const g = new THREE.Group(); g.position.set(10 + 30 * Math.cos(0.6), 48, -40 + 24 * Math.sin(0.6)); scene.add(g);
@@ -423,7 +436,7 @@ export function buildPerucicaWorld(scene) {
   orb('magla', [140, TOWN_Y + 3, 56], 80, 'wide', TOWN_Y + 6, { at: V(96, TOWN_Y + 2.4, 60), swim: { p: [96, WY, 60], r: 2.0 }, wideView: { from: [92, 3.4, 90], to: [100, 4, 98], look: [138, 9, 62], lookTo: [138, 9, 62] } });
   orb('orao', [10 + 30 * Math.cos(0.6), 48, -40 + 24 * Math.sin(0.6)], 6, 'close', 48, { at: V(-6, TOWN_Y + 2.4, -36), near: { p: [-6, TOWN_Y, -36], r: 0.9 }, view: { from: [27, 45.4, -17], to: [38, 45.4, -15.4], look: [10 + 30 * Math.cos(0.6), 48, -40 + 24 * Math.sin(0.6)] } });
   // the last: the primeval forest itself, among its giants
-  orb('prasuma', [0, TOWN_Y + 10, -50], 70, 'combo', TOWN_Y + 3.2, {
+  orb('prasuma', [0, TOWN_Y + 10, -50], 70, 'wide', TOWN_Y + 3.2, {
     stage: 2, at: V(-12, TOWN_Y + 3.2, -40), near: { p: [-12, TOWN_Y, -40], r: 1.2 },
     view: { from: [-2, TOWN_Y + 6, -13], to: [8, TOWN_Y + 8, -14], look: [0, TOWN_Y + 11, -56] },
     wideView: { from: [-40, 50, 30], to: [40, 50, 30], look: [0, 10, -50], lookTo: [0, 10, -50] },
@@ -481,5 +494,53 @@ export function buildPerucicaWorld(scene) {
     b.object(() => { for (let i = 0; i < 24; i++) { const a = q(0, 6.28), g = i % 3, x = [-10.2, -17.8, -7.0][g] + Math.cos(a) * q(0.1, 0.9), z = [73.9, 72.9, 73.4][g] + Math.sin(a) * q(0.1, 0.8), s = q(0.85, 1.2); A(ROD, x, Y + 0.09 * s, z, { tag: 'hills', col: '#efe6d8', bleed: '#c2b2a4', solid: false, ink: false }, 0, 0, 0, [0.018 * s, 0.2 * s, 0.018 * s]); A(G.CONE8, x, Y + 0.25 * s, z, { tag: 'hills', col: i % 4 ? '#bb8ade' : '#d6a9ea', bleed: '#7d46a8', solid: false, ink: false }, a, Math.PI + 0.12, 0, [0.085 * s, 0.2 * s, 0.085 * s]); } });
   }
 
+  // ==================== MORE FOR THE WORDS' PICTURES ====================
+  // (last of all, so that the forest and its undergrowth keep their places)
+  // ('kora') on its west side the old beech has the bark of a very old tree: long plates pointed at both ends (square ones looked like a stone wall), and dark furrows between them
+  b.object(() => {
+    const parts = [[], [], []];
+    A(new THREE.CylinderGeometry(1.42, 1.42, 6.8, 18, 1, true, Math.PI / 2 - 4.86, 2.76), OB[0], TOWN_Y + 3.45, OB[1], { tag: 'kora', col: '#5b554b', bleed: '#322d27', solid: false, ink: false });
+    for (let c = 0; c < 18; c++) for (let y = 0.12 + (c % 3) * 0.1, h; y < 6.5; y += h + 0.045) {
+      h = q(0.34, 0.95); const a = 2.17 + c * 0.152 + q(-0.012, 0.012), n = V(Math.cos(a), 0, Math.sin(a)), t = V(-n.z, 0, n.x), w = q(0.145, 0.19) * 0.62, o = new THREE.Shape([[-w, -h * 0.3], [0, -h * 0.58], [w, -h * 0.34], [w * 0.86, h * 0.3], [w * 0.1, h * 0.58], [-w * 0.9, h * 0.34]].map(([u, v]) => new THREE.Vector2(u, v)));
+      const g = new THREE.ExtrudeGeometry(o, { depth: 0.05, bevelThickness: 0.04, bevelSize: 0.022, bevelSegments: 1 }); g.rotateZ(q(-0.07, 0.07));
+      parts[Math.floor(q(0, 3))].push(g.applyMatrix4(new THREE.Matrix4().makeBasis(t.negate(), V(0, 1, 0), n).setPosition(OB[0] + n.x * (1.41 + q(0, 0.03)), TOWN_Y + y + h / 2, OB[1] + n.z * 1.42)));
+    }
+    parts.forEach((l, i) => b.add(mergeGeometries(l), mat4(0, 0, 0), { tag: 'kora', col: ['#aaa091', '#978c7c', '#847968'][i], bleed: '#554b3c', solid: false }));
+  });
+  // the pictures of some words: what else takes its colour along, and from where they are seen
+  const set = (id, o) => Object.assign(k.orbs.find((x) => x.id === id), o), at = (from, to, look) => ({ from, to, look });
+  set('spomenik', { shot: 'wide', wideView: at([-20, 11, 53], [20, 11, 53], [0, TOWN_Y + 9, 120]) });      // (both wings, up to their tips, in an upright window too)
+  set('bukva', { also: ['kora'], view: at([-8, 11, 52], [0, 11, 51.6], [OB[0], 15, OB[1]]) });      // (past the crowns at x 4 to 15)
+  set('kora', { shot: 'wide', wideView: at([OB[0] - 4.4, TOWN_Y + 2.7, OB[1] + 1.4], [OB[0] - 4.6, TOWN_Y + 2.7, OB[1] + 0.2], [OB[0] - 0.8, TOWN_Y + 2.8, OB[1]]) });
+  set('snijeg', { also: ['planina'], wideView: at([80, 62, -66], [108, 70, -76], [146, TOWN_Y + 122, -290]) });
+  set('deblo', { shot: 'wide', also: ['korijen'], wideView: at([GF[0] + 9, TOWN_Y + 5.5, GF[1] + 14.5], [GF[0] + 2.4, TOWN_Y + 5.5, GF[1] + 15.4], [GF[0], TOWN_Y + 5.5, GF[1]]) });
+  set('korijen', { shot: 'wide', also: ['deblo'], wideView: at([GF[0] - 3.8, TOWN_Y + 3.4, GF[1] + 11.7], [GF[0] + 2, TOWN_Y + 3.4, GF[1] + 11.7], [GF[0], TOWN_Y + 1.2, GF[1]]) });      // (before the two beeches there)
+  set('trupac', { shot: 'wide', wideView: at([20, TOWN_Y + 5, 32], [17, TOWN_Y + 5, 34.5], [2.5, TOWN_Y + 1, 22]) });      // (from its sawn end)
+  set('mladunce', { shot: 'wide', also: ['medvjed'], wideView: at([62.6, TOWN_Y + 2.5, -26.2], [62.2, TOWN_Y + 2.5, -20.8], [53, TOWN_Y + 0.75, -23.4]) });      // (a cub is small beside its mother)
+  set('vatra', { shot: 'wide', wideView: at([57.2, TOWN_Y + 1.2, 103.5], [56.4, TOWN_Y + 1.2, 103.7], [56, TOWN_Y + 0.5, 101]) });      // (between two legs of the tripod)
+  set('cuvar', { shot: 'wide', wideView: at([-28.9, TOWN_Y + 1.95, 39.3], [-27.3, TOWN_Y + 1.95, 38.7], [-25.4, TOWN_Y + 1.15, 43.6]) });
+  set('planinar', { shot: 'wide', wideView: at([-27.2, TOWN_Y + 2.1, 40.7], [-28, TOWN_Y + 2.1, 41.5], [-30.6, TOWN_Y + 1.12, 36]) });      // (from behind, where his backpack is)
+  set('magla', { also: ['rijeka', 'hills', 'jela', 'bukva'], wideView: at([121, 10.2, 101], [126.3, 10.8, 102], [138.4, 5.6, 62]) });      // (over the meadow and the river: mist is known by the trees that look out of it)
+
   return k.finish({ start: V(-14, TOWN_Y + 0.02, 74), fleur: V(0, 54, -40), leap: V(4, WY, 60), animals, leafEmitters });
+}
+
+// The people of the shared code wear plain clothes. The ranger ('cuvar') gets his hat, his badge and his field glasses, the hiker ('planinar') his
+// backpack: they hang on the figure, so they go along when it moves (called once, src/maps/perucica.js)
+export function dress(people) {
+  const cyl = (r, R1, h, n = 14) => new THREE.CylinderGeometry(r, R1, h, n), bx = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  for (const p of people) {
+    const o = p.o, t = o.tag; if (t !== 'cuvar' && t !== 'planinar') continue;
+    const mat = washMat(t), put = (parent, geo, x, y, z, col, bleed, out = true) => { const m = new THREE.Mesh(paintGeo(geo.translate(x, y, z), { col, bleed, seed: [o.x, o.y + 1.2, o.z], radius: 2.6, dur: 3.2, hatch: 0.4 }), mat); if (out) addHull(m, 1.1); parent.add(m); };
+    if (t === 'cuvar') {
+      put(p.head, cyl(0.25, 0.25, 0.018, 20), 0, 0.075, 0, '#5d6b34', '#39431d'); put(p.head, cyl(0.115, 0.15, 0.18), 0, 0.17, 0, '#5d6b34', '#39431d'); put(p.head, cyl(0.147, 0.152, 0.035), 0, 0.105, 0, '#3a2c1c', '#241a10', false);
+      put(p.torso, cyl(0.158, 0.158, 0.05).scale(1, 1, 0.76), 0, 0.03, 0, '#4a3420', '#2c1e11', false); put(p.torso, bx(0.05, 0.045, 0.02), 0, 0.03, 0.122, '#e2b53a', '#a87c1a', false);
+      put(p.torso, cyl(0.032, 0.032, 0.012, 6).rotateX(Math.PI / 2), 0.085, 0.47, 0.135, '#f0c33c', '#b58718');      // (his badge)
+      for (const s of [-1, 1]) { put(p.torso, cyl(0.03, 0.038, 0.13, 10).rotateX(-0.25), s * 0.038, 0.31, 0.155, '#2c3036', '#15181c'); put(p.torso, bx(0.014, 0.27, 0.012).rotateZ(s * -0.24).rotateX(0.05), s * 0.075, 0.5, 0.146, '#2c3036', '#15181c', false); }
+    } else {
+      put(p.torso, bx(0.32, 0.44, 0.18), 0, 0.36, -0.215, '#2f73a6', '#1c4a70'); put(p.torso, bx(0.34, 0.09, 0.21), 0, 0.6, -0.215, '#255f8c', '#163c5a'); put(p.torso, bx(0.22, 0.2, 0.06), 0, 0.28, -0.33, '#3d86ba', '#225a82');
+      for (const s of [-1, 1]) { put(p.torso, bx(0.055, 0.2, 0.12), s * 0.185, 0.27, -0.215, '#255f8c', '#163c5a'); put(p.torso, bx(0.04, 0.44, 0.02).rotateX(-0.08), s * 0.105, 0.4, 0.142, '#1f4f75', '#12334d', false); put(p.torso, bx(0.03, 0.4, 0.012), s * 0.09, 0.4, -0.31, '#e9b63a', '#a97c16', false); }
+      put(p.torso, cyl(0.075, 0.075, 0.42).rotateZ(Math.PI / 2), 0, 0.71, -0.22, '#e8a336', '#a86a14'); for (const s of [-1, 1]) put(p.torso, cyl(0.079, 0.079, 0.025).rotateZ(Math.PI / 2), s * 0.12, 0.71, -0.22, '#5a3a1e', '#34200e', false);
+    }
+  }
 }

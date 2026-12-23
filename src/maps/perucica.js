@@ -1,5 +1,5 @@
-// Peručica (autumn): map module (see perucica-world.js for the valley, the forest and the waterfall).
-import { buildPerucicaWorld, TOWN_Y, R0, R1, WY, POOL, STREAM, FALL } from './perucica-world.js';
+// Perućica (autumn): map module (see perucica-world.js for the valley, the forest and the waterfall).
+import { buildPerucicaWorld, dress, TOWN_Y, R0, R1, WY, POOL, STREAM, FALL } from './perucica-world.js';
 import * as words from './perucica-words.js';
 import { townModule } from './townmod.js';
 import { createAutumnLeaves } from '../autumn-leaves.js';
@@ -9,9 +9,9 @@ import art from '../../assets/journal-perucica.webp';
 const V = (x, y, z) => new Vector3(x, y, z);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-export default townModule({
-  id: 'perucica', name: 'Peručica', art,
-  artAlt: 'Peručica in autumn: the primeval forest of golden beeches and dark firs, the Skakavac waterfall leaping from its cliff, and Maglić with the first snow, painted in watercolour',
+const town = townModule({
+  id: 'perucica', name: 'Perućica', art,
+  artAlt: 'Perućica in autumn: the primeval forest of golden beeches and dark firs, the Skakavac waterfall leaping from its cliff, and Maglić with the first snow, painted in watercolour',
   words, ground: TOWN_Y, bounds: { boundsRadius: 230, ceiling: 110 },
   build: buildPerucicaWorld,
   particles: (scene, world) => createAutumnLeaves(scene, { emitters: world.leafEmitters, groundY: () => TOWN_Y, count: 260 }),
@@ -35,10 +35,10 @@ export default townModule({
   waterDrift: (pos, waterY, life) => (pos.z < -52 ? [0, 0] : pos.z < R0 - 0.6 ? [0, 0.3 * life] : [0.4 * life, 0]),
   text: {
     firstHint: 'fly to the glowing orb over the Sutjeska',
-    first: 'New orbs have appeared all over Peručica, from the river to the waterfall. Find them in any order.',
+    first: 'New orbs have appeared all over Perućica, from the river to the waterfall. Find them in any order.',
     last: { id: 'prasuma', msg: 'Only one orb is left. It is waiting deep in the primeval forest, among the giant trees.' },
     fleur: 'Something golden is shining above the giant trees. Fly through it.',
-    awake: 'Peručica has woken up in the autumn sun. You can now explore it freely.',
+    awake: 'Perućica has woken up in the autumn sun. You can now explore it freely.',
   },
   finale: {
     word: 'divljina',
@@ -59,3 +59,8 @@ export default townModule({
     murmur: [[-26, TOWN_Y, 44], [58, TOWN_Y, 100]],
   },
 });
+
+const moves = town.update;
+town.update = (dt, time, life, ctx) => { if (!ctx.world.dressed && ctx.people) { ctx.world.dressed = true; dress(ctx.people.list); } moves(dt, time, life, ctx); };      // (the ranger's hat, the hiker's backpack)
+
+export default town;

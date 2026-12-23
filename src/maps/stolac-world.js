@@ -5,12 +5,12 @@
 // south; the Illyrian walls of Daorson on a hill to the east; and the stećci of Radimlja on the plain to the west.
 import { town, THREE, PAT, V, G, PAL, mat4, hipRoofGeo, gableRoofGeo, archBayGeo } from './townkit.js';
 import * as small from './small.js';
-import { rng } from '../paper.js';
+import { rng, tag } from '../paper.js';
 import { beast, moving } from '../fauna.js';
 
 export const TOWN_Y = 2.0;
 const R0 = -10, R1 = 2;                  // the Bregava between these z
-const SEG = [[-160, -40, 1.2], [-40, 0, 0.8], [0, 40, 0.4], [40, 160, 0.0]];      // its stepped reaches: x from, x to, water level
+const SEG = [[-160, -40, 1.2], [-40, 0, 0.8], [0, 40, -0.2], [40, 160, -0.6]];      // its stepped reaches: x from, x to, water level (the step at the mill is the high one: a waterfall must look like one)
 export const waterAt = (x) => (SEG.find(([a, c]) => x >= a && x < c) || SEG[3])[2];
 const HC = [0, 110], HR = [100, 42, 56];      // Vidoški grad's hill: centre (x, z) and radii (x, height, z)
 export const hillY = (x, z) => -2.5 + HR[1] * Math.sqrt(Math.max(0, 1 - ((x - HC[0]) / HR[0]) ** 2 - ((z - HC[1]) / HR[2]) ** 2));
@@ -38,6 +38,7 @@ export function buildStolacWorld(scene) {
   const EMB_M = { tag: 'riverbank', col: SW[0], bleed: SW[1], pat: PAT.blocks, ps: 0.65 };
   k.bigTags('carsija', 'utvrda', 'nekropola', 'gradina', 'stecak', 'maslina', 'kamen');
   k.lateTags('kapci', 'puskarnica', 'reljef', 'kupina');
+  for (const t of ['gradina', 'stecak', 'maslina']) tag(t).holdRest = 0;      // (their first picture shows all of it: nothing to wait for)
   const animals = [];
 
   // ==================== TERRAIN AND THE BREGAVA ====================
@@ -58,10 +59,10 @@ export function buildStolacWorld(scene) {
     for (let i = 0; i < 6; i++) A(G.ICO0, -38.4, 0.85, R0 + 1 + i * 2, { tag: 'brana', col: '#bdb5a2', bleed: '#8f8775' }, rr(0, 6), 0, 0, [0.7, 0.4, 0.8]);
   });
   b.object(() => {
-    for (const [sx, top, low] of [[0, 0.8, 0.4], [40, 0.4, 0.0]]) {
+    for (const [sx, top, low] of [[0, 0.8, -0.2], [40, -0.2, -0.6]]) {
       box(0.5, top - low + 0.1, R1 - R0, sx, (top + low) / 2, (R0 + R1) / 2, { tag: 'slap', col: '#e6f4f2', bleed: '#9ed0c8', pat: PAT.fall, hatch: 0, ink: false, solid: false });
-      for (let i = 0; i < 7; i++) A(G.ICO, sx + 1.2, low + 0.03, R0 + 0.8 + i * 1.75, { tag: 'slap', col: '#fbfbf6', bleed: '#d9e4e2', hatch: 0.2, solid: false, sway: 10.12 }, rr(0, 3), 0, 0, [rr(0.9, 1.4), 0.16, rr(0.7, 1.1)]);
-      box(0.7, top + 0.6, R1 - R0, sx - 0.4, (top + 0.6) / 2 - 0.57, (R0 + R1) / 2, { tag: 'riverbank', col: SW[0], bleed: SW[1], pat: PAT.blocks, ps: 0.9 });
+      for (let i = 0; i < 7; i++) A(G.ICO, sx + 1.0, low + 0.01, R0 + 0.8 + i * 1.75, { tag: 'slap', col: '#fbfbf6', bleed: '#d9e4e2', hatch: 0.2, solid: false, sway: 10.06 }, rr(0, 3), 0, 0, [rr(0.9, 1.4) * 0.6, 0.09, rr(0.7, 1.1)]);
+      box(0.7, top + 1.6, R1 - R0, sx - 0.4, (top + 1.6) / 2 - 1.57, (R0 + R1) / 2, { tag: 'riverbank', col: SW[0], bleed: SW[1], pat: PAT.blocks, ps: 0.9 });
     }
   });
   // the mill ('mlinica') standing in the river above the falls, its chute ('zlijeb') bringing it water
@@ -92,19 +93,20 @@ export function buildStolacWorld(scene) {
     const MO = { tag: 'mostic', col: '#ddd4c0', bleed: '#b5aa92', pat: PAT.blocks, ps: 0.65 };
     A(archBayGeo(R1 - R0 + 2.4, TOWN_Y + 0.7, R1 - R0 - 1, 0.3, TOWN_Y - 0.2, 2.6, 0.92), 24, 0, (R0 + R1) / 2, MO, Math.PI / 2);
     for (const ox of [-1.2, 1.2]) box(0.25, 0.6, R1 - R0 + 2.4, 24 + ox, TOWN_Y + 1.0, (R0 + R1) / 2, { ...MO, wall: true });
+    for (const z of [R0 + 0.2, R1 - 0.2]) box(3.0, 1.2, 0.8, 24, -0.5, z, MO);      // (its feet stand in the water)
   });
   // the bank by the falls, where the bird wakes: a path of flat stones along the river and up to the street, boulders at the water, bushes
   b.object(() => {
     const flat = { tag: 'riverbank', col: '#d6ccb6', bleed: '#a59a80', solid: false }, rock = { tag: 'riverbank', col: '#c3baa4', bleed: '#8f8775', hull: true };
     for (const [x, z, s, a] of [[16.4, -12.6, 0.8, 0.3], [14.6, -13.1, 0.66, 1.4], [12.9, -12.5, 0.78, 2.2], [11.1, -13.2, 0.7, 0.8], [6.6, -13.4, 0.74, 1.9], [4.9, -12.9, 0.66, 0.2], [0.2, -12.7, 0.8, 1.1], [-1.6, -12.3, 0.68, 2.6], [-6.6, -12.6, 0.7, 0.5], [-8.6, -12.2, 0.76, 1.7], [5.6, -15.2, 0.7, 0.9], [6.3, -17, 0.78, 2.4], [5.5, -18.8, 0.68, 0.1], [6.1, -20.6, 0.74, 1.3], [5.4, -22.2, 0.7, 2.1]]) A(G.CYL, x, TOWN_Y + 0.03, z, flat, a, 0, 0, [s, 0.06, s * 0.76]);
-    for (const [x, y, z, s] of [[2.6, 0.5, 1.2, 0.9], [4.2, 0.4, 1.5, 0.6], [2.4, 0.5, -9.2, 0.8], [10.6, 0.42, 1.3, 0.75], [15.6, 0.4, 1.2, 0.9], [17.2, 0.36, 1.5, 0.55]]) A(G.ICO0, x, y, z, rock, x * 1.7, 0.2, 0, [s * 1.2, s * 0.62, s]);
+    for (const [x, y, z, s] of [[2.6, 0.5, 1.2, 0.9], [4.2, 0.4, 1.5, 0.6], [2.4, 0.5, -9.2, 0.8], [10.6, 0.42, 1.3, 0.75], [15.6, 0.4, 1.2, 0.9], [17.2, 0.36, 1.5, 0.55]]) A(G.ICO0, x, y - 0.6, z, rock, x * 1.7, 0.2, 0, [s * 1.2, s * 0.62, s]);
     for (const [x, z, s] of [[-23.6, -12.5, 0.9], [-24.9, -13.0, 0.7], [18.6, -13.6, 0.8], [19.8, -13, 0.6], [-1.6, 4.0, 0.9], [-0.2, 4.4, 0.66], [12.6, 4.2, 0.8]]) A(G.ICO, x, TOWN_Y + s * 0.5, z, { tag: 'riverbank', col: '#7d9a48', bleed: '#566f2c', hull: true, sway: 0.1 }, x, 0, 0, [s * 1.1, s * 0.86, s]);
   });
   // a child swimming in the deep pool; crayfish ('rak') on a stone in the shallows
-  people.push({ kind: 'swimmer', x: 4, y: 0.4 - 0.08, z: -6.4, to: [4, -2.2], speed: 0.6, trunks: true, tag: 'passerby', sc: 0.75 });
+  people.push({ kind: 'swimmer', x: 4, y: waterAt(4) - 0.08, z: -6.4, to: [4, -2.2], speed: 0.6, trunks: true, tag: 'passerby', sc: 0.75 });
   b.object(() => {
-    A(new THREE.CylinderGeometry(0.76, 1, 1, 9), 60, -0.02, -2, { tag: 'riverbank', col: '#bdb5a2', bleed: '#8f8775' }, 0.4, 0, 0, [1.0, 0.5, 0.86]);
-    A(beast('crayfish'), 60, 0.23, -2, { tag: 'rak', orb: 'rak', hull: true }, 2.2, 0, 0, 1.15);      // (its head towards the bank, where the bird swims)
+    A(new THREE.CylinderGeometry(0.76, 1, 1, 9), 60, -0.62, -2, { tag: 'riverbank', col: '#bdb5a2', bleed: '#8f8775' }, 0.4, 0, 0, [1.0, 0.5, 0.86]);
+    A(beast('crayfish'), 60, -0.37, -2, { tag: 'rak', orb: 'rak', hull: true }, 2.2, 0, 0, 1.15);      // (its head towards the bank, where the bird swims)
   });
 
   // ==================== THE OLD TOWN (NORTH BANK) ====================
@@ -115,9 +117,9 @@ export function buildStolacWorld(scene) {
     box(3.4, 2.0, 0.1, x, TOWN_Y + 1.2, -29.96, { tag: t, col: '#3a3029', solid: false });
     box(3.6, 0.1, 1.0, x, TOWN_Y + 2.45, -29.4, { tag: 'kapci', col: '#7a5232', bleed: '#523418', pat: PAT.planks, ps: 3 }, 0, 0.35, 0);
     box(3.6, 0.1, 0.9, x, TOWN_Y + 0.9, -29.5, { tag: 'kapci', col: '#7a5232', bleed: '#523418', pat: PAT.planks, ps: 3 });
-    for (const ox of [-1.2, 0, 1.2]) A(G.SPHERE, x + ox, TOWN_Y + 1.06, -29.5, { tag: t === 'ducan' ? 'ducan' : 'props', col: ['#d8573a', '#8ab03a', '#e8b830'][Math.abs(ox * 10) % 3 | 0], bleed: '#6a4a2a' }, 0, 0, 0, [0.22, 0.14, 0.22]);
+    for (const ox of [-1.2, 0, 1.2]) A(G.SPHERE, x + ox, TOWN_Y + 1.06, -29.5, { tag: t, col: ['#d8573a', '#8ab03a', '#e8b830'][Math.abs(ox * 10) % 3 | 0], bleed: '#6a4a2a' }, 0, 0, 0, [0.22, 0.14, 0.22]);
   });
-  for (const x of [-56, -48, -40, -32, -12, -4, 4]) ducan(x, 'town');
+  for (const x of [-56, -48, -40, -32, -12, -4, 4]) ducan(x, 'shops');      // (no word names them, but the picture of the street needs them: a tag of their own)
   ducan(-20, 'ducan');
   // the Emperor's Mosque ('dzamija') and its minaret ('munara')
   b.object(() => {
@@ -204,7 +206,7 @@ export function buildStolacWorld(scene) {
     A(archBayGeo(0.8, 0.27, 0.5, 0.03, 0.18, 0.03), 0, -0.3, 0.1, PL('#e8dfc8', '#b5aa92', true));
     b.pop();
   });
-  people.push({ kind: 'chat', x: -56, y: TOWN_Y + 0.04, z: 10.6, ry: Math.PI, tag: 'slikar', top: '#e8e0cc' });
+  people.push({ kind: 'sarPaint', x: -56.35, y: TOWN_Y + 0.04, z: 10.0, ry: Math.PI, tag: 'slikar', top: '#e8e0cc' });
   b.object(() => {
     for (const [x, t] of [[-53.6, 'props'], [-58.4, 'props']]) { box(0.6, 0.06, 0.6, x, TOWN_Y + 0.62, 9.6, { tag: t, col: WOOD_W[0], bleed: WOOD_W[1] }); for (const [ox, oz] of [[-0.24, -0.24], [0.24, -0.24], [-0.24, 0.24], [0.24, 0.24]]) box(0.05, 0.6, 0.05, x + ox, TOWN_Y + 0.3, 9.6 + oz, { tag: t, col: WOOD_W[0], bleed: WOOD_W[1] }); }
     A(G.CYL16, -53.66, TOWN_Y + 0.67, 9.54, { tag: 'paleta', col: '#c89a62', bleed: '#9a6c3e' }, 0.3, 0, 0, [0.28, 0.03, 0.2]);
@@ -385,38 +387,38 @@ export function buildStolacWorld(scene) {
     view: { from: [12, 4.6, -18], to: [12, 4.6, 6], look: [0.5, 0.6, -4] },
     wideView: { from: [15, 7.4, -20], to: [15, 7.4, 8], look: [0, 0.6, -4], lookTo: [0, 0.6, -4] },
   });
-  orb('mlinica', [-7, 2.6, -7.2], 7, 'close', 5.6);
+  orb('mlinica', [-7, 2.6, -7.2], 7, 'close', 5.6, { also: ['zlijeb'] });
   orb('zlijeb', [-15.2, 1.2, -6.2], 6, 'close', 2.2, { at: V(-15.2, TOWN_Y + 2.2, -12.2), near: { p: [-15.2, TOWN_Y, -12.2], r: 1.0 }, view: { from: [-20, 4.6, -16], to: [-10, 4.6, -16], look: [-15.2, 1.2, -6.2] } });
   orb('brana', [-40, 1.2, -4], 10, 'close', 2.2, { at: V(-40, TOWN_Y + 2.2, -12.2), near: { p: [-40, TOWN_Y, -12.2], r: 1.0 }, view: { from: [-30, 4.6, -18], to: [-50, 4.6, -18], look: [-40, 1.0, -4] } });
-  orb('vir', [5, 0.4, -4], 8, 'close', 1.0, { at: V(7, 2.6, -2.4), swim: { p: [7, 0.4, -2.4], r: 2.2 } });
+  orb('vir', [5, -0.2, -4], 8, 'close', 0.4, { also: ['slap'], at: V(7, 2.0, -2.4), swim: { p: [7, -0.2, -2.4], r: 2.2 } });
   orb('mostic', [24, TOWN_Y + 0.6, -4], 12, 'close', TOWN_Y + 1.6, { at: V(24, TOWN_Y + 2.8, -4), near: { p: [24, TOWN_Y + 0.7, -4], r: 1.4 } });
-  orb('rak', [60.0, 0.3, -2.0], 1.4, 'close', 0.8, { at: V(60, 2.2, -5.4), swim: { p: [60, 0, -5.4], r: 1.6 }, view: { from: [57.4, 2.9, -4.2], to: [58.7, 1.62, -3.3], look: [60.05, 0.2, -1.95] } });
+  orb('rak', [60.0, -0.3, -2.0], 1.4, 'close', 0.2, { at: V(60, 1.6, -5.4), swim: { p: [60, -0.6, -5.4], r: 1.6 }, view: { from: [57.4, 2.3, -4.2], to: [58.7, 1.02, -3.3], look: [60.05, -0.4, -1.95] } });
 
-  orb('carsija', [-20, TOWN_Y, -26], 30, 'combo', TOWN_Y + 0.4, { at: V(-62, TOWN_Y + 2.4, -26), near: { p: [-62, TOWN_Y, -26], r: 1.4 }, view: { from: [-60, 8, -14], to: [20, 8, -14], look: [-20, TOWN_Y + 1, -28] } });
+  orb('carsija', [-20, TOWN_Y, -26], 30, 'combo', TOWN_Y + 0.4, { also: ['shops', 'ducan', 'kapci'], at: V(-62, TOWN_Y + 2.4, -26), near: { p: [-62, TOWN_Y, -26], r: 1.4 }, view: { from: [-60, 8, -14], to: [20, 8, -14], look: [-20, TOWN_Y + 1, -28] } });
   orb('ducan', [-20, TOWN_Y + 2, -32], 6, 'close', TOWN_Y + 4.8);
   orb('kapci', [-32, TOWN_Y + 2.4, -29.4], 4, 'close', TOWN_Y + 3.0, { at: V(-33.4, TOWN_Y + 2.2, -27.0), near: { p: [-33.4, TOWN_Y + 0.1, -27.0], r: 0.9 } });
-  orb('dzamija', [-40, TOWN_Y + 4, -52], 13, 'close', TOWN_Y + 11.4);
+  orb('dzamija', [-40, TOWN_Y + 4, -52], 13, 'close', TOWN_Y + 11.4, { also: ['munara'] });
   orb('munara', [-32, TOWN_Y + 12, -45.4], 6, 'close', TOWN_Y + 27, { at: V(-30.2, TOWN_Y + 19, -45.4), near: { p: [-30.7, TOWN_Y + 17.175, -45.4], r: 0.6 }, view: { from: [-9.6, 15.5, -5.8], to: [-2, 16.5, -12.4], look: [-32, TOWN_Y + 14.1, -45.4] } });
   orb('begovina', [40, TOWN_Y + 4, -58], 20, 'combo', TOWN_Y + 9.4, { view: { from: [26, 14, -34], to: [54, 14, -34], look: [40, TOWN_Y + 3, -58] } });
   orb('stepenice', [10, TOWN_Y + 1.5, -34.5], 6, 'close', TOWN_Y + 3.4, { at: V(10, TOWN_Y + 2.4, -28.8), near: { p: [10, TOWN_Y + 0.1, -28.8], r: 1.0 } });
   orb('cesma', [-26, TOWN_Y + 1.2, -29.4], 2.6, 'close', TOWN_Y + 2.6, { at: V(-26, TOWN_Y + 2.2, -27.4), near: { p: [-26, TOWN_Y + 0.1, -27.4], r: 0.9 } });
-  orb('basta', [64, TOWN_Y + 0.2, -27], 18, 'combo', TOWN_Y + 0.6, { at: V(58.4, TOWN_Y + 2.2, -34.0), near: { p: [58.4, TOWN_Y + 0.12, -34.0], r: 1.0 }, view: { from: [49, 10, -14], to: [43.5, 11, -26], look: [63, TOWN_Y, -28] } });
+  orb('basta', [64, TOWN_Y + 0.2, -27], 18, 'combo', TOWN_Y + 0.6, { also: ['smokva', 'lubenica', 'kupina'], at: V(58.4, TOWN_Y + 2.2, -34.0), near: { p: [58.4, TOWN_Y + 0.12, -34.0], r: 1.0 }, view: { from: [49, 10, -14], to: [43.5, 11, -26], look: [63, TOWN_Y, -28] } });
   orb('kamen', [-64.8, TOWN_Y + 0.8, -30], 4, 'close', TOWN_Y + 1.6, { at: V(-64.8, TOWN_Y + 2.2, -27.6), near: { p: [-64.8, TOWN_Y, -27.6], r: 0.9 } });
 
-  orb('utvrda', [0, 34, 112], 50, 'combo', 42, { at: V(-20, hillY(-20, 112) + 2.4, 112), near: { p: [-20, hillY(-20, 112), 112], r: 2.0 }, view: { from: [-40, 50, 50], to: [40, 50, 50], look: [0, 34, 112] }, wideView: { from: [-60, 60, 20], to: [60, 60, 20], look: [0, 30, 112], lookTo: [0, 30, 112] } });
+  orb('utvrda', [0, 34, 112], 50, 'combo', 42, { also: ['bedem', 'kula'], at: V(-20, hillY(-20, 112) + 2.4, 112), near: { p: [-20, hillY(-20, 112), 112], r: 2.0 }, view: { from: [-40, 50, 50], to: [40, 50, 50], look: [0, 34, 112] }, wideView: { from: [-60, 60, 20], to: [60, 60, 20], look: [0, 30, 112], lookTo: [0, 30, 112] } });
   orb('bedem', [1, bTop - 2, 94], 16, 'close', bTop + 0.4, { at: V(1, bTop + 2.2, 95.4), near: { p: [1, bTop, 95.4], r: 1.0 } });
-  orb('puskarnica', [1, bTop - 2.4, 92.4], 6, 'close', bTop - 1.4, { at: V(-1.2, bTop + 2.2, 95.4), near: { p: [-1.2, bTop, 95.4], r: 0.9 }, view: { from: [-4, bTop - 1.6, 86], to: [6, bTop - 1.6, 86], look: [1, bTop - 2.4, 92.4] } });
+  orb('puskarnica', [1, bTop - 2.4, 92.4], 6, 'close', bTop - 1.4, { at: V(-1.2, bTop + 2.2, 95.4), near: { p: [-1.2, bTop, 95.4], r: 0.9 }, also: ['bedem'], view: { from: [-4, bTop - 1.6, 86], to: [6, bTop - 1.6, 86], look: [1, bTop - 2.4, 92.4] } });
   orb('kula', [KX, KY + 8, KZ], 10, 'close', KY + 15.6);
   orb('top', [TPX, TPY + 0.8, TPZ - 0.5], 2.6, 'close', TPY + 1.8, { at: V(TPX - 2.6, TPY + 2.2, TPZ + 0.4), near: { p: [TPX - 2.6, TPY, TPZ + 0.4], r: 0.9 }, view: { from: [TPX - 1.7, TPY + 2.0, TPZ + 3.5], to: [TPX + 1.4, TPY + 1.9, TPZ + 3.1], look: [TPX - 0.1, TPY + 0.62, TPZ - 0.6] } });
   orb('hrast', [OX, gy(OX, OZ) + 5.0, OZ], 5.6, 'close', gy(OX, OZ) + 9.6);
   orb('ovca', [-62, TOWN_Y + 0.6, 60], 6, 'close', TOWN_Y + 1.6, { crowd: 2, at: V(-60.6, TOWN_Y + 2.2, 64.4), near: { p: [-60.6, TOWN_Y, 64.4], r: 1.2 }, view: { from: [-54.5, TOWN_Y + 3.4, 52.5], to: [-58.5, TOWN_Y + 3.0, 51.5], look: [-62, TOWN_Y + 0.8, 60] } });
-  orb('pastir', [-72, gy(-72, 68) + 1, 68], 2.6, 'close', gy(-72, 68) + 2.4, { view: { from: [-67.2, gy(-67.2, 70.2) + 2.0, 70.2], to: [-67.4, gy(-67.4, 66.6) + 1.9, 66.6], look: [-72, gy(-72, 68) + 1, 68] }, at: V(-74, gy(-74, 70.6) + 2.2, 70.6), near: { p: [-74, gy(-74, 70.6), 70.6], r: 0.9 } });
+  orb('pastir', [-72, gy(-72, 68) + 1, 68], 2.6, 'close', gy(-72, 68) + 2.4, { also: ['stap', 'ovca'], view: { from: [-67.2, gy(-67.2, 70.2) + 2.0, 70.2], to: [-67.4, gy(-67.4, 66.6) + 1.9, 66.6], look: [-72, gy(-72, 68) + 1, 68] }, at: V(-74, gy(-74, 70.6) + 2.2, 70.6), near: { p: [-74, gy(-74, 70.6), 70.6], r: 0.9 } });
 
-  orb('gradina', [DC[0], DT, DC[1]], 20, 'combo', DT + 0.6, { at: V(DC[0] + 6, DT + 2.4, DC[1]), near: { p: [DC[0] + 6, DT + 0.3, DC[1]], r: 1.6 }, view: { from: [110, 40, -20], to: [130, 44, -16], look: [DC[0], DT, DC[1]] }, wideView: { from: [110, 50, 10], to: [170, 50, 10], look: [DC[0], DT, DC[1]], lookTo: [DC[0], DT, DC[1]] } });
+  orb('gradina', [DC[0], DT, DC[1]], 20, 'combo', DT + 0.6, { also: ['zidine', 'gromada'], at: V(DC[0] + 6, DT + 2.4, DC[1]), near: { p: [DC[0] + 6, DT + 0.3, DC[1]], r: 1.6 }, view: { from: [110, 40, -20], to: [130, 44, -16], look: [DC[0], DT, DC[1]] }, wideView: { from: [110, 50, 10], to: [170, 50, 10], look: [DC[0], DT, DC[1]], lookTo: [DC[0], DT, DC[1]] } });
   orb('zidine', [DC[0] - 9.6, DT + 1.6, DC[1]], 14, 'close', DT + 3.4, { at: V(DC[0] - 6.2, DT + 2.4, DC[1] - 4), near: { p: [DC[0] - 6.2, DT + 0.3, DC[1] - 4], r: 1.0 }, view: { from: [DC[0] + 2, DT + 6, DC[1] + 10], to: [DC[0] + 2, DT + 6, DC[1] - 10], look: [DC[0] - 9.6, DT + 1.6, DC[1]] } });
   orb('gromada', [DC[0] - 9.0, DT + 2, DC[1] + 7.1], 5, 'close', DT + 4.4);
 
-  orb('slikar', [-56, TOWN_Y + 1, 10.6], 2.4, 'close', TOWN_Y + 2.2, { at: V(-57.8, TOWN_Y + 2.2, 11.8), near: { p: [-57.8, TOWN_Y, 11.8], r: 0.8 } });
+  orb('slikar', [-56.35, TOWN_Y + 1, 10.0], 2.4, 'close', TOWN_Y + 2.2, { also: ['stafelaj', 'platno'], at: V(-57.8, TOWN_Y + 2.2, 11.8), near: { p: [-57.8, TOWN_Y, 11.8], r: 0.8 } });
   orb('stafelaj', [-56, TOWN_Y + 1.0, 9.0], 2.4, 'close', TOWN_Y + 2.4, { at: V(-56, TOWN_Y + 2.2, 7.2), near: { p: [-56, TOWN_Y, 7.2], r: 0.8 }, view: { from: [-59.7, TOWN_Y + 2.2, 4.1], to: [-52.5, TOWN_Y + 2.2, 4.1], look: [-56, TOWN_Y + 1.25, 8.6] } });
   orb('platno', [-56, TOWN_Y + 1.5, 8.82], 1.6, 'close', TOWN_Y + 2.4, { at: V(-55.6, TOWN_Y + 2.6, 13.0), near: { p: [-55.4, TOWN_Y, 13.2], r: 0.8 }, view: { from: [-53.7, TOWN_Y + 2.1, 12.1], to: [-54.5, TOWN_Y + 1.75, 11.0], look: [-56, TOWN_Y + 1.46, 8.8] } });
   orb('kist', [-53.39, TOWN_Y + 1.06, 9.8], 1.0, 'close', TOWN_Y + 1.6, { at: V(-52.4, TOWN_Y + 1.8, 9.85), near: { p: [-52.4, TOWN_Y, 9.85], r: 0.6 } });
@@ -430,8 +432,8 @@ export function buildStolacWorld(scene) {
   orb('cvrcak', [28, TOWN_Y + 1.2, 25.7], 1.0, 'close', TOWN_Y + 1.6, { at: V(28, TOWN_Y + 1.8, 24.0), near: { p: [28, TOWN_Y, 24.0], r: 0.6 }, view: { from: [26.4, TOWN_Y + 1.6, 23.4], to: [29.6, TOWN_Y + 1.6, 23.4], look: [28, TOWN_Y + 1.2, 25.7] } });
   orb('guster', [54, TOWN_Y + 1.16, -24], 1.0, 'close', TOWN_Y + 1.8, { at: V(54, TOWN_Y + 2.6, -25.4), near: { p: [54, TOWN_Y + 1.1, -25.6], r: 0.5 } });
   // the last: the stećci of Radimlja
-  orb('nekropola', [-130, TOWN_Y, -50], 30, 'combo', TOWN_Y + 0.4, { at: V(-150, TOWN_Y + 2.4, -50), near: { p: [-150, TOWN_Y + 0.12, -50], r: 1.4 }, view: { from: [-160, 12, -12], to: [-100, 12, -12], look: [-130, TOWN_Y, -50] }, wideView: { from: [-170, 26, -4], to: [-90, 26, -4], look: [-130, 2, -50], lookTo: [-130, 2, -50] } });
-  orb('reljef', [GX + 1.15, TOWN_Y + 1.2, GZ], 3.6, 'close', TOWN_Y + 3.4, { at: V(GX + 2.6, TOWN_Y + 2.4, GZ + 1.6), near: { p: [GX + 2.6, TOWN_Y + 0.12, GZ + 1.6], r: 0.8 }, view: { from: [GX + 4.6, TOWN_Y + 1.6, GZ - 2.2], to: [GX + 4.6, TOWN_Y + 1.6, GZ + 2.2], look: [GX + 1.1, TOWN_Y + 1.2, GZ] } });
+  orb('nekropola', [-130, TOWN_Y, -50], 30, 'combo', TOWN_Y + 0.4, { also: ['stecak'], at: V(-150, TOWN_Y + 2.4, -50), near: { p: [-150, TOWN_Y + 0.12, -50], r: 1.4 }, view: { from: [-160, 12, -12], to: [-100, 12, -12], look: [-130, TOWN_Y, -50] }, wideView: { from: [-170, 26, -4], to: [-90, 26, -4], look: [-130, 2, -50], lookTo: [-130, 2, -50] } });
+  orb('reljef', [GX + 1.15, TOWN_Y + 1.2, GZ], 3.6, 'close', TOWN_Y + 3.4, { also: ['vitez'], at: V(GX + 2.6, TOWN_Y + 2.4, GZ + 1.6), near: { p: [GX + 2.6, TOWN_Y + 0.12, GZ + 1.6], r: 0.8 }, view: { from: [GX + 4.6, TOWN_Y + 1.6, GZ - 2.2], to: [GX + 4.6, TOWN_Y + 1.6, GZ + 2.2], look: [GX + 1.1, TOWN_Y + 1.2, GZ] } });
   orb('vitez', [GX + 1.15, TOWN_Y + 1.4, GZ], 1.4, 'close', TOWN_Y + 3.4, { at: V(GX + 2.6, TOWN_Y + 2.4, GZ - 1.6), near: { p: [GX + 2.6, TOWN_Y + 0.12, GZ - 1.6], r: 0.8 }, view: { from: [GX + 4.2, TOWN_Y + 1.5, GZ - 1.0], to: [GX + 4.0, TOWN_Y + 1.5, GZ + 1.0], look: [GX + 1.1, TOWN_Y + 1.08, GZ] } });
   orb('jelen', [GX - 1.15, TOWN_Y + 1.2, GZ + 0.5], 1.4, 'close', TOWN_Y + 3.4, { at: V(GX - 2.6, TOWN_Y + 2.4, GZ + 1.4), near: { p: [GX - 2.6, TOWN_Y + 0.12, GZ + 1.4], r: 0.8 }, view: { from: [GX - 4.4, TOWN_Y + 1.5, GZ - 0.6], to: [GX - 4.2, TOWN_Y + 1.5, GZ + 1.6], look: [GX - 1.1, TOWN_Y + 1.26, GZ + 0.5] } });
   orb('stecak', [-130, TOWN_Y + 1.2, -50], 28, 'combo', TOWN_Y + 3.6, {
@@ -470,12 +472,66 @@ export function buildStolacWorld(scene) {
     spread(34, -80, 90, -40, 30, 2.4, 0.9, (x, z) => flowers(x, z, Q() < 0.35));
   }
 
-  // three cameras set only now: the planting above keeps clear of every camera's way, so with them it would come out differently in the whole town
+  // the olives on the olive trees, dark drops round the crown (last of all and without a random number: so nothing else in the town moves)
+  b.object(() => { for (const [x, z] of [[18, 22], [28, 26], [38, 22], [48, 28], [24, 34], [36, 36], [46, 38]]) for (let i = 0; i < 16; i++) { const a = i * 2.4 + x, e = -0.5 + (i % 5) * 0.27; A(G.ICO0, x + Math.cos(a) * Math.cos(e) * 1.68, TOWN_Y + 2.6 + Math.sin(e) * 1.19, z + Math.sin(a) * Math.cos(e) * 1.68, { tag: 'maslina', col: i % 3 ? '#4a4660' : '#6d7a35', bleed: '#2a2638', solid: false, ink: false, sway: 0.08 }, a, 0, 0, [0.09, 0.14, 0.09]); } });
+  // the figs on the fig tree ('smokva'), ripe and still green, all round its crown
+  b.object(() => { const FIG = new THREE.LatheGeometry([[0, -0.17], [0.12, -0.145], [0.173, -0.05], [0.153, 0.05], [0.077, 0.145], [0.03, 0.21], [0, 0.22]].map(([x, y]) => new THREE.Vector2(x, y)), 9); for (let i = 0; i < 30; i++) { const a = i * 2.39996, e = -0.6 + (i % 8) * 0.19; A(FIG, 70 + Math.cos(a) * Math.cos(e) * 2.26, TOWN_Y + 5.06 + Math.sin(e) * 1.95, -22 + Math.sin(a) * Math.cos(e) * 2.26, { tag: 'smokva', col: i % 5 === 2 ? '#a3b45a' : i % 2 ? '#7a3f6e' : '#663060', bleed: '#43213a', hull: true, solid: false, sway: 0.12 }, a); } });
+  // the two falls: the water bends over the edge in a round lip, and foam boils where it lands
+  const BEND = new THREE.CylinderGeometry(1, 1, 1, 7, 1, true, 0, Math.PI / 2).rotateX(-Math.PI / 2);
+  for (const [sx, top, low] of [[0, 0.8, -0.2], [40, -0.2, -0.6]]) b.object(() => {
+    A(BEND, sx - 0.35, low - 0.08, (R0 + R1) / 2, { tag: 'slap', col: '#dff1f2', bleed: '#8fc6d2', pat: PAT.fall, hatch: 0, ink: false, solid: false }, 0, 0, 0, [0.85, top - low + 0.14, R1 - R0]);
+    for (let i = 0; i < 44; i++) A(G.ICO, sx + 0.5 + (i * 0.37) % 0.34, low + 0.02, -9.75 + i * 0.262, { tag: 'slap', col: '#ffffff', bleed: '#cfe6e2', hatch: 0.2, ink: false, hull: true, solid: false, sway: 10.08 }, i, 0, 0, 0.12 + (i * 0.618) % 0.13);
+  });
+
+  // what makes a mill of the little stone house ('mlinica'): a worn millstone leaning by the door on a landing of its own, and two sacks of flour, one tied, one open
+  b.object(() => {
+    const ST = { tag: 'mlinica', col: '#d9d0bd', bleed: '#9b917c' }, CUT = { tag: 'mlinica', col: '#7d735f', bleed: '#544c3d', solid: false, ink: false }, DISC = new THREE.CylinderGeometry(1, 1, 1, 26), r = 0.72, t = 0.2, lean = 0.2;
+    box(1.75, 0.38, 1.64, -10.76, 0.93, -7.55, { tag: 'mlinica', col: SW[0], bleed: SW[1], pat: PAT.blocks, ps: 0.7 }); box(0.7, 1.5, 0.7, -11.15, -0.02, -7.55, { tag: 'mlinica', col: SW[0], bleed: SW[1], pat: PAT.blocks, ps: 0.7 });
+    b.push(mat4(-9.83 - r * Math.sin(lean) - (t / 2) * Math.cos(lean), 1.125 + r * Math.cos(lean) + (t / 2) * Math.sin(lean), -7.55, 0, 0, Math.PI / 2 - lean));      // (its own +y looks out from the wall)
+    A(DISC, 0, 0, 0, { ...ST, edge: 40, hull: false }, 0, 0, 0, [r, t, r]);
+    A(DISC, 0, t / 2 + 0.012, 0, { ...CUT, col: '#2f2a24', bleed: '#1c1814' }, 0, 0, 0, [0.125, 0.02, 0.125]);      // the eye the grain falls through
+    for (let i = 0; i < 8; i++) for (const [off, a, c] of [[0.02, 0.19, 0.66], [0.17, 0.3, 0.63]]) { const h = i * Math.PI / 4, m = (a + c) / 2; box(c - a, 0.02, 0.036, Math.cos(h) * m + Math.sin(h) * off, t / 2 + 0.01, -Math.sin(h) * m + Math.cos(h) * off, CUT, h); }      // the furrows that grind
+    b.pop();
+  });
+  b.object(() => {      // (a sack sits broad and square on its bottom. Its rings: [how high, half its width, half its depth, how deep the folds are]; an ear of wheat is printed on its front)
+    const SK = { tag: 'mlinica', col: '#f3ead4', bleed: '#ab9770', hull: true }, FL = { tag: 'mlinica', col: '#ffffff', bleed: '#cfd6de', hull: true, solid: false }, EAR = { tag: 'mlinica', col: '#9a5f1c', bleed: '#6b3f10', solid: false, ink: false }, y = 2.0;
+    const bag = (R, n = 32) => {
+      const v = [], i = []; for (const [h, w, d, f = 0] of R) for (let j = 0; j < n; j++) { const t = j / n * Math.PI * 2, c = Math.cos(t), s = Math.sin(t), q = (Math.abs(c) ** 3.6 + Math.abs(s) ** 3.6) ** (-1 / 3.6) * (1 + f * Math.cos(t * 8)); v.push(w * c * q, h, d * s * q); }
+      for (let r = 0; r < R.length - 1; r++) for (let j = 0; j < n; j++) { const a = r * n + j, c = r * n + (j + 1) % n; i.push(a, a + n, c, c, a + n, c + n); }
+      const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(i); g.computeVertexNormals(); return g;
+    };
+    const ear = (z, lean) => { b.push(mat4(0, 0, z, 0, lean)); box(0.018, 0.17, 0.012, 0, 0.165, 0, EAR); for (let i = 0; i < 4; i++) for (const s of [-1, 1]) A(G.ICO0, s * 0.04, 0.245 + i * 0.056, 0, EAR, 0, 0, -s * 0.5, [0.023, 0.045, 0.014]); A(G.ICO0, 0, 0.485, 0, EAR, 0, 0, 0, [0.022, 0.048, 0.014]); b.pop(); };
+    b.push(mat4(-10.36, y, -9.82, -0.7, 0, 0.03));
+    A(bag([[0, 0.25, 0.17], [0.035, 0.32, 0.23], [0.16, 0.365, 0.27], [0.36, 0.36, 0.26], [0.55, 0.32, 0.225], [0.67, 0.225, 0.16, 0.05], [0.745, 0.105, 0.085, 0.14], [0.785, 0.082, 0.07, 0.16], [0.83, 0.11, 0.09, 0.2], [0.91, 0.18, 0.14, 0.22], [0.965, 0.205, 0.16, 0.24], [0.93, 0.1, 0.08, 0.2], [0.86, 0.01, 0.01]]), 0, 0, 0, SK);
+    A(G.CYL12, 0, 0.785, 0, { ...EAR, col: '#8a4a24', bleed: '#5a2c12' }, 0, 0, 0, [0.1, 0.045, 0.088]); ear(0.306, -0.095); b.pop();
+    b.push(mat4(-11.5, y, -9.72, -0.86));      // the other one is open: its edge is rolled down, the flour is heaped in it
+    A(bag([[0, 0.26, 0.19], [0.035, 0.33, 0.245], [0.16, 0.37, 0.285], [0.38, 0.355, 0.275], [0.5, 0.345, 0.265], [0.505, 0.385, 0.305], [0.545, 0.405, 0.32], [0.6, 0.39, 0.31], [0.62, 0.35, 0.27], [0.58, 0.32, 0.245], [0.5, 0.31, 0.24]]), 0, 0, 0, SK);
+    A(bag([[0.5, 0.33, 0.255], [0.595, 0.3, 0.23], [0.68, 0.2, 0.155], [0.735, 0.09, 0.07], [0.75, 0.005, 0.005]], 20), 0, 0, 0, FL); ear(0.3, -0.05); b.pop();
+    A(G.CYL12, -11.85, y + 0.012, -9.08, { ...FL, hull: false, ink: false }, 0.3, 0, 0, [0.36, 0.03, 0.22]);      // and some of it is spilt
+  });
+
+  // these cameras are set only now: the planting above keeps clear of every camera's way, so with them it would come out differently in the whole town
   for (const [id, from, to, look] of [
     ['brana', [-30.4, 5.4, 1.4], [-30.0, 4.4, -7.4], [-39.4, 0.9, -4]],      // (from over the river below it: a sill from bank to bank)
     ['kamen', [-68.6, TOWN_Y + 2.6, -25.6], [-66.6, TOWN_Y + 2.3, -25.0], [-64.8, TOWN_Y + 0.85, -30]],
     ['sesir', [-57.7, TOWN_Y + 1.35, 7.8], [-57.1, TOWN_Y + 1.25, 8.1], [-58.4, TOWN_Y + 0.7, 9.6]],      // (from the side: a crown on a brim, the bird whole beside it)
+    ['slap', [5.6, 1.35, 0.9], [5.0, 1.1, 0.6], [0.2, 0.35, -4.6]],      // (low, along the whole fall, the swimmer out of the way)
+    ['vir', [13.5, 3.6, -8.4], [12.4, 3.2, -7.2], [3.4, 0.5, -3.6]],
+    ['zlijeb', [-21.5, 5.6, -1.0], [-20.5, 5.2, -0.4], [-14.2, 1.3, -6.4]],      // (from above: the water running in it, down to the mill)
+    ['mlinica', [-20.5, 5.4, 0.2], [-19.0, 5.0, 1.2], [-9.4, 2.4, -6.8]],
+    ['mostic', [45.3, 5, 2.9], [44, 4.5, -3.4], [24, 1.9, -4]],
+    ['carsija', [-67, 7.2, -21.6], [-62, 6.4, -22.4], [-30, 2.8, -28.6]],
+    ['dzamija', [-9.8, 19.8, 27.6], [-18.8, 21.2, 30.6], [-37.5, 14.6, -49]],      // (its minaret whole beside it: without that it is a house)
+    ['utvrda', [-44, 66, 18], [-30, 70, 12], [0, 35, 108]],
+    ['maslina', [21.7, 5.2, 17], [22.9, 4.9, 16.2], [29.6, 4.2, 26.8]],      // (one near enough to see its olives, the others behind it)
+    ['gradina', [119, 41, -25], [128, 42.5, -22], [DC[0], DT, DC[1]]],
+    ['pastir', [-64.8, TOWN_Y + 2.3, 61.6], [-65.8, TOWN_Y + 1.9, 62.4], [-71.2, TOWN_Y + 1.0, 67.0]],
+    ['slikar', [-52.4, TOWN_Y + 2.3, 11.9], [-53.0, TOWN_Y + 2.0, 11.4], [-56.2, TOWN_Y + 1.2, 9.5]],
+    ['stecak', [-124.5, 5.6, -43.4], [-126.5, 5.0, -43.0], [-132.6, TOWN_Y + 1.2, -51.2]],
+    ['smokva', [63.2, TOWN_Y + 3.7, -14.2], [64.2, TOWN_Y + 3.6, -13.6], [70, TOWN_Y + 4.4, -22]],      // (near enough to see the figs)
+    ['stepenice', [16.6, TOWN_Y + 2.3, -23.4], [15.6, TOWN_Y + 2.1, -22.6], [10, TOWN_Y + 1.5, -33]],      // (from the side: from in front they were a ladder)
+    ['puskarnica', [-7.5, bTop - 1.3, 85.0], [-6.5, bTop - 1.4, 84.6], [0.5, bTop - 2.0, 92.4]],      // (along the wall they are in)
   ]) k.orbs.find((o) => o.id === id).view = { from, to, look };
 
-  return k.finish({ start: V(14, TOWN_Y + 0.02, -11.4), fleur: V(GX, TOWN_Y + 20, GZ), leap: V(13, 0.4, -2.5), animals });
+  return k.finish({ start: V(14, TOWN_Y + 0.02, -11.4), fleur: V(GX, TOWN_Y + 20, GZ), leap: V(13, waterAt(13), -2.5), animals });
 }

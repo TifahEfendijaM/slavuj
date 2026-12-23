@@ -38,7 +38,7 @@ export default townModule({
   },
   finale: {
     word: 'vjecnost',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'stap', 'fish'],
+    paints: ['riverbank', 'town', 'shops', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'stap', 'fish'],
     photo: { from: V(20, 10, -22), to: V(-4, 2, 2) },
     P: [[2.5, -122, 13, -46], [5.5, -100, 12, -36], [8.5, -70, 11.5, -24], [11.5, -40, 8, -14], [14.2, -14, 6.4, -10], [16.5, 6, 6, -10], [18.8, 20, 10, 10], [21.2, 10, 20, 40], [23.6, 4, 40, 70], [26.5, 0, 54, 98]],
     shots: [

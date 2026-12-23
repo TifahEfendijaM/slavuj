@@ -32,13 +32,13 @@ function build(scene) {
 }
 
 function updateTramAndCabins(dt, time, life, ctx) {
-  const { world, people, audio, flight, running, nearGain } = ctx;
+  const { world, people, audio, flight, running, nearGain, asked } = ctx;
   const alive = life > 0.5;
   world.movers.length = 0;
 
-  // Reveal shop sign letters once their word begins colouring
+  // Reveal shop sign letters once their word is learned (not while it is being asked about: the letters are the answer)
   for (const s of world.signs || []) {
-    const learned = tag(s.tag).uT.value > 0;
+    const learned = tag(s.tag).uT.value > 0 && !asked?.def.tags.includes(s.tag);
     if (s.textM.visible !== learned) { s.textM.visible = learned; s.iconM.visible = !learned; }
   }
 
@@ -221,7 +221,7 @@ export default {
 
   finale: {
     word: 'jesen',
-    paints: ['landmarks', 'quay', 'west', 'south', 'props', 'passerby', 'smoke'],
+    paints: ['landmarks', 'quay', 'west', 'south', 'props', 'sporet', 'rostilj', 'passerby', 'smoke'],
     // Finale photo: autumn Sarajevo from above Žuta tabija looking WSW into the sunset
     photo: { from: V(104, 42, -62), to: V(-12, 12, 16) },
     // 26 s flight: from golden fleur above Žuta tabija -> over mahala roofs -> round Sebilj poplar -> out over Miljacka

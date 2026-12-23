@@ -33,6 +33,7 @@ const SPHERE = new THREE.SphereGeometry(1, 10, 8);
 const HEMI = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
 // the same with fewer corners, for what is small: an eye or a flower, a tuft, a fruit of a heap (nobody sees it from below)
 const DOT = new THREE.IcosahedronGeometry(1, 0);
+const CAP = new THREE.SphereGeometry(1, 16, 5, 0, Math.PI * 2, 0, 0.98);
 const TUFT = new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
 const FRUIT = new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, 2.1);
 // the balls of a tree's crown, each [x, y, z, r, height against width]: one shape for each of them, without what lies hidden inside its neighbours
@@ -53,6 +54,8 @@ const turned = (p, n = 12) => new THREE.LatheGeometry(p.map(([r, y]) => new THRE
 const plate = (p) => new THREE.ExtrudeGeometry(new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x, y))), { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);      // cut out of a board: drawn as (x, y), 1 thick
 // on the water: a thin curved stroke, 1 long (x); it lies flat and is seen from above
 const STROKE = (() => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.quadraticCurveTo(0, 0.42, 0.5, 0); s.quadraticCurveTo(0, 0.2, -0.5, 0); return new THREE.ShapeGeometry(s, 5).rotateX(-Math.PI / 2); })();
+// and a long wavy line, thin at both ends: the river's current
+const FLOW = (() => { const s = new THREE.Shape(), P = Array.from({ length: 25 }, (_, i) => [i / 24 - 0.5, Math.sin(i / 24 * Math.PI * 3.2) * 0.05]), w = (x) => 0.02 * Math.sqrt(Math.max(0, 1 - 4 * x * x)); P.forEach(([x, y], i) => (i ? s.lineTo(x, y + w(x)) : s.moveTo(x, y))); for (const [x, y] of P.slice().reverse()) s.lineTo(x, y - w(x)); s.closePath(); return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); })();
 // several shapes in one piece, each as [shape, x, y, z, ry, rx, rz, s]: a moving thing needs one mesh for each of its colours, not for each of its parts
 const bundle = (...parts) => {
   const gs = parts.map(([g, ...m]) => (g.index ? g.toNonIndexed() : g.clone()).applyMatrix4(mat4(...m))), out = new THREE.BufferGeometry();
@@ -212,6 +215,7 @@ export function buildBihacWorld(scene) {
   for (const t of ['brvnara', 'trstika', 'stup', 'jasen', 'paprat', 'mahovina', 'devet']) {
     tag(t).waveDelay = 2.2;
   }
+  for (const t of ['drvored', 'smaragd', 'brvnara']) { tag(t).mode = 'one'; tag(t).radius = 120; tag(t).holdRest = 0; }      // (the question is asked in the near picture: all of them must have their colour there, every tree of the avenue, the gem beside the river, the three houses)
 
   // ==================== 2. TERRAIN, UNA CHANNEL, BANKS & KRAJINA HILLS ====================
   const BANK_M = { tag: 'riverbank', col: GRASS[0], bleed: GRASS[1], pat: PAT.grass };
@@ -340,8 +344,8 @@ export function buildBihacWorld(scene) {
       [7.1, 6.8, 4.0, -0.12], [9.1, 8.6, 3.8, 0.09], [7.8, 10.2, 3.2, -0.06],
     ]) {
       // long curved lines that swing round the island, each with a finer one beside it
-      A(STROKE, tx, 0.05, tz, TK, Math.PI / 2 + ang, 0, 0, [len * 1.25, 1, 2.6]);
-      A(STROKE, tx + 0.75, 0.05, tz - len * 0.3, { ...TK, col: '#a5f0e2', bleed: '#46bfad' }, Math.PI / 2 + ang * 1.6, 0, 0, [len * 0.8, 1, 1.5]);
+      A(FLOW, tx, 0.05, tz, { ...TK, col: '#d8fff6', bleed: '#7fe0d0' }, Math.PI / 2 + ang * 0.6, 0, 0, [len * 2.4, 1, 6.5]);
+      A(FLOW, tx + 0.75, 0.05, tz - len * 0.3, { ...TK, col: '#a5f0e2', bleed: '#46bfad' }, Math.PI / 2 + ang * 0.9, 0, 0, [len * 1.7, 1, 5]);
     }
     for (const [ex, ez, r] of [[7.0, -0.6, 0.55], [9.6, 1.4, 0.42]]) for (const k of [1, 0.55]) A(new THREE.RingGeometry(0.84, 1, 16, 1, k * 3, 4.6).rotateX(-Math.PI / 2), ex, 0.055, ez, TK, 0, 0, 0, r * k);      // (two eddies behind it)
   });
@@ -371,6 +375,12 @@ export function buildBihacWorld(scene) {
   // its blue floor and two paddles
   dynMesh(bundle([BOX, 0, 0.12, 0, 0, 0, 0, [1.4, 0.12, 3.3]], [BOX, -0.42, 0.56, -1.42, 0.12, 0, 0, [0.2, 0.03, 0.5]], [BOX, 0.42, 0.56, -1.42, -0.12, 0, 0, [0.2, 0.03, 0.5]]), 'regata', '#2e78c9', '#1c5291', regataG, 0, 0, 0, 1, 1.1);
   dynMesh(bundle([CYL, -0.3, 0.56, -0.45, 0.12, Math.PI / 2, 0, [0.024, 1.6, 0.024]], [CYL, 0.3, 0.56, -0.45, -0.12, Math.PI / 2, 0, [0.024, 1.6, 0.024]]), 'regata', '#8a5a30', '#5a3818', regataG, 0, 0, 0, 1, 0);
+  // two more beside it, in other colours: one raft alone is no race
+  for (const [x, z, c, d, f, e] of [[-3.15, -0.35, '#e0442c', '#96220f', '#f4e6c4', '#b89c62'], [3.05, 0.3, '#2f86d0', '#174f86', '#f2b824', '#c28d10']]) {
+    dynMesh(bundle([RAFT, x, 0.3, z], ...[-0.75, 0.7].map((s) => [CYL12, x, 0.36, z + s, 0, 0, Math.PI / 2, [0.17, 1.3, 0.17]])), 'regata', c, d, regataG, 0, 0, 0, 1, 1.2);
+    dynMesh(bundle([BOX, x, 0.12, z, 0, 0, 0, [1.4, 0.12, 3.3]], [BOX, x - 0.42, 0.56, z - 1.42, 0.12, 0, 0, [0.2, 0.03, 0.5]], [BOX, x + 0.42, 0.56, z - 1.42, -0.12, 0, 0, [0.2, 0.03, 0.5]]), 'regata', f, e, regataG, 0, 0, 0, 1, 1.1);
+    dynMesh(bundle([CYL, x - 0.3, 0.56, z - 0.45, 0.12, Math.PI / 2, 0, [0.024, 1.6, 0.024]], [CYL, x + 0.3, 0.56, z - 0.45, -0.12, Math.PI / 2, 0, [0.024, 1.6, 0.024]]), 'regata', '#8a5a30', '#5a3818', regataG, 0, 0, 0, 1, 0);
+  }
   // Orange life vest ('prsluk') leaning on the raft's rear seat: its two halves, dark straps with yellow buckles, a pale stripe
   const vestG = new THREE.Group(); vestG.position.set(0, 0.68, 1.02); vestG.rotation.x = -0.3; regataG.add(vestG);
   dynMesh(bundle([VEST, 0, 0, 0, 0, 0, 0, [0.72, 0.84, 0.2]], [CYL12, 0, 0.36, -0.08, 0, 0, Math.PI / 2, [0.1, 0.42, 0.1]]), 'prsluk', '#f26222', '#bd420f', vestG, 0, 0, 0, 1, 1.1);
@@ -738,25 +748,27 @@ export function buildBihacWorld(scene) {
     b.pop();
   });
 
+  const cherry = (i) => { const q = Math.sqrt((i + 0.4) / 44); return [Math.cos(i * 2.4) * q * 0.46, 0.5 + 0.26 * (1 - q * q), Math.sin(i * 2.4) * q * 0.46]; };
   // Krajina orchard fruit baskets at (-26, TOWN_Y, 56): sour cherries ('visnja'), apricots ('kajsija') & hazelnuts ('ljesnjak')
   b.object(() => {
     for (const [bx, tagId, col1, col2] of [
-      [-28.5, 'visnja', '#b82538', '#7d1422'],
+      [-28.5, 'visnja', '#a5142e', '#5f0a1a'],
       [-26.0, 'kajsija', '#f5a142', '#cc741d'],
       [-23.5, 'ljesnjak', '#8c5c32', '#613c1d'],
     ]) {
       A(new THREE.CylinderGeometry(0.55, 0.42, 0.45, 12), bx, TOWN_Y + 0.24, 56, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], edge: 50 });
       for (const y of [0.16, 0.32, 0.46]) A(RING(0.435 + y * 0.26, 0.035), bx, TOWN_Y + y, 56, { tag: 'props', col: '#b98a55', bleed: WOOD_W[1], ...(y > 0.4 ? { hull: true } : { ink: false }), solid: false }, 0, Math.PI / 2, 0);
       // heaped fruit: a wide ring, a smaller one on it, one on top
-      const r = tagId === 'visnja' ? 0.125 : 0.14, heap = [];
+      const r = tagId === 'visnja' ? 0.084 : 0.14, heap = [];
       for (let i = 0; i < 9; i++) heap.push([Math.cos(i * 0.698) * 0.38, 0.5, Math.sin(i * 0.698) * 0.38]);
       for (let i = 0; i < 5; i++) heap.push([Math.cos(i * 1.257 + 0.3) * 0.19, 0.62, Math.sin(i * 1.257 + 0.3) * 0.19]);
       heap.push([0, 0.74, 0]);
+      if (tagId === 'visnja') heap.forEach((h, i) => cherry(i).forEach((v, j) => { h[j] = v; }));      // (smaller, so many more of them: the others come at the end)
       heap.forEach(([x, y, z], i) => A(FRUIT, bx + x, TOWN_Y + y, 56 + z, { tag: tagId, col: i % 4 === 1 && tagId !== 'visnja' ? (tagId === 'kajsija' ? '#f7bb4e' : '#a87442') : col1, bleed: col2, hull: true, orb: tagId }, i, 0, 0, [r, tagId === 'ljesnjak' ? r * 1.12 : r, r]));
       for (const [x, z, a] of [[0.3, 0.32, 0.6], [-0.34, 0.26, -0.7], [0.1, -0.42, 2.9]]) {
         if (tagId === 'ljesnjak') A(TAPER, bx + x * 1.05, TOWN_Y + 0.6, 56 + z * 1.05, { tag: tagId, col: '#a9bf5c', bleed: '#6c822c', edge: 50, solid: false }, a, 0.5, 0, [0.12, 0.14, 0.12]);
         else A(small.LEAF, bx + x * 1.15, TOWN_Y + 0.63, 56 + z * 1.15, { tag: tagId, col: '#6fae45', bleed: '#3f7420', solid: false }, a, 0.4, 0, [0.17, 0.02, 0.32]);
-        if (tagId === 'visnja') rod([bx + x * 0.8, TOWN_Y + 0.6, 56 + z * 0.8], [bx + x * 0.5, TOWN_Y + 0.88, 56 + z * 0.9], 0.011, { tag: tagId, col: '#6f8c34', bleed: '#4a6218', solid: false, ink: false });
+        if (tagId === 'visnja') rod([bx + x * 0.8, TOWN_Y + 0.62, 56 + z * 0.8], [bx + x * 0.6, TOWN_Y + 0.92, 56 + z * 0.8], 0.011, { tag: tagId, col: '#6f8c34', bleed: '#4a6218', solid: false, ink: false });
       }
     }
   });
@@ -783,9 +795,9 @@ export function buildBihacWorld(scene) {
     A(ICO, -24, FOREST_Y + 0.1, -42, { tag: 'paprat', col: '#7a5a34', bleed: '#4a3218', orb: 'paprat', hull: true }, 0, 0, 0, [0.24, 0.16, 0.24]);
     // boulders under a thick green cushion of moss, small tufts of it round them
     for (const [mx, mz, r] of [[-35.5, -40, 1.2], [-37.3, -41, 0.95], [-36.7, -38.7, 0.8]]) {
-      A(DODE, mx, FOREST_Y + 0.32, mz, { tag: 'hills', col: STONE_G[0], bleed: STONE_G[1], hull: true }, mx, 0, 0, [r * 0.93, r * 0.52, r * 0.91]);
-      A(HEMI, mx + 0.05, FOREST_Y + 0.38, mz, { tag: 'mahovina', col: '#6fb04a', bleed: '#3a7024', orb: 'mahovina', hull: true }, 0, 0.08, 0.1, [r * 1.0, r * 0.62, r * 0.98]);
-      for (let i = 0; i < 5; i++) A(TUFT, mx + Math.cos(i * 1.26) * r * 0.55, FOREST_Y + 0.38 + r * 0.44, mz + Math.sin(i * 1.26) * r * 0.55, { tag: 'mahovina', col: i % 2 ? '#8cc75c' : '#5a9c3c', bleed: '#3a7024', solid: false, hull: true }, 0, 0, 0, [r * 0.27, r * 0.18, r * 0.27]);
+      A(DODE, mx, FOREST_Y + 0.32, mz, { tag: 'stijene', col: STONE_G[0], bleed: STONE_G[1], hull: true }, mx, 0, 0, [r * 1.08, r * 0.74, r * 1.05]);
+      A(CAP, mx + 0.05, FOREST_Y + 0.3, mz, { tag: 'mahovina', col: '#6fb04a', bleed: '#3a7024', orb: 'mahovina', hull: true }, 0, 0.12, 0.16, [r * 1.08, r * 0.84, r * 1.06]);
+      for (let i = 0; i < 5; i++) A(TUFT, mx + Math.cos(i * 1.26) * r * 0.45, FOREST_Y + 0.3 + r * 0.7, mz + Math.sin(i * 1.26) * r * 0.45, { tag: 'mahovina', col: i % 2 ? '#8cc75c' : '#5a9c3c', bleed: '#3a7024', solid: false, hull: true }, 0, 0, 0, [r * 0.27, r * 0.18, r * 0.27]);
       for (let i = 0; i < 4; i++) A(TUFT, mx + Math.cos(i * 1.6 + r) * r * 1.35, FOREST_Y - 0.02, mz + Math.sin(i * 1.6 + r) * r * 1.35, { tag: 'mahovina', col: '#7cba50', bleed: '#3a7024', solid: false, ink: false }, 0, 0, 0, [0.2, 0.11, 0.17]);
     }
   });
@@ -933,12 +945,12 @@ export function buildBihacWorld(scene) {
     id: 'smaragd', focus: V(0, 0.4, 6), size: 12.0, tags: ['smaragd'], shot: 'combo',
     at: V(2.4, 4.3, 13.2), stage: 0,
     swim: { p: [2.4, 0, 13.2], r: 10.0 },
-    view: { from: [10, 7.0, 8.5], to: [4, 9.0, 1.5], look: [-1.5, 0, -13] },
+    view: { from: [0.6, 2.1, 2.0], to: [0.8, 1.95, 1.6], look: [1.5, 1.25, -0.8] },      // (the stone itself, the river of its colour behind it)
     wideView: { from: [-16, 18, 44], to: [16, 18, 44], look: [0, 0.5, 6], lookTo: [0, 0.5, -12] },
   });
   orb('ada', [0, 1.8, 6], 6.5, ['ada'], 'close', 4.8, {
     at: V(1.6, 3.3, 8.4), near: { p: [1.6, 1.15, 8.4], r: 6.5 },
-    view: { from: [-10, 7.5, 16], to: [10, 7.5, 16], look: [0, 1.6, 6] },
+    view: { from: [12, 15, 22], to: [10, 14.5, 23], look: [0, 0.8, 5.5] },      // (all of it, water on every side)
   });
   orb('buk', [0, 0.8, -12], 12.0, ['buk'], 'close', 1.8, {
     at: V(0, 2.6, -12), swim: { p: [0, 0, -9], r: 8.0 },
@@ -946,9 +958,10 @@ export function buildBihacWorld(scene) {
   });
   orb('tok', [8.5, 0.3, 6], 4.5, ['tok'], 'close', 1.0, {
     at: V(8.5, 2.2, 6), swim: { p: [8.5, 0, 6], r: 6.5 },
-    view: { from: [4.5, 4.5, 12.5], to: [12.0, 4.5, 12.5], look: [8.5, 0.2, 6] },
+    view: { from: [10.6, 3.6, 14.5], to: [10.2, 3.3, 13.6], look: [8.3, 0.1, 5] },
   });
   orb('ladja', [-7.5, 0.4, 12], 3.8, ['ladja'], 'close', 1.2, {
+    also: ['pramac', 'krma', 'kormilo'],
     at: V(-4.9, 2.4, 12), swim: { p: [-4.9, 0, 12], r: 5.0 },
     view: { from: [-2.0, 3.8, 17], to: [-12.0, 3.8, 17], look: [-7.5, 0.4, 12] },
   });
@@ -965,18 +978,20 @@ export function buildBihacWorld(scene) {
     view: { from: [-4.4, 1.9, 16.5], to: [-6.4, 2.0, 17.6], look: [-7.1, 0.5, 15.0] },
   });
   orb('regata', [8.5, 0.4, 28], 3.8, ['regata'], 'close', 1.2, {
-    at: V(5.6, 2.4, 27.2), swim: { p: [5.6, 0, 27.2], r: 5.0 },
-    view: { from: [3.0, 4.0, 33], to: [12.0, 4.0, 33], look: [8.5, 0.4, 28] },
+    also: ['prsluk'],
+    at: V(6.4, 2.4, 31.8), swim: { p: [6.4, 0, 31.8], r: 5.0 },
+    view: { from: [5.6, 6.2, 37.8], to: [7.2, 6.0, 38.0], look: [8.6, 0.3, 28] },
   });
   orb('prsluk', [8.32, 0.86, 29.0], 1.4, ['prsluk'], 'close', 1.2, {
-    requires: ['regata'], at: V(10.9, 2.2, 29.4), swim: { p: [10.9, 0, 29.4], r: 3.0 },
+    requires: ['regata'], at: V(9.8, 2.2, 31.2), swim: { p: [9.8, 0, 31.2], r: 3.0 },
     view: { from: [6.6, 2.0, 31.6], to: [8.8, 2.2, 32.0], look: [8.3, 0.86, 29.0] },
   });
 
   // Zone 2: Japodes Prehistoric Stilt Village & Pottery (10)
   orb('brvnara', [-13.0, TOWN_Y + 2.2, 1], 6.5, ['brvnara'], 'combo', TOWN_Y + 5.8, {
     at: V(-18.2, TOWN_Y + 2.4, 1), near: { p: [-18.2, TOWN_Y + 0.2, 1], r: 5.0 },
-    view: { from: [-5, TOWN_Y + 4.8, 9], to: [-5, TOWN_Y + 4.8, -7], look: [-13.0, TOWN_Y + 2.2, 1] },
+    also: ['trstika', 'stup'],
+    view: { from: [-0.6, 8.0, 17.6], to: [-0.2, 7.6, 16.4], look: [-12.6, 4.6, 4.6] },
     wideView: { from: [-2, TOWN_Y + 10, 16], to: [-2, TOWN_Y + 10, -14], look: [-13.0, TOWN_Y + 2.4, 1], lookTo: [-13.0, TOWN_Y + 2.4, -4] },
   });
   orb('trstika', [-13.0, TOWN_Y + 4.2, -8], 5.0, ['trstika'], 'close', TOWN_Y + 5.8, {
@@ -1019,7 +1034,7 @@ export function buildBihacWorld(scene) {
   // Zone 3: Kapetanova kula & Fethija Gothic Mosque (11)
   orb('strazar', [22.4, TOWN_Y + 1.1, -5.2], 1.8, ['strazar'], 'close', TOWN_Y + 2.2, {
     near: { p: [20.2, TOWN_Y + 0.2, -5.2], r: 3.8 },
-    view: { from: [18.5, TOWN_Y + 2.4, -2.5], to: [18.5, TOWN_Y + 2.4, -8.0], look: [22.4, TOWN_Y + 1.1, -5.2] },
+    view: { from: [15.3, TOWN_Y + 2.6, -2.8], to: [15.3, TOWN_Y + 2.5, -7.4], look: [22.4, TOWN_Y + 1.42, -5.2] },      // (his spear whole)
   });
   orb('tamnica', [23.8, TOWN_Y + 1.4, -8.0], 2.6, ['tamnica'], 'close', TOWN_Y + 2.8, {
     near: { p: [20.5, TOWN_Y + 0.2, -8.0], r: 4.2 },
@@ -1059,13 +1074,13 @@ export function buildBihacWorld(scene) {
   });
   orb('svijecnjak', [46.0, TOWN_Y + 1.1, -4.6], 1.6, ['svijecnjak'], 'close', TOWN_Y + 2.0, {
     near: { p: [46.0, TOWN_Y + 0.2, -2.6], r: 3.8 },
-    view: { from: [43.8, TOWN_Y + 2.0, -1.8], to: [48.2, TOWN_Y + 2.0, -1.8], look: [46.0, TOWN_Y + 1.1, -4.6] },
+    view: { from: [43.7, TOWN_Y + 1.9, 1.6], to: [45, TOWN_Y + 1.8, 1.9], look: [46, TOWN_Y + 1.1, -4.6] },      // (from its foot to its flames)
   });
 
   // Zone 4: Una Riverside Park, Art & Krajina Music (10)
   orb('drvored', [21.5, TOWN_Y + 4.2, 29], 12.0, ['drvored'], 'combo', TOWN_Y + 7.2, {
-    at: V(25.5, TOWN_Y + 2.4, 29), near: { p: [25.5, TOWN_Y + 0.2, 29], r: 5.0 },
-    view: { from: [12, TOWN_Y + 7.5, 48], to: [12, TOWN_Y + 7.5, 10], look: [21.5, TOWN_Y + 4.0, 29] },
+    at: V(24, TOWN_Y + 2.4, 29), near: { p: [24, TOWN_Y + 0.2, 29], r: 5.0 },
+    view: { from: [24.3, TOWN_Y + 2.9, 51.0], to: [24.1, TOWN_Y + 2.7, 49.4], look: [23.8, TOWN_Y + 3.3, 28] },      // (along the path, a row of trees on either side)
     wideView: { from: [8, TOWN_Y + 14, 54], to: [8, TOWN_Y + 14, 6], look: [21.5, TOWN_Y + 4.0, 28], lookTo: [21.5, TOWN_Y + 4.0, 24] },
   });
   orb('skulptura', [30, TOWN_Y + 2.0, 16], 2.4, ['skulptura'], 'close', TOWN_Y + 3.4, {
@@ -1073,16 +1088,17 @@ export function buildBihacWorld(scene) {
     view: { from: [26.8, TOWN_Y + 3.0, 20.5], to: [33.2, TOWN_Y + 3.0, 20.5], look: [30, TOWN_Y + 2.0, 16] },
   });
   orb('platno', [29, TOWN_Y + 1.48, 26.18], 1.6, ['platno'], 'close', TOWN_Y + 2.2, {
-    near: { p: [29, TOWN_Y + 0.2, 28.4], r: 3.8 },
+    near: { p: [29.9, TOWN_Y + 0.2, 28.4], r: 3.8 },      // (beside the avenue's crowns, not under them)
     view: { from: [27.2, TOWN_Y + 2.0, 29.0], to: [30.8, TOWN_Y + 2.0, 29.0], look: [29, TOWN_Y + 1.48, 26.18] },
   });
   orb('okvir', [29, TOWN_Y + 1.48, 26.15], 1.8, ['okvir'], 'close', TOWN_Y + 2.4, {
-    requires: ['platno'], near: { p: [29, TOWN_Y + 0.2, 28.4], r: 3.8 },
-    view: { from: [27.0, TOWN_Y + 2.1, 29.2], to: [31.0, TOWN_Y + 2.1, 29.2], look: [29, TOWN_Y + 1.48, 26.15] },
+    requires: ['platno'], near: { p: [29.9, TOWN_Y + 0.2, 28.4], r: 3.8 },
+    view: { from: [27.5, TOWN_Y + 2.1, 29.2], to: [31.0, TOWN_Y + 2.1, 29.2], look: [29, TOWN_Y + 1.48, 26.15] },      // (a tree of the avenue stands left of it)
   });
   orb('muzicar', [34.4, TOWN_Y + 1.0, 26.0], 1.8, ['muzicar'], 'close', TOWN_Y + 2.2, {
     near: { p: [32.2, TOWN_Y + 0.2, 26.0], r: 3.8 },
-    view: { from: [31.2, TOWN_Y + 2.2, 29.0], to: [31.2, TOWN_Y + 2.2, 23.0], look: [34.4, TOWN_Y + 1.0, 26.0] },
+    also: ['tambura'],
+    view: { from: [30.6, TOWN_Y + 2.4, 29.6], to: [30.6, TOWN_Y + 2.4, 22.4], look: [34.4, TOWN_Y + 1.0, 26.0] },
   });
   orb('tambura', [34.1, TOWN_Y + 1.05, 26.0], 1.3, ['tambura'], 'close', TOWN_Y + 1.9, {
     requires: ['muzicar'], near: { p: [32.2, TOWN_Y + 0.2, 26.0], r: 3.8 },
@@ -1094,7 +1110,7 @@ export function buildBihacWorld(scene) {
   });
   orb('frula', [36.1, TOWN_Y + 0.6, 26.0], 1.2, ['frula'], 'close', TOWN_Y + 1.3, {
     at: V(37.3, TOWN_Y + 2.0, 26.0), near: { p: [37.3, TOWN_Y, 26.0], r: 1.0 },
-    view: { from: [35.3, TOWN_Y + 1.35, 27.6], to: [36.5, TOWN_Y + 1.35, 27.8], look: [36.0, TOWN_Y + 0.56, 26.1] },
+    view: { from: [35.4, TOWN_Y + 2.2, 27.0], to: [36.0, TOWN_Y + 2.25, 27.1], look: [36.0, TOWN_Y + 0.56, 26.1] },      // (from above, for its holes)
   });
   orb('tezga', [34, TOWN_Y + 1.4, 36], 3.8, ['tezga'], 'close', TOWN_Y + 3.0, {
     near: { p: [34, TOWN_Y + 0.2, 39.0], r: 4.2 },
@@ -1116,7 +1132,7 @@ export function buildBihacWorld(scene) {
   });
   orb('baklja', [-28.8, TOWN_Y + 1.4, 43.2], 1.6, ['baklja'], 'close', TOWN_Y + 2.4, {
     at: V(-27.5, TOWN_Y + 2.2, 42.0), near: { p: [-27.5, TOWN_Y, 42.0], r: 1.2 },
-    view: { from: [-26.8, TOWN_Y + 2.2, 40.6], to: [-30.8, TOWN_Y + 2.2, 40.6], look: [-28.8, TOWN_Y + 1.3, 43.2] },
+    view: { from: [-26.1, TOWN_Y + 2, 37.5], to: [-27.8, TOWN_Y + 1.9, 37], look: [-28.8, TOWN_Y + 1.32, 43.2] },      // (from the ground to the tip of the flame)
   });
   orb('mapa', [-27.72, TOWN_Y + 0.86, 44.05], 1.3, ['mapa'], 'close', TOWN_Y + 1.5, {
     at: V(-29.2, TOWN_Y + 2.2, 45.0), near: { p: [-29.2, TOWN_Y, 45.0], r: 1.1 },
@@ -1155,7 +1171,8 @@ export function buildBihacWorld(scene) {
   });
   orb('mahovina', [-36.2, FOREST_Y + 0.4, -40], 2.6, ['mahovina'], 'close', FOREST_Y + 1.1, {
     at: V(-33.7, FOREST_Y + 2.1, -39.0), near: { p: [-33.7, FOREST_Y, -39.0], r: 1.3 },
-    view: { from: [-35.0, FOREST_Y + 2.4, -35.6], to: [-38.6, FOREST_Y + 2.4, -36.2], look: [-36.3, FOREST_Y + 0.5, -40] },
+    also: ['stijene'],
+    view: { from: [-35.0, FOREST_Y + 2.4, -34.6], to: [-36.6, FOREST_Y + 2.2, -34.4], look: [-36.3, FOREST_Y + 0.6, -40] },
   });
   orb('medvjed', [-46, FOREST_Y + 1.1, -46], 2.6, ['medvjed'], 'close', FOREST_Y + 2.2, {
     at: V(-43.0, FOREST_Y + 2.1, -45.4), near: { p: [-43.0, FOREST_Y, -45.4], r: 1.6 },
@@ -1199,7 +1216,7 @@ export function buildBihacWorld(scene) {
     at: V(-2.5, HILL_Y + 8.5, -68), near: { p: [-2.5, HILL_Y + 6.43, -68], r: 3.5 },
     view: { from: [13, HILL_Y + 10.5, -47], to: [-13, HILL_Y + 10.5, -47], look: [0, HILL_Y + 5.8, -68] },
   });
-  orb('horizont', [0, 32, -155], 44.0, ['horizont'], 'combo', 32, {
+  orb('horizont', [0, 32, -155], 44.0, ['horizont'], 'wide', 32, {
     sky: false, at: V(-5, HILL_Y + 2.4, -71), near: { p: [-5, HILL_Y + 0.2, -71], r: 5.0 },
     view: { from: [-30, 40, -58], to: [-18, 43, -72], look: [-8, 41, -156] },
     wideView: { from: [-34, HILL_Y + 24, -44], to: [34, HILL_Y + 24, -44], look: [0, 32, -150], lookTo: [0, 32, -150] },
@@ -1214,6 +1231,83 @@ export function buildBihacWorld(scene) {
     view: { from: [24, HILL_Y + 14, -48], to: [-24, HILL_Y + 14, -48], look: [0, HILL_Y + 7.0, -78] },
     wideView: { from: [32, HILL_Y + 22, -38], to: [-32, HILL_Y + 22, -38], look: [0, HILL_Y + 7.0, -78], lookTo: [0, HILL_Y + 7.0, -78] },
   });
+
+  // ==================== 11. DRAWN LAST OF ALL, so that nothing else in the town moves ====================
+  // the avenue ('drvored'): the gaps in the row along the river, the second row and the gravel path between the two
+  for (const [tx, tz] of [[21.5, 19], [21.5, 29], [21.5, 39], ...[14, 19, 24, 29, 34, 39, 44].map((z) => [26.7, z])]) b.object(() => {
+    const own = tx > 26 && tz === 29 ? { shadow: false } : null;      // (the easel stands beside this one: in its shade the golden frame was brown)
+    A(CYL, tx, TOWN_Y + 2.0, tz, { tag: 'drvored', col: '#5c422c', bleed: '#402c1c', orb: 'drvored', ...own }, 0, 0, 0, [0.30, 4.0, 0.30]);
+    for (const [ox, oy, oz, r, c, d] of [[0, 5.1, 0, 1.9, '#69b04f', '#498734'], [-1.1, 4.3, 0.5, 1.3, '#5ca344', '#3d762b'], [1.1, 4.4, -0.5, 1.3, '#7ac05c', '#4d8f37']]) A(ICO, tx + ox, TOWN_Y + oy, tz + oz, { tag: 'drvored', col: c, bleed: d, hull: true, sway: 0.14, ...own }, 0, 0, 0, [r, r * 0.9, r]);
+  });
+  box(2.6, 0.06, 40, 24, TOWN_Y + 0.02, 29, { tag: 'drvored', col: '#e6d3a6', bleed: '#bb9d66', solid: false });
+  // an emerald ('smaragd') on a stone at the tip of the island: the river has its colour
+  A(DODE, 1.5, 0.42, -0.8, { tag: 'ada', col: '#9e9b90', bleed: '#757268', hull: true }, 0.7, 0, 0, [0.95, 0.5, 0.8]);
+  b.push(mat4(1.5, 1.22, -0.8, -0.35, 1.05, 0));
+  b.object(() => {
+    const cut = (p) => { const g = turned(p, 8).toNonIndexed(); g.computeVertexNormals(); return g; }, EM = (col, bleed) => ({ tag: 'smaragd', col, bleed, orb: 'smaragd' });
+    A(cut([[0.94, -0.06], [1, 0], [0.66, 0.24]]), 0, 0, 0, EM('#25c58f', '#0f7a55'), Math.PI / 8, 0, 0, [0.62, 0.5, 0.48]);
+    A(cut([[0.66, 0.24], [0, 0.24]]), 0, 0, 0, EM('#7df0c8', '#28b888'), Math.PI / 8, 0, 0, [0.62, 0.5, 0.48]);
+    A(cut([[0, -0.62], [0.3, -0.58], [0.94, -0.06]]), 0, 0, 0, EM('#0f8a60', '#06553a'), Math.PI / 8, 0, 0, [0.62, 0.5, 0.48]);
+  });
+  b.pop();
+  // leaves the current ('tok') carries along
+  for (const [x, z, a, c] of [[7.4, 9.6, 0.4, '#e2b43a'], [9.4, 7.4, 1.9, '#d9792e'], [8.0, 5.4, 2.8, '#a9c24a'], [10.4, 10.4, 1.2, '#d9792e'], [9.9, 4.2, 0.2, '#e2b43a'], [7.0, 2.6, 1.6, '#d9792e'], [8.8, 1.2, 2.4, '#a9c24a']]) A(small.LEAF, x, 0.09, z, { tag: 'tok', col: c, bleed: '#8a5a1c', solid: false }, a, 0.12, 0, [0.42, 0.03, 0.72]);
+  // the rest of the heap of sour cherries ('visnja'), pairs of them on their long stalks; the pale caps of the hazelnuts ('ljesnjak')
+  b.object(() => {
+    const VI = { tag: 'visnja', col: '#a5142e', bleed: '#5f0a1a', hull: true, orb: 'visnja' }, SK = { tag: 'visnja', col: '#6f8c34', bleed: '#4a6218', solid: false, ink: false };
+    for (let i = 15; i < 44; i++) { const [x, y, z] = cherry(i); A(FRUIT, -28.5 + x, TOWN_Y + y, 56 + z, i % 3 ? VI : { ...VI, col: '#8c0f28' }, i, 0, 0, 0.084); }
+    for (const [i, j] of [[0, 3], [5, 8], [1, 9], [10, 7]]) { const p = cherry(i), q = cherry(j), t = [-28.5 + (p[0] + q[0]) / 2, TOWN_Y + Math.max(p[1], q[1]) + 0.36, 56 + (p[2] + q[2]) / 2]; for (const [x, y, z] of [p, q]) rod([-28.5 + x, TOWN_Y + y + 0.06, 56 + z], t, 0.007, SK); }
+  });
+  b.object(() => {
+    for (let i = 0; i < 15; i++) {
+      const [x, y, z] = i < 9 ? [Math.cos(i * 0.698) * 0.38, 0.5, Math.sin(i * 0.698) * 0.38] : i < 14 ? [Math.cos((i - 9) * 1.257 + 0.3) * 0.19, 0.62, Math.sin((i - 9) * 1.257 + 0.3) * 0.19] : [0, 0.74, 0], a = Math.atan2(x, z) + (i * 5 % 7 - 3) * 0.3, e = 0.15 + (i % 3) * 0.3;
+      A(CAP, -23.5 + x, TOWN_Y + y, 56 + z, { tag: 'ljesnjak', col: '#e6cd9e', bleed: '#b08c55', solid: false, ink: false }, a, Math.PI / 2 - e, 0, [0.106, 0.158, 0.106]);
+    }
+  });
+  // the holes of the flute ('frula') as one piece, high enough: single ones sank into it here and there
+  A(bundle(...[0, 1, 2, 3, 4, 5].map((i) => [CYL, -0.1 + i * 0.068, 0.045, 0, 0, 0, 0, [0.016, 0.036, 0.016]]), [BOX, -0.24, 0.045, 0, 0, 0, 0, [0.045, 0.036, 0.04]]), 36.0, TOWN_Y + 0.54, 26.1, { tag: 'frula', col: '#1c100a', bleed: '#0c0603', ink: false, solid: false }, 0.22);
+  // the notebook ('dnevnik') is written in, a pencil lies on it
+  b.push(mat4(-27.0, TOWN_Y + 0.956, 44.1, -0.18));
+  b.object(() => {
+    const words = []; for (let l = 0; l < 8; l++) for (let x = -0.125, k = 0; x < 0.1 - (l % 4 === 3 ? 0.1 : 0); k++) { const w = 0.026 + ((l * 5 + k * 3) % 4) * 0.012; words.push([BOX, x + w / 2, 0, -0.165 + l * 0.034, 0, 0, 0, [w, 0.004, 0.011]]); x += w + 0.014; }
+    A(bundle(...words), 0, 0, 0, { tag: 'dnevnik', col: '#33447c', bleed: '#1c2850', solid: false, ink: false });
+    const PE = { tag: 'dnevnik', solid: false, edge: 50 };
+    rod([-0.12, 0.012, 0.17], [0.1, 0.012, 0.125], 0.0125, { ...PE, col: '#f0b02a', bleed: '#b47a10' }); rod([-0.152, 0.012, 0.1766], [-0.12, 0.012, 0.17], 0.0095, { ...PE, col: '#3a2a20', bleed: '#1c130c', ink: false });
+  });
+  b.pop();
+  // the canes of the thatch ('trstika'): bundles down all four sides of each roof, ragged below the eaves, held by three rows of poles
+  {
+    const X = 5.3 * 0.72 * Math.SQRT1_2, Z = 4.5 * 0.72 * Math.SQRT1_2, H = 2.45, canes = [], poles = [];
+    const cane = (p, q, r) => { const d = q.map((v, i) => v - p[i]), L = Math.hypot(...d); return [BOX, ...p.map((v, i) => (v + q[i]) / 2), Math.atan2(d[0], d[2]), Math.acos(d[1] / L), 0, [r, L, r]]; };
+    for (const s of [-1, 1]) for (const [w, at] of [[X, (a, t, o) => [a, H * t, s * (Z * (1 - t) + o)]], [Z, (a, t, o) => [s * (X * (1 - t) + o), H * t, a]]]) {
+      for (let i = 0; i < 23; i++) { const a = w * (i / 11 - 1) * 0.97; canes.push(cane(at(a, -0.05 - (i * 7 % 5) * 0.016, 0), at(a, 1 - Math.abs(a) / w, 0), 0.07)); }
+      for (const t of [0.1, 0.42, 0.72]) poles.push(cane(at(-w * (1 - t) - 0.05, t, 0.06), at(w * (1 - t) + 0.05, t, 0.06), 0.07));
+    }
+    for (const sz of [-8, 1, 10]) b.object(() => {
+      A(bundle(...canes), -13.0, TOWN_Y + 3.08, sz, { tag: 'trstika', col: '#a98a44', bleed: '#7d6229', solid: false, ink: false });
+      A(bundle(...poles), -13.0, TOWN_Y + 3.08, sz, { tag: 'trstika', col: '#7d5a30', bleed: '#523818', solid: false, ink: false });
+    });
+  }
+
+  // the walls of the three stilt houses ('brvnara'): round logs one on the other, their ends crossing at the corners, the door open between two posts
+  {
+    const LOG = new THREE.CylinderGeometry(1, 1, 1, 9), X = 1.95, Z = 1.6, OUT = 0.3, R = 0.156, tones = [[], [], []], ends = [], posts = []; let q = 0;
+    const log = (y, at, a, b, far, cut = [true, true]) => {      // (at: how far out its wall is; along x if far, else along z; cut: which of its ends are seen)
+      const r = R * (0.95 + 0.09 * ((q * 0.618) % 1)), l = b - a, m = (a + b) / 2, n = (q * 3 + (q >> 2)) % 3, way = far ? [0, 0, Math.PI / 2] : [0, Math.PI / 2, 0]; q++;
+      tones[n].push([LOG, far ? m : at, y, far ? at : m, ...way, [r, l, r]]);
+      [a, b].forEach((e, i) => { const o = e + (i ? 0.012 : -0.012); if (cut[i]) ends.push([LOG, far ? o : at, y, far ? at : o, ...way, [r * 0.8, 0.02, r * 0.8]]); });
+    };
+    for (let i = 0; i < 8; i++) for (const s of [-1, 1]) log(0.845 + i * 0.3, s * Z, -X - OUT, X + OUT, true);
+    for (let i = 0; i < 9; i++) for (const s of [-1, 1]) { const y = 0.71 + i * 0.295; if (s > 0 && y < 2.4) { log(y, X, -Z - OUT, 0, false, [true, false]); log(y, X, 0.93, Z + OUT, false, [false, true]); } else log(y, s * X, -Z - OUT, Z + OUT, false); }
+    for (const z of [-0.13, 0.98]) posts.push([BOX, X + 0.1, 1.52, z, 0, 0, 0, [0.22, 1.68, 0.12]]); posts.push([BOX, X + 0.1, 2.4, 0.425, 0, 0, 0, [0.24, 0.13, 1.32]]);
+    for (const sz of [-8, 1, 10]) b.object(() => {
+      const LG = { tag: 'brvnara', solid: false, hull: true, orb: 'brvnara' };
+      tones.forEach((l, i) => A(bundle(...l), -13.0, TOWN_Y, sz, { ...LG, col: ['#a5713f', '#93622f', '#b58350'][i], bleed: ['#5f3d1e', '#543518', '#6e4a26'][i] }));
+      A(bundle(...ends), -13.0, TOWN_Y, sz, { ...LG, col: '#e3bd82', bleed: '#b08748' }); A(bundle(...posts), -13.0, TOWN_Y, sz, { tag: 'brvnara', col: '#6f4a28', bleed: '#452c16', solid: false });
+      box(0.06, 1.66, 0.98, -13.0 + X + 0.03, TOWN_Y + 1.52, sz + 0.43, { tag: 'brvnara', col: '#2b1d13', bleed: '#1a110b', solid: false, ink: false });
+      for (const s of [-1, 1]) { b.block(BOX, mat4(-13.0, TOWN_Y + 1.9, sz + s * Z, 0, 0, 0, [2 * (X + OUT), 2.46, 2 * R]), { tag: 'brvnara', orb: 'brvnara', wall: true }); b.block(BOX, mat4(-13.0 + s * X, TOWN_Y + 1.9, sz, 0, 0, 0, [2 * R, 2.46, 2 * (Z + OUT)]), { tag: 'brvnara', orb: 'brvnara', wall: true }); }
+    });
+  }
 
   // Paint sources for all 66 orb tags + sky/sun
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();

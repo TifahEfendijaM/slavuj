@@ -151,7 +151,7 @@ export default {
 
   finale: {
     word: 'priroda',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke'],
+    paints: ['riverbank', 'town', 'hills', 'stijene', 'props', 'passerby', 'smoke'],
     // Finale photo: emerald Una panorama looking north past the river island, stilt houses, Kapetanova kula, Fethija and Sokolac
     photo: { from: V(-18, 22, 54), to: V(6, 12, -26) },
     // 26 s flight: from golden fleur above Sokolac -> swoop down over Kapetanova kula & Fethija -> glide over emerald Una island & stilt houses -> out over the valley

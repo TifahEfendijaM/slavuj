@@ -12,10 +12,10 @@ export const WORDS = {
   // Rafting on the Neretva (8)
   gumenjak:    { word: 'gumenjak',     en: 'rubber raft',                q: 'The big inflatable boat the rafters ride down the river in. Which word is it?', choices: ['gumenjak', 'kamion', 'balon'] },
   veslo:       { word: 'veslo',        en: 'paddle, oar',                q: 'What each rafter holds to push the water and steer. Which word is it?', choices: ['veslo', 'metla', 'štap'] },
-  kaciga:      { word: 'kaciga',       en: 'helmet',                     q: 'The hard hats hanging on the rack, to protect the head on the rapids. Which word is it?', choices: ['kaciga', 'šešir', 'lonac'] },
+  kaciga:      { word: 'kaciga',       en: 'helmet',                     q: 'The hard shells on the shelf of the rack, to protect the head on the rapids. Which word is it?', choices: ['kaciga', 'šešir', 'lonac'] },
   prsluk:      { word: 'prsluk',       en: 'life jacket',                q: 'The bright padded vests that keep rafters afloat. Which word is it?', choices: ['prsluk', 'kaput', 'džemper'] },
   skiper:      { word: 'skiper',       en: 'raft guide',                 q: 'Who leads the rafting group and steers the raft from the back?', choices: ['skiper', 'kuhar', 'vozač'] },
-  kajak:       { word: 'kajak',        en: 'kayak',                      q: 'The narrow little boat for one person, lying on the pebbles. Which word is it?', choices: ['kajak', 'splav', 'jedrilica'] },
+  kajak:       { word: 'kajak',        en: 'kayak',                      q: 'The narrow little boat for one person, lying on the bank. Which word is it?', choices: ['kajak', 'splav', 'jedrilica'] },
   konopac:     { word: 'konopac',      en: 'rope',                       q: 'The coil of thick line for pulling the rafts ashore. Which word is it?', choices: ['konopac', 'lanac', 'kabl'] },
   pumpa:       { word: 'pumpa',        en: 'pump',                       q: 'The tool used to blow the rafts full of air. Which word is it?', choices: ['pumpa', 'kanta', 'ventilator'] },
 
@@ -27,8 +27,8 @@ export const WORDS = {
   sanduk:      { word: 'sanduk',       en: 'chest',                      q: 'The big carved wooden box with a lid, for keeping a dowry. Which word is it?', choices: ['sanduk', 'ormar', 'kofer'] },
   sofra:       { word: 'sofra',        en: 'low round table',            q: 'The low round carved table that families once ate around, sitting on the floor. Which word is it?', choices: ['sofra', 'polica', 'krevet'] },
   stolica:     { word: 'stolica',      en: 'chair',                      q: 'The carved wooden seat with a high back, waiting to be finished. Which word is it?', choices: ['stolica', 'ljestve', 'kolijevka'] },
-  sara:        { word: 'šara',         en: 'carved ornament, pattern',   q: 'The round carved rosette panel hanging on the workshop wall. Which word is it?', choices: ['šara', 'slika', 'karta'] },
-  strugotina:  { word: 'strugotina',   en: 'wood shavings',              q: 'The pale curls of wood lying on the floor under the bench. Which word is it?', choices: ['strugotina', 'brašno', 'pijesak'] },
+  sara:        { word: 'šara',         en: 'carved ornament, pattern',   q: 'The flower design carved into the round panel on the workshop wall, line by line. Which word is it?', choices: ['šara', 'čekić', 'karta'] },
+  strugotina:  { word: 'strugotina',   en: 'wood shavings',              q: 'The pale curls of wood lying on the floor of the workshop. Which word is it?', choices: ['strugotina', 'brašno', 'pijesak'] },
   kasika:      { word: 'kašika',       en: 'wooden spoon',               q: 'The little carved spoons standing in a jar on the bench. Which word is it?', choices: ['kašika', 'nož', 'češalj'] },
 
   // The čaršija (9)
@@ -38,7 +38,7 @@ export const WORDS = {
   lipa:        { word: 'lipa',         en: 'linden tree',                q: 'The big shady tree in sweet-smelling bloom in early summer, its flowers dried for tea. Which word is it?', choices: ['lipa', 'jela', 'palma'] },
   klupa:       { word: 'klupa',        en: 'bench',                      q: 'Where you can sit in the shade of the linden. Which word is it?', choices: ['klupa', 'tepih', 'kolica'] },
   pekara:      { word: 'pekara',       en: 'bakery',                     q: 'The shop where the warm bread and pies come out of the oven. Which word is it?', choices: ['pekara', 'mesnica', 'banka'] },
-  burek:       { word: 'burek',        en: 'meat pie (burek)',           q: 'The coiled pastry filled with meat, in round trays on the counter. Which word is it?', choices: ['burek', 'torta', 'salata'] },
+  burek:       { word: 'burek',        en: 'meat pie (burek)',           q: 'The coiled pastry filled with meat, in round trays on the counter. Which word is it?', choices: ['burek', 'sladoled', 'salata'] },
   kafana:      { word: 'kafana',       en: 'café, tavern',               q: 'The little café by the bridge where people sit over coffee. Which word is it?', choices: ['kafana', 'garaža', 'štala'] },
   kahva:       { word: 'kahva',        en: 'Bosnian coffee',             q: 'The strong coffee served in a copper pot with little cups and sugar. Which word is it?', choices: ['kahva', 'limunada', 'supa'] },
 
@@ -54,13 +54,13 @@ export const WORDS = {
   sat:         { word: 'sat',          en: 'clock',                      q: 'The round face on the station wall that shows if the train is on time. Which word is it?', choices: ['sat', 'tanjir', 'ogledalo'] },
 
   // The river beach (7)
-  plaza:       { word: 'plaža',        en: 'beach',                      q: 'The strip of smooth pebbles by the water where people swim and sunbathe. Which word is it?', choices: ['plaža', 'livada', 'pijaca'] },
+  plaza:       { word: 'plaža',        en: 'beach',                      q: 'The strip of land by the water where people swim and sunbathe. Which word is it?', choices: ['plaža', 'livada', 'pijaca'] },
   kupac:       { word: 'kupač',        en: 'swimmer',                    q: 'Who is splashing in the cold, clear Neretva on a hot day?', choices: ['kupač', 'pilot', 'kovač'] },
-  peskir:      { word: 'peškir',       en: 'towel',                      q: 'The striped cloth spread out on the pebbles to lie on. Which word is it?', choices: ['peškir', 'zastava', 'zavjesa'] },
-  suncobran:   { word: 'suncobran',    en: 'sunshade, parasol',          q: 'The big striped umbrella giving shade on the beach. Which word is it?', choices: ['suncobran', 'kišobran', 'jedro'] },
-  lopta:       { word: 'lopta',        en: 'ball',                       q: 'The round thing the children kick and throw at the water\'s edge. Which word is it?', choices: ['lopta', 'kocka', 'lubenica'] },
+  peskir:      { word: 'peškir',       en: 'towel',                      q: 'The striped cloth spread out on the beach to lie on. Which word is it?', choices: ['peškir', 'zastava', 'zavjesa'] },
+  suncobran:   { word: 'suncobran',    en: 'sunshade, parasol',          q: 'The big striped umbrella giving shade on the beach. Which word is it?', choices: ['suncobran', 'čamac', 'jedro'] },
+  lopta:       { word: 'lopta',        en: 'ball',                       q: 'The round thing for kicking and throwing, left on the beach by the water. Which word is it?', choices: ['lopta', 'kocka', 'lubenica'] },
   sladoled:    { word: 'sladoled',     en: 'ice cream',                  q: 'The cold sweet treat in cones, sold from a little cart. Which word is it?', choices: ['sladoled', 'kolač', 'čokolada'] },
-  kamencic:    { word: 'kamenčić',     en: 'pebble',                     q: 'The small smooth stones a child is piling into a little tower. Which word is it?', choices: ['kamenčić', 'novčić', 'dugme'] },
+  kamencic:    { word: 'kamenčić',     en: 'pebble',                     q: 'The small smooth stones piled up into a little tower on the beach. Which word is it?', choices: ['kamenčić', 'novčić', 'dugme'] },
 
   // Nature round Konjic (11)
   caplja:      { word: 'čaplja',       en: 'heron',                      q: 'The tall grey bird standing still in the shallows, waiting for a fish. Which word is it?', choices: ['čaplja', 'roda', 'labud'] },

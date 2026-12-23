@@ -49,7 +49,7 @@ const [HULL, FLOOR] = (() => {
 const SPHERE = new THREE.SphereGeometry(1, 10, 8);
 const BOWL = new THREE.LatheGeometry([[0, 0], [0.06, 0], [0.1, 0.045], [0.112, 0.12], [0.102, 0.2], [0.094, 0.236], [0.068, 0.236], [0.062, 0.2], [0, 0.2]].map(([u, v]) => new THREE.Vector2(u, v)), 10);      // (a pipe's)
 // a rounder ball and stick with few faces; only the upper face of a flat shape (its underside is never seen); a stroke lying on the water, a saw's tooth
-const BALL = new THREE.SphereGeometry(1, 8, 6), ROD = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), LYING = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), TOOTH = new THREE.CircleGeometry(1, 3);
+const BALL = new THREE.SphereGeometry(1, 8, 6), ROD = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true), TOOTH = new THREE.CircleGeometry(1, 3);
 const face = (g) => { const x = g.index ? g.toNonIndexed() : g, P = x.attributes.position, N = x.attributes.normal, p = []; for (let i = 0; i < P.count; i += 3) if (N.getY(i) > 0.9) for (let j = 0; j < 3; j++) p.push(P.getX(i + j), P.getY(i + j), P.getZ(i + j)); const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.computeVertexNormals(); return q; };
 const MAPLE1 = face(small.MAPLE), LEAF1 = face(small.LEAF);
 // a moving creature of many colours in one mesh: [shape, place, colour, bleed, 1 for a detail without an outline]
@@ -210,8 +210,8 @@ export function buildVisegradWorld(scene) {
   // Dramatic steep wooded Drina Gorge walls ('klisura') grounded solidly at y = -2.5 on north/east/west canyon flanks
   for (const [kx, kz, rx, ry, rz, c1, c2] of [
     [-112, -135, 76, 48, 56, '#9c7834', '#705420'],
-    [-38, -155, 86, 56, 58, '#8a7a36', '#5e5422'],
-    [42, -155, 86, 56, 58, '#967232', '#6b4e1e'],
+    [-112, -176, 84, 60, 60, '#8a7a36', '#5e5422'],      // (these two leave a gap: the river runs on between them)
+    [118, -170, 86, 62, 66, '#967232', '#6b4e1e'],
     [114, -134, 76, 48, 56, '#8f7d38', '#635624'],
   ]) {
     A(HEMI, kx, -2.5, kz, { tag: 'klisura', col: c1, bleed: c2, pat: PAT.grass, hull: true, solid: false, orb: 'klisura' }, 0, 0, 0, [rx, ry, rz]);
@@ -231,17 +231,7 @@ export function buildVisegradWorld(scene) {
     tag: 'tirkiz', col: '#1f9982', bleed: '#116e5c', pat: PAT.water, hatch: 0, water: true, ink: false, orb: 'tirkiz',
   });
 
-  // The bridge in the calm Drina south of it ('odraz'): its arches upside down, broken into rows of strokes by the ripples
-  b.object(() => {
-    const half = (h) => { if (h <= 1.5) return 1.825; for (let t = 0; t <= 1; t += 0.02) if (1.5 * (1 - t) ** 2 + 7.28 * t * (1 - t) + 4.55 * t * t >= h) return 1.825 * ((1 - t) ** 2 + 1.84 * t * (1 - t)); return 0; };      // (half the width of an arch at this height)
-    for (let j = 0; j < 17; j++) {
-      const z = 4.35 + j * 0.42, h = 0.6 + j * 0.36, w = half(h), dx = Math.sin(j * 1.9) * 0.13 + Math.sin(j * 0.7) * 0.1;
-      for (let i = 0; i < 12; i++) {
-        const l = (w ? 4.8 - 2 * w : 4.3) - 0.1 - 0.34 * ((i * 5 + j * 3) % 4) / 4, x = -28.8 + i * 4.8 + (w ? 0 : ((j * 7) % 5) * 0.5) + dx; if (l < 0.2 || Math.abs(x) + l / 2 > 26.4) continue;
-        A(LYING, x, 0.045, z, { tag: 'odraz', col: h > 5.6 ? '#bfe0c8' : j % 2 ? '#a6d6bd' : '#d6e6c6', bleed: '#5aa891', hatch: 0, ink: false, solid: false, orb: 'odraz' }, 0, 0, 0, [l, 1, 0.2 + (j % 3) * 0.03]);
-      }
-    }
-  });
+  b.nAdd += 182;      // (here lay the bridge's image, 'odraz', which is drawn at the end now: whatever comes after keeps the number it had)
 
   // STAGE 0 (FIRST WORD!): The 11 graceful pointed Ottoman travertine arches ('lukovi') of Mehmed Paša Sokolović Bridge!
   // 10 river arches spanning x = -24..+24 PLUS the 11th bank arch at x = -26.4 -> 11 EXACT pointed arches!
@@ -430,9 +420,12 @@ export function buildVisegradWorld(scene) {
     A(new THREE.TorusGeometry(0.28, 0.065, 6, 12, Math.PI * 1.45), 40.62, TOWN_Y + 1.25, 15.6, { tag: 'potkovica', col: '#9aa4b0', bleed: '#68717d', orb: 'potkovica' }, Math.PI / 2, 0, 2.4);      // (its open end up, for luck)
     // Hinged leather-and-wood forge bellows ('mijeh') on low bench at (39.5, TOWN_Y, 20.2)
     box(1.4, 0.56, 0.9, 39.5, TOWN_Y + 0.28, 20.2, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1] });
-    box(0.88, 0.12, 0.56, 39.5, TOWN_Y + 0.64, 20.2, { tag: 'mijeh', col: '#8c5a32', bleed: '#613c1f', orb: 'mijeh' });
-    box(0.76, 0.28, 0.48, 39.5, TOWN_Y + 0.82, 20.2, { tag: 'mijeh', col: '#b84232', bleed: '#852a1e' });
-    box(0.88, 0.10, 0.56, 39.5, TOWN_Y + 0.98, 20.2, { tag: 'mijeh', col: '#8c5a32', bleed: '#613c1f' }, 0, 0, 0.18);
+    const PEAR = [[0.57, -0.06], [0.57, 0.06], [0.23, 0.2], [-0.14, 0.31], [-0.39, 0.3], [-0.54, 0.17], [-0.57, 0], [-0.54, -0.17], [-0.39, -0.3], [-0.14, -0.31], [0.23, -0.2]], LEATHER = new THREE.BufferGeometry(), rows = [0.86, 0.97, 0.84, 0.97, 0.84, 0.97, 0.86].map((q, k) => PEAR.map(([u, v]) => [u * q * 0.95, k / 6 * (0.05 + (0.57 - u) * 0.42), v * q])), fold = [];      // (two boards like a pear, hinged at the thin end, and the folded leather between them)
+    for (let k = 0; k < 6; k++) for (let i = 0; i < PEAR.length; i++) { const j = (i + 1) % PEAR.length, [p, q, r, t] = [rows[k][i], rows[k][j], rows[k + 1][j], rows[k + 1][i]]; fold.push(...p, ...q, ...r, ...p, ...r, ...t); }
+    LEATHER.setAttribute('position', new THREE.Float32BufferAttribute(fold, 3)); LEATHER.computeVertexNormals();
+    A(cut(PEAR, 0.06).rotateX(Math.PI / 2), 39.5, TOWN_Y + 0.59, 20.2, { tag: 'mijeh', col: '#a06a3a', bleed: '#6b4220', orb: 'mijeh' });
+    A(LEATHER, 39.5, TOWN_Y + 0.62, 20.2, { tag: 'mijeh', col: '#b84232', bleed: '#6e2016', edge: 24 });
+    A(cut(PEAR, 0.06).rotateX(Math.PI / 2), 39.5, TOWN_Y + 0.94, 20.2, { tag: 'mijeh', col: '#a06a3a', bleed: '#6b4220' }, 0, 0, -0.398, [1.08, 1, 1.04]);
     // Iron blacksmith tongs ('klijesta') & bronze casting mould ('kalup') on workbench at (39.6, TOWN_Y, 22.4)
     box(2.0, 0.78, 1.0, 39.6, TOWN_Y + 0.39, 22.4, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1] });
     b.push(mat4(39.2, TOWN_Y + 0.78, 22.4, 0.12)); { const KL = { tag: 'klijesta', col: '#5c646f', bleed: '#30353d', hull: true, orb: 'klijesta' };      // (two long arms crossed on a rivet, round jaws that meet)
@@ -562,7 +555,7 @@ export function buildVisegradWorld(scene) {
     b.pop();
     // Glazed ceramic mineral water pitcher ('vrc') resting on the marble ledge at (-39.1, TOWN_Y + 0.72, -16.8)
     A(SPHERE, -39.1, TOWN_Y + 0.98, -16.8, { tag: 'vrc', col: '#4888b5', bleed: '#2d5e82', hull: true, orb: 'vrc' }, 0, 0, 0, [0.22, 0.30, 0.22]);
-    A(CYL12, -39.1, TOWN_Y + 1.32, -16.8, { tag: 'vrc', col: '#4888b5', bleed: '#2d5e82' }, 0, 0, 0, [0.10, 0.22, 0.10]); A(new THREE.TorusGeometry(0.15, 0.028, 6, 14, Math.PI * 1.15), -39.1, TOWN_Y + 1.2, -16.58, { tag: 'vrc', col: '#3f79a3', bleed: '#28557a', solid: false, hull: true }, -Math.PI / 2, 0, -Math.PI * 0.55); A(CONE8, -39.1, TOWN_Y + 1.4, -16.92, { tag: 'vrc', col: '#4888b5', bleed: '#2d5e82', solid: false }, 0, -0.9, 0, [0.06, 0.14, 0.06]); A(CYL12, -39.1, TOWN_Y + 1.02, -16.8, { tag: 'vrc', col: '#f1ead6', bleed: '#b9ad8c', solid: false }, 0, 0, 0, [0.224, 0.05, 0.224]);
+    A(CYL12, -39.1, TOWN_Y + 1.32, -16.8, { tag: 'vrc', col: '#4888b5', bleed: '#2d5e82' }, 0, 0, 0, [0.10, 0.22, 0.10]); A(new THREE.TorusGeometry(0.15, 0.028, 6, 16, Math.PI * 1.36), -39.1, TOWN_Y + 1.2, -16.58, { tag: 'vrc', col: '#3f79a3', bleed: '#28557a', solid: false, hull: true }, -Math.PI / 2, 0, -Math.PI * 0.55); A(CONE8, -39.1, TOWN_Y + 1.4, -16.92, { tag: 'vrc', col: '#4888b5', bleed: '#2d5e82', solid: false }, 0, -0.9, 0, [0.06, 0.14, 0.06]); A(CYL12, -39.1, TOWN_Y + 1.02, -16.8, { tag: 'vrc', col: '#f1ead6', bleed: '#b9ad8c', solid: false }, 0, 0, 0, [0.224, 0.05, 0.224]);
   });
 
   // Autumn harvest & veranda table at (-38, TOWN_Y, -26): 'vaga', 'lula', 'sipak', 'drenjina', 'glog'
@@ -679,16 +672,7 @@ export function buildVisegradWorld(scene) {
     // Ruined medieval keep rising on the northwest crest
     box(6.2, 11.5, 6.2, -3.5, HILL_Y + 5.75, -78, RV);
     box(3.2, 3.2, 6.2, -5.0, HILL_Y + 13.0, -78, RV);
-    // Cascading evergreen ivy vines ('brsljan') clinging down the south ruin wall
-    const BR = { tag: 'brsljan', col: '#2c5e2b', bleed: '#173a17', hull: true, orb: 'brsljan' }, LV = [['#3f8a3a', '#245f22'], ['#55a046', '#2f6f28'], ['#33752f', '#1c4d1b']];
-    [[-5.6, 3.75, 0.9], [-5.2, 2.6, 0.85], [-5.8, 1.5, 0.8], [-4.5, 3.1, 0.75], [-4.8, 1.8, 0.7]].forEach(([ix, iy, r], k) => {
-      A(ICO, ix, HILL_Y + iy, -64.85, BR, 0, 0, 0, [r * 0.86, r * 0.78, 0.26]);
-      for (let i = 0; i < 12; i++) {      // its pointed leaves, one over the other like tiles, tips down
-        const a = i * 2.4 + k, q = Math.sqrt((i + 0.6) / 12) * 1.08, s = 0.36 + (i * 5 % 7) * 0.025, [col, bleed] = LV[(i + k) % 3];
-        A(MAPLE1, ix + Math.cos(a) * r * q, HILL_Y + iy + Math.sin(a) * r * 0.9 * q, -64.56 - q * q * 0.26 + (i % 3) * 0.035, { tag: 'brsljan', col, bleed, solid: false, sway: 0.08, ink: i % 4 === 0 }, Math.cos(a) * q * 0.4, Math.PI / 2 - Math.sin(a) * q * 0.3 - 0.18, Math.sin(i * 1.7) * 0.35, [s, 0.035, s * 1.05]);
-      }
-    });
-    for (const [x0, x1, y1] of [[-5.9, -5.7, 3.6], [-5.2, -4.6, 3.0], [-4.7, -4.3, 2.2]]) b.add(CYL, stick([x0, HILL_Y, -64.93], [x1, HILL_Y + y1, -64.93], 0.05), { tag: 'brsljan', col: '#7a5b3c', bleed: '#4e3822', solid: false });      // (its stems, up from the ground)
+    b.nAdd += 68;      // (the ivy on the south wall, 'brsljan', is planted at the end)
   });
 
   // Autumn traveller ('putnik') on Bikavac lookout + raven ('gavran') & magpie ('svraka')
@@ -758,7 +742,7 @@ export function buildVisegradWorld(scene) {
     view: { from: [-18, 9.5, 22], to: [18, 9.5, 22], look: [0, 3.8, 0] },
     wideView: { from: [-28, 16, 40], to: [28, 16, 40], look: [0, 4.0, 0], lookTo: [0, 4.0, 0] },
   });
-  orb('jedanaest', [0, 3.0, 3.15], 24.0, ['jedanaest'], 'combo', 8.2, {
+  orb('jedanaest', [0, 3.0, 3.15], 24.0, ['jedanaest'], 'wide', 8.2, {
     requires: ['lukovi'], at: V(-10, 8.2, 6.5), swim: { p: [-10, 0, 6.5], r: 9.0 },
     view: { from: [-24, 8.5, 24], to: [24, 8.5, 24], look: [0, 3.0, 3.0] },
     wideView: { from: [-30, 14, 38], to: [30, 14, 38], look: [0, 3.2, 2.0], lookTo: [0, 3.2, 2.0] },
@@ -767,9 +751,9 @@ export function buildVisegradWorld(scene) {
     at: V(0, BRIDGE_Y + 2.2, 1.4), near: { p: [0, BRIDGE_Y + 0.4, 1.4], r: 4.5 },
     view: { from: [-4.5, BRIDGE_Y + 3.2, 0.2], to: [4.5, BRIDGE_Y + 3.2, 0.2], look: [0, BRIDGE_Y + 0.9, 4.75] },
   });
-  orb('tarih', [0, BRIDGE_Y + 2.8, -3.8], 3.8, ['tarih'], 'close', BRIDGE_Y + 5.6, {
-    at: V(0, BRIDGE_Y + 2.2, -0.6), near: { p: [0, BRIDGE_Y + 0.4, -0.6], r: 4.5 },
-    view: { from: [-4.5, BRIDGE_Y + 3.4, 2.6], to: [4.5, BRIDGE_Y + 3.4, 2.6], look: [0, BRIDGE_Y + 2.8, -3.8] },
+  orb('tarih', [0, BRIDGE_Y + 2.8, -3.8], 3.8, ['tarih'], 'wide', BRIDGE_Y + 5.6, {      // (the whole portal, from over the river)
+    at: V(0, BRIDGE_Y + 2.2, -0.6), near: { p: [0, BRIDGE_Y + 0.4, -0.6], r: 4.5 }, also: ['ploca'],
+    wideView: { from: [-5.8, BRIDGE_Y + 3.4, 12.0], to: [3.2, BRIDGE_Y + 3.5, 12.3], look: [0, BRIDGE_Y + 3.0, -3.9] },
   });
   orb('ploca', [0, BRIDGE_Y + 3.4, -3.45], 1.8, ['ploca'], 'close', BRIDGE_Y + 4.4, {
     requires: ['tarih'], at: V(0, BRIDGE_Y + 2.4, -0.8), near: { p: [0, BRIDGE_Y + 0.4, -0.8], r: 4.2 },
@@ -802,21 +786,21 @@ export function buildVisegradWorld(scene) {
   });
 
   // Zone 2: Andrićgrad & Ivo Andrić Literary Quarter (10)
-  orb('kino', [-54, TOWN_Y + 3.8, 22], 9.0, ['kino'], 'close', TOWN_Y + 9.2, {
+  orb('kino', [-54, TOWN_Y + 3.8, 22], 9.0, ['kino'], 'wide', TOWN_Y + 9.2, {
     at: V(-46.5, TOWN_Y + 2.6, 22), near: { p: [-46.5, TOWN_Y + 0.2, 22], r: 5.5 },
-    view: { from: [-38, TOWN_Y + 5.8, 30], to: [-38, TOWN_Y + 5.8, 14], look: [-52, TOWN_Y + 3.6, 22] },
+    wideView: { from: [-31.4, TOWN_Y + 5.9, 29.4], to: [-31.4, TOWN_Y + 5.9, 25.4], look: [-52, TOWN_Y + 5.2, 22] },
   });
   orb('bista', [-42, TOWN_Y + 2.8, 20], 1.8, ['bista'], 'close', TOWN_Y + 3.7, {
     near: { p: [-39.5, TOWN_Y + 0.2, 20], r: 4.0 },
     view: { from: [-38.5, TOWN_Y + 3.2, 22.8], to: [-38.5, TOWN_Y + 3.2, 17.2], look: [-42, TOWN_Y + 2.7, 20] },
   });
-  orb('knjizevnik', [-38.5, TOWN_Y + 1.1, 29.6], 1.8, ['knjizevnik'], 'close', TOWN_Y + 2.2, {
-    near: { p: [-38.5, TOWN_Y + 0.2, 27.6], r: 3.8 },
-    view: { from: [-37.99, TOWN_Y + 2.71, 32.99], to: [-36.71, TOWN_Y + 2.71, 32.53], look: [-38.5, TOWN_Y + 0.84, 29.61] },
+  orb('knjizevnik', [-38.5, TOWN_Y + 1.1, 29.6], 1.8, ['knjizevnik'], 'wide', TOWN_Y + 2.2, {      // (a writer is a man with his book and his ink in front of him)
+    near: { p: [-38.5, TOWN_Y + 0.2, 27.6], r: 3.8 }, also: ['hronika', 'mastilo'],
+    wideView: { from: [-40.0, TOWN_Y + 2.7, 35.6], to: [-38.3, TOWN_Y + 2.7, 35.9], look: [-38.6, TOWN_Y + 1.2, 30.0] },
   });
-  orb('roman', [-40.0, TOWN_Y + 1.0, 31.0], 1.3, ['roman'], 'close', TOWN_Y + 1.6, {
-    near: { p: [-40.0, TOWN_Y + 0.2, 33.2], r: 3.6 },
-    view: { from: [-38.6, TOWN_Y + 2.0, 33.4], to: [-41.4, TOWN_Y + 2.0, 33.4], look: [-40.0, TOWN_Y + 1.0, 31.0] },
+  orb('roman', [-40.0, TOWN_Y + 1.0, 31.0], 1.3, ['roman'], 'wide', TOWN_Y + 1.6, {      // (the whole open book, seen from above)
+    near: { p: [-40.0, TOWN_Y + 0.2, 33.2], r: 3.6 }, also: ['stranica', 'korice'],
+    wideView: { from: [-39.6, TOWN_Y + 3.1, 32.7], to: [-39.9, TOWN_Y + 3.0, 32.6], look: [-39.85, TOWN_Y + 0.95, 31.0] },
   });
   orb('korice', [-40.0, TOWN_Y + 0.92, 31.0], 1.3, ['korice'], 'close', TOWN_Y + 1.5, {
     requires: ['roman'], near: { p: [-40.0, TOWN_Y + 0.2, 33.2], r: 3.6 },
@@ -856,9 +840,9 @@ export function buildVisegradWorld(scene) {
     requires: ['kovac'], near: { p: [38.4, TOWN_Y + 0.2, 15.6], r: 3.6 },
     view: { from: [38.0, TOWN_Y + 1.7, 17.2], to: [38.0, TOWN_Y + 1.7, 14.0], look: [40.6, TOWN_Y + 1.25, 15.6] },
   });
-  orb('mijeh', [39.5, TOWN_Y + 0.82, 20.2], 1.5, ['mijeh'], 'close', TOWN_Y + 1.5, {
+  orb('mijeh', [39.5, TOWN_Y + 0.82, 20.2], 1.5, ['mijeh'], 'wide', TOWN_Y + 1.5, {      // (from the side: its boards open like a mouth)
     near: { p: [37.2, TOWN_Y + 0.2, 20.2], r: 3.8 },
-    view: { from: [36.5, TOWN_Y + 1.9, 22.0], to: [36.5, TOWN_Y + 1.9, 18.4], look: [39.5, TOWN_Y + 0.82, 20.2] },
+    wideView: { from: [38.5, TOWN_Y + 1.75, 22.7], to: [39.3, TOWN_Y + 1.7, 22.9], look: [39.55, TOWN_Y + 0.85, 20.2] },
   });
   orb('klijesta', [39.2, TOWN_Y + 0.86, 22.4], 1.2, ['klijesta'], 'close', TOWN_Y + 1.5, {
     requires: ['kovac'], near: { p: [39.2, TOWN_Y + 0.2, 24.4], r: 3.6 },
@@ -915,23 +899,23 @@ export function buildVisegradWorld(scene) {
     at: V(56.2, TOWN_Y + 2.4, -24.1), near: { p: [56.2, TOWN_Y + 0.2, -24.1], r: 4.5 },
     view: { from: [57.8, TOWN_Y + 3.2, -20.0], to: [57.8, TOWN_Y + 3.2, -28.0], look: [52, TOWN_Y + 2.0, -24.1] },
   });
-  orb('kondukter', [47.4, TOWN_Y + 1.7, -17.0], 1.8, ['kondukter'], 'close', TOWN_Y + 2.9, {
-    near: { p: [49.4, TOWN_Y + 0.6, -17.0], r: 4.0 },
-    view: { from: [50.4, TOWN_Y + 2.5, -14.8], to: [50.4, TOWN_Y + 2.5, -19.2], look: [47.4, TOWN_Y + 1.7, -17.0] },
+  orb('kondukter', [47.4, TOWN_Y + 1.7, -17.0], 1.8, ['kondukter'], 'wide', TOWN_Y + 2.9, {      // (all of him, from his cap to his shoes, with his whistle)
+    near: { p: [49.4, TOWN_Y + 0.6, -17.0], r: 4.0 }, also: ['zvizdaljka', 'kotao', 'props'],
+    wideView: { from: [49.0, TOWN_Y + 2.3, -11.4], to: [48.3, TOWN_Y + 2.2, -11.1], look: [48.6, TOWN_Y + 1.7, -18.0] },      // (along the platform: the ticket in his hand, the engine of his train behind it)
   });
   orb('zvizdaljka', [47.6, TOWN_Y + 1.8, -17.0], 1.2, ['zvizdaljka'], 'close', TOWN_Y + 2.6, {
     requires: ['kondukter'], near: { p: [49.4, TOWN_Y + 0.6, -17.0], r: 4.0 },
     view: { from: [49.8, TOWN_Y + 2.2, -15.6], to: [49.8, TOWN_Y + 2.2, -18.4], look: [47.6, TOWN_Y + 1.8, -17.0] },
   });
-  orb('prtljag', [46.6, TOWN_Y + 1.2, -12.6], 1.6, ['prtljag'], 'close', TOWN_Y + 2.1, {
+  orb('prtljag', [46.6, TOWN_Y + 1.2, -12.6], 1.6, ['prtljag'], 'wide', TOWN_Y + 2.1, {      // (from the side with the handles, the straps and the locks)
     near: { p: [49.0, TOWN_Y + 0.6, -12.6], r: 3.8 },
-    view: { from: [49.6, TOWN_Y + 2.2, -10.8], to: [49.6, TOWN_Y + 2.2, -14.4], look: [46.6, TOWN_Y + 1.2, -12.6] },
+    wideView: { from: [48.6, TOWN_Y + 2.6, -9.6], to: [47.6, TOWN_Y + 2.5, -9.1], look: [46.6, TOWN_Y + 1.2, -12.6] },
   });
 
   // Zone 5: Višegradska Banja Thermal Spa & Autumn Harvest (9)
-  orb('kupka', [-42, TOWN_Y + 0.6, -16], 5.4, ['kupka'], 'close', TOWN_Y + 2.2, {
-    at: V(-36.5, TOWN_Y + 2.2, -16), near: { p: [-36.5, TOWN_Y + 0.2, -16], r: 4.5 },
-    view: { from: [-34.5, TOWN_Y + 3.2, -12], to: [-34.5, TOWN_Y + 3.2, -20], look: [-42, TOWN_Y + 0.6, -16] },
+  orb('kupka', [-42, TOWN_Y + 0.6, -16], 5.4, ['kupka'], 'wide', TOWN_Y + 2.2, {      // (from the south, where no jug stands before it; with its marble rim, or it would be a pond)
+    at: V(-36.5, TOWN_Y + 2.2, -16), near: { p: [-36.5, TOWN_Y + 0.2, -16], r: 4.5 }, also: ['mermer'],
+    wideView: { from: [-39.6, TOWN_Y + 4.0, -7.2], to: [-42.5, TOWN_Y + 4.0, -6.8], look: [-42, TOWN_Y + 0.7, -16] },
   });
   orb('mermer', [-42, TOWN_Y + 0.5, -13.1], 5.8, ['mermer'], 'close', TOWN_Y + 1.8, {
     requires: ['kupka'], at: V(-42, TOWN_Y + 2.2, -10.2), near: { p: [-42, TOWN_Y + 0.2, -10.2], r: 4.5 },
@@ -967,18 +951,17 @@ export function buildVisegradWorld(scene) {
   });
 
   // Zone 6: Drina Gorge Autumn Wildlife & Golden Cliffs (11)
-  orb('klisura', [0, 28, -145], 48.0, ['klisura'], 'combo', 30, {
-    sky: false, at: V(0, HILL_Y + 2.6, -61), near: { p: [0, HILL_Y + 0.2, -61], r: 5.5 },
-    view: { from: [-14, 47, -24], to: [6, 47, -24], look: [0, 24, -145] },      // (over the fortress to the walls of the gorge, its tower in front of none of them)
-    wideView: { from: [56, 58, -34], to: [20, 58, -20], look: [0, 24, -145], lookTo: [0, 24, -145] },
+  orb('klisura', [0, 28, -145], 48.0, ['klisura'], 'wide', 30, {
+    sky: false, at: V(0, HILL_Y + 2.6, -61), near: { p: [0, HILL_Y + 0.2, -61], r: 5.5 }, also: ['tirkiz'],
+    wideView: { from: [4, 45, -103], to: [-2, 46, -102], look: [-3, 8, -184] },      // (from behind the fortress down between the two walls, the Drina at the bottom)
   });
   orb('litica', [31, FOREST_Y + 1.0, -44], 6.5, ['litica'], 'close', FOREST_Y + 4.8, {
     at: V(37.8, FOREST_Y + 2.2, -41.6), near: { p: [37.8, FOREST_Y + 0.2, -41.6], r: 5.0 },
-    view: { from: [20, FOREST_Y + 4.5, -34], to: [32, FOREST_Y + 4.5, -34], look: [31, FOREST_Y + 1.5, -44] },
+    also: ['tirkiz', 'hills'], view: { from: [-1.5, 2.8, -33.5], to: [-0.5, 3.0, -30], look: [27, 7.6, -44.8] },      // (from low over the river: the whole height of it, the water at its foot; the hills say that it is no island)
   });
   orb('bukva', [-40, FOREST_Y + 4.6, -48], 6.0, ['bukva'], 'combo', FOREST_Y + 8.8, {
     at: V(-40, FOREST_Y + 2.4, -43.5), near: { p: [-40, FOREST_Y + 0.2, -43.5], r: 4.8 },
-    view: { from: [-30, FOREST_Y + 5.5, -33], to: [-46, FOREST_Y + 5.5, -33], look: [-40, FOREST_Y + 4.2, -48] },
+    view: { from: [-28, FOREST_Y + 5.8, -30.4], to: [-44, FOREST_Y + 5.8, -29.4], look: [-40, FOREST_Y + 4.7, -48] },
     wideView: { from: [-28, FOREST_Y + 12, -36], to: [-58, FOREST_Y + 12, -40], look: [-44, FOREST_Y + 4.6, -50], lookTo: [-48, FOREST_Y + 4.6, -54] },
   });
   orb('zir', [-34.8, FOREST_Y + 0.22, -44.3], 1.4, ['zir'], 'close', FOREST_Y + 0.9, {
@@ -989,9 +972,9 @@ export function buildVisegradWorld(scene) {
     near: { p: [-46, FOREST_Y + 0.2, -41.2], r: 4.0 },
     view: { from: [-43.0, FOREST_Y + 2.0, -40.5], to: [-49.0, FOREST_Y + 2.0, -40.5], look: [-46, FOREST_Y + 0.5, -44] },
   });
-  orb('brsljan', [-5.2, HILL_Y + 2.6, -64.75], 2.8, ['brsljan'], 'close', HILL_Y + 4.2, {
+  orb('brsljan', [-5.2, HILL_Y + 2.6, -64.75], 2.8, ['brsljan'], 'wide', HILL_Y + 4.2, {      // (all of it, from the ground up the wall)
     at: V(-5.2, HILL_Y + 2.4, -62.2), near: { p: [-5.2, HILL_Y + 0.2, -62.2], r: 4.2 },
-    view: { from: [-8.0, HILL_Y + 3.2, -60.5], to: [-2.4, HILL_Y + 3.2, -60.5], look: [-5.2, HILL_Y + 2.6, -64.75] },
+    wideView: { from: [-9.4, HILL_Y + 3.6, -57.4], to: [-5.4, HILL_Y + 3.6, -56.8], look: [-5.0, HILL_Y + 2.4, -64.9] },
   });
   orb('mladica', [-9.5, 0.25, -16], 2.6, ['mladica'], 'close', 1.4, {
     at: V(-11.6, 2.2, -18.4), swim: { p: [-11.6, 0, -18.4], r: 6.0 },      // (beside the fish)
@@ -1031,15 +1014,92 @@ export function buildVisegradWorld(scene) {
     at: V(5.7, HILL_Y + 5.8, -66), near: { p: [5.7, HILL_Y + 4.25, -66], r: 4.2 },
     view: { from: [6.1, HILL_Y + 5.2, -64.2], to: [9.4, HILL_Y + 5.2, -63.5], look: [8.2, HILL_Y + 4.55, -66] },
   });
-  orb('odraz', [0, 0.2, 8.2], 14.0, ['odraz'], 'close', 1.6, {
-    at: V(0, 2.4, 11.5), swim: { p: [0, 0, 11.5], r: 8.5 },
-    view: { from: [-14, 6.5, 19], to: [14, 6.5, 19], look: [0, 0.2, 7.5] },
+  orb('odraz', [0, 0.2, 8.2], 14.0, ['odraz'], 'wide', 1.6, {      // (the bridge and its image in the coloured water, one under the other)
+    at: V(0, 2.4, 11.5), swim: { p: [0, 0, 11.5], r: 8.5 }, also: ['tirkiz', 'jedanaest'],
+    wideView: { from: [-5, 7.0, 24], to: [0, 7.0, 24], look: [-1, 1.6, 3] },
   });
   // Stage 2 (LAST WORD): 'rusevina' atop Bikavac Hill
   orb('rusevina', [0, HILL_Y + 5.5, -76], 16.0, ['rusevina'], 'combo', HILL_Y + 1.0, {
     stage: 2, at: V(0, HILL_Y + 2.6, -71), near: { p: [0, HILL_Y + 0.2, -71], r: 6.5 },
     view: { from: [24, HILL_Y + 12, -46], to: [-24, HILL_Y + 12, -46], look: [0, HILL_Y + 5.5, -76] },
     wideView: { from: [32, HILL_Y + 20, -36], to: [-32, HILL_Y + 20, -36], look: [0, HILL_Y + 5.5, -76], lookTo: [0, HILL_Y + 5.5, -76] },
+  });
+
+  // ==================== 11. MORE FOR THE WORDS' PICTURES ====================
+  // (built last: a piece more in the middle of the town moves everything after it by a hair)
+  // The Drina runs on behind Bikavac, narrow between two walls of split rock, and bends out of sight ('klisura')
+  {
+    const way = new THREE.CatmullRomCurve3([[0, -112], [1, -148], [-2, -184], [-16, -220], [-46, -250], [-98, -270]].map(([x, z]) => V(x, 0, z))), wide = (t) => 12.5 + 11.5 * Math.max(0, 1 - t * 5) ** 2;
+    const at = (t, off) => { const p = way.getPointAt(t), d = way.getTangentAt(t); return p.add(V(d.z * off, 0, -d.x * off)); }, flow = [], RIVER = new THREE.BufferGeometry();
+    for (let i = 0; i < 26; i++) { const [a, c] = [i / 26, (i + 1) / 26].map((t) => [at(t, wide(t)), at(t, -wide(t))]); for (const q of [a[0], a[1], c[1], a[0], c[1], c[0]]) flow.push(q.x, 0, q.z); }
+    RIVER.setAttribute('position', new THREE.Float32BufferAttribute(flow, 3)); RIVER.computeVertexNormals();
+    A(RIVER, 0, 0, 0, { tag: 'tirkiz', col: '#1f9982', bleed: '#116e5c', pat: PAT.water, hatch: 0, water: true, ink: false });
+    const KL = { tag: 'klisura', bleed: '#8a7350', orb: 'klisura' }, ROCK = ['#dccfb2', '#cdbd98', '#c0ab80', '#d5c5a2'], LEAVES = [['#d98a2b', '#a35f14'], ['#c65f2a', '#8c3c14'], ['#a89a3a', '#716522'], ['#e0a93a', '#a97a1c']];
+    for (const s of [-1, 1]) for (let i = 0; i < 12; i++) {
+      const k = i * 5 + (s > 0 ? 3 : 0), t = 0.07 + i * 0.066 + (s > 0 ? 0.025 : 0), r = 7.2 + (k % 4) * 1.1, h = (24 + (k * 3 % 7) * 3.2) * Math.min(1, 0.62 + i * 0.1), p = at(t, s * (wide(t) + r * 0.86)), q = at(t + 0.03, s * (wide(t) + r * 0.9 + 12.5));
+      A(CRAG, p.x, h / 2 - 2, p.z, { ...KL, col: ROCK[k % 4] }, k, 0, 0, [r, h + 4, r]); A(CRAG, q.x, h / 2 + 5, q.z, { ...KL, col: ROCK[(k + 2) % 4] }, k * 2, 0, 0, [r + 2.5, h + 18, r + 2.5]);
+      A(CRAG, at(t + 0.02, s * (wide(t) + 1)).x, 1.6, at(t + 0.02, s * (wide(t) + 1)).z, { ...KL, col: ROCK[(k + 1) % 4] }, k * 3, 0, 0, [2.6 + k % 3, 6 + k % 4 * 2, 2.6 + k % 3]);      // (fallen rock at its foot)
+      for (const [o, y, n] of [[-0.42, h, 0], [0.4, h, 1], [0.05, h, 2], [-0.3, h + 14, 3], [0.4, h + 14, 4]]) { const f = n > 2 ? q : p, [col, bleed] = LEAVES[(k + n) % 4], c = 2.5 + (k + n) % 3 * 0.55; A(ICO, f.x + o * r, y + c * 0.45, f.z + [-0.4, 0.05, 0.5][n % 3] * r, { ...KL, col, bleed, hull: true }, k + n, 0, 0, [c, c * 0.82, c]); }      // (autumn woods on top)
+    }
+  }
+  // The cinema: a film reel over the doors, its film running along the front, bulbs round the canopy, a poster on either side
+  b.object(() => {
+    const K = { tag: 'kino', solid: false, ink: false }, D = { col: '#30343c', bleed: '#17191e' }; b.push(mat4(-48.75, TOWN_Y, 22, Math.PI / 2));
+    box(6.6, 1.0, 0.1, 1.45, 4.92, 0.06, { ...K, ...D, ink: true });
+    for (let i = 0; i < 6; i++) box(0.78, 0.56, 0.04, -0.72 + i * 0.94, 4.92, 0.13, { ...K, col: ['#ffe39a', '#9fd3e6', '#f2b09a'][i % 3], bleed: ['#e0b04a', '#5a9fbd', '#cf6f52'][i % 3] });
+    for (let i = 0; i < 17; i++) for (const y of [4.5, 5.34]) box(0.17, 0.1, 0.04, -0.95 + i * 0.345, y, 0.13, { ...K, col: '#f7f1df', bleed: '#d9cfb4' });
+    A(CYL16, -2.5, 5.56, 0.16, { tag: 'kino', ...D, hull: true }, 0, Math.PI / 2, 0, [1.16, 0.24, 1.16]); A(CYL16, -2.5, 5.56, 0.2, { ...K, col: '#c3cad2', bleed: '#858e99', ink: true }, 0, Math.PI / 2, 0, [1.02, 0.24, 1.02]);
+    for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4 + 0.3; A(CYL12, -2.5 + Math.sin(a) * 0.62, 5.56 + Math.cos(a) * 0.62, 0.24, { ...K, ...D, ink: true }, 0, Math.PI / 2, 0, [0.26, 0.2, 0.26]); } A(CYL12, -2.5, 5.56, 0.24, { ...K, ...D }, 0, Math.PI / 2, 0, [0.13, 0.22, 0.13]);
+    for (let i = 0; i < 12; i++) for (const y of [3.22, 3.78]) A(ICO0, -2.42 + i * 0.44, y, 1.18, { ...K, col: '#ffd84f', bleed: '#e89a1c' }, i, 0, 0, 0.085);
+    for (const s of [-1, 1]) { box(1.25, 1.85, 0.1, s * 3.15, 1.75, 0.05, { ...K, col: '#d9b244', bleed: '#a07c1e', ink: true }); box(1.05, 1.65, 0.06, s * 3.15, 1.75, 0.1, { ...K, col: s < 0 ? '#27477a' : '#c23b2e', bleed: s < 0 ? '#15294b' : '#86201a' });
+      if (s < 0) { A(CYL12, -2.95, 2.2, 0.12, { ...K, col: '#ffe9a0', bleed: '#e8c050' }, 0, Math.PI / 2, 0, [0.2, 0.06, 0.2]); box(1.05, 0.5, 0.05, -3.15, 1.18, 0.12, { ...K, col: '#101c33', bleed: '#0a1222' }); } else for (const a of [0, Math.PI / 5 * 2, Math.PI / 5 * 4]) box(0.86, 0.14, 0.05, 3.15, 1.85, 0.12, { ...K, col: '#fff3cf', bleed: '#e8cf86' }, 0, 0, a); }      // (a night scene; a star)
+    b.pop();
+  });
+  // The bellows' iron nozzle, a handle on either board, the nails along its edge
+  b.object(() => {
+    const MJ = { tag: 'mijeh', col: '#a06a3a', bleed: '#6b4220' };
+    A(new THREE.CylinderGeometry(0.03, 0.062, 0.42, 10), 40.26, TOWN_Y + 0.655, 20.2, { tag: 'mijeh', col: '#5a626c', bleed: '#30353d', hull: true }, 0, 0, -Math.PI / 2);
+    box(0.34, 0.055, 0.09, 38.79, TOWN_Y + 0.59, 20.2, MJ);
+    b.push(mat4(39.5, TOWN_Y + 0.94, 20.2, 0, 0, -0.398)); box(0.38, 0.055, 0.09, -0.78, 0, 0, MJ);
+    for (const [u, v] of [[0.3, 0.13], [0.06, 0.21], [-0.16, 0.27], [-0.38, 0.25], [-0.53, 0.1]]) for (const s of [-1, 1]) box(0.035, 0.02, 0.035, u, 0.035, v * s, { tag: 'mijeh', col: '#f0c64a', bleed: '#b98a1c', solid: false, ink: false });
+    b.pop();
+  });
+
+  // ('litica') the rock goes down to the river: one high broken face of pale limestone over the bend, the Drina at its foot
+  b.object(() => {
+    const n = 20, m = 7, p = [], H = 16.2, wob = (i, j) => Math.sin(i * 2.71) * 0.62 + Math.sin(i * 5.3 + 1) * 0.5 + Math.sin(i * 1.3 + j * 2.4) * 0.22;
+    const at = (i, j) => { i %= n; const a = i / n * Math.PI * 2, v = j / m, k = 1.05 + 0.13 * wob(i, j) - 0.08 * v - 0.06 * (j % 3 === 2), top = j === m ? Math.sin(i * 1.9) * 0.55 + Math.sin(i * 4.1) * 0.45 : Math.sin(i * 3.1 + j * 2.3) * 0.34; return [Math.cos(a) * 3.9 * k - 1.0 * v * v, v * H + (j ? top : 0), Math.sin(a) * 5.7 * k]; };
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const q = [at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j)]; p.push(...((i + j) % 2 ? [q[0], q[1], q[2], q[0], q[2], q[3]] : [q[0], q[1], q[3], q[1], q[2], q[3]]).flat()); }
+    for (let i = 0; i < n; i++) p.push(...at(i, m), -1.0, H + 1.0, 0, ...at(i + 1, m));
+    const FACE = new THREE.BufferGeometry(); FACE.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); FACE.computeVertexNormals();
+    const LT = { tag: 'litica', col: '#e4decf', bleed: '#aaa08e', orb: 'litica', edge: 26 };
+    A(FACE, 28.8, -1.6, -44.5, LT);
+    for (const [x, y, z, w, h, d, ry, rz, c] of [[23.5, 0.25, -41.3, 1.9, 1.25, 1.5, 0.4, 0.3, '#cfc9ba'], [22.3, -0.05, -44.9, 1.3, 0.75, 1.1, 1.3, -0.2, '#d9d4c7'], [23.4, 0.35, -48.2, 2.1, 1.6, 1.7, 2.2, -0.35, '#d3cdbe']]) A(ICO0, x, y, z, { ...LT, col: c, edge: undefined, hull: true }, ry, 0.15, rz, [w, h, d]);      // (what fell down lies in the water)
+  });
+  // ('odraz') the bridge upside down in the calm Drina: every point of it where one who stands a little above the water south of it sees its image (and who looks from elsewhere, there:
+  // tag().mirror), in the colour of the stone but darker, cut into strips by the ripples, which push them to and fro, more and more the farther out
+  b.object(() => {
+    const EYE = tag('odraz').mirror = [-3, 7, 24], lit = [], dim = [], deep = [], far = new Map([lit, dim, deep].map((l) => [l, []])), on = (list, zb, x0, x1, X0, X1, h0, h1, d) => { const at = (x, h) => { const t = EYE[1] / (EYE[1] + h); return [EYE[0] + (x - EYE[0]) * t + d, 0, EYE[2] + (zb - EYE[2]) * t]; }, a = at(x0, h0), e = at(x1, h0), c = at(X1, h1), f = at(X0, h1); if (Math.max(Math.abs(a[0]), Math.abs(e[0]), Math.abs(c[0]), Math.abs(f[0])) < 26.9) { list.push(...a, ...c, ...f, ...a, ...e, ...c); for (let i = 0; i < 6; i++) far.get(list).push(zb, 0); } };
+    const half = (h) => { if (h <= 1.5) return 1.825; for (let t = 0; t <= 1; t += 0.01) if (1.5 * (1 - t) ** 2 + 7.28 * t * (1 - t) + 4.55 * t * t >= h) return 1.825 * ((1 - t) ** 2 + 1.84 * t * (1 - t)); return 0; };      // (half the width of an arch at this height)
+    const N = 34, top = 7.3, tooth = (j, i) => (0.05 + j * 0.006) * (j % 2 ? 1 : -1) + Math.sin(j * 1.7 + i) * (0.03 + j * 0.005);
+    for (let j = 0; j < N; j++) {
+      const h0 = j * top / N, gap = [0, 0.14, 0, 0, 0.45, 0, 0.2][j % 7], h1 = h0 + top / N * (1 - gap), d = Math.sin(j * 0.9) * (0.05 + j * 0.006), w0 = half(h0), w1 = half(h1);
+      if (h0 >= 4.5) { const u = (h0 - 4.5) / 2.8; for (let x = -31 - (j * 7 % 5) * 0.9, i = 0; x < 26; i++) { const l = (8.5 - 4.5 * u) * (0.45 + (i * 7 + j * 5) % 9 / 7), free = -0.5 + (0.5 + 3.2 * u) * ((i * 5 + j * 3) % 7) / 6; const c = h0 > 6.2 ? lit : dim, e = Math.min(0.9, l * 0.3), hm = (h0 + h1) / 2; on(c, 2.3, x + e, x + l - e, x, x + l, h0, hm, d); on(c, 2.3, x, x + l, x + e, x + l - e, hm, h1, d); x += l + free; } }      // (the wall over the arches comes apart towards the one who looks)
+      else for (let i = 0; i < 12; i++) { const c = -28.8 + i * 4.8, e = tooth(j, i); on(dim, 2.3, c - 2.4 + w0 - e, c + 2.4 - w0 + e, c - 2.4 + w1 - e, c + 2.4 - w1 + e, h0, h1, d); }
+      if (h0 < 4.2) for (let i = 0; i < 11; i++) { const c = -24 + i * 4.8, w = (h) => (h < 2.9 ? 0.675 : 0.72 * Math.max(0, (4.2 - h) / 1.3)), e = tooth(j, i) * 0.7; on(lit, 4.06, c, c + w(h0) + e, c, c + w(h1) + e, h0, h1, d); on(deep, 4.06, c - w(h0) - e, c, c - w(h1) - e, c, h0, h1, d); }      // (the piers' pointed noses, one side in the light)
+    }
+    for (const [list, col, bleed, y] of [[dim, '#c6b88f', '#94855c', 0.03], [lit, '#ded1ab', '#ab9c70', 0.05], [deep, '#a79a84', '#786a5c', 0.05]]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(far.get(list), 2)); g.computeVertexNormals(); A(g, 0, y, 0, { tag: 'odraz', col, bleed, hatch: 0, ink: false, solid: false, orb: 'odraz' }); }
+  });
+  // ('brsljan') ivy over the top of the ruin's south wall: a mat of leaves along its edge, long strands hanging down the stones, every leaf flat on the wall
+  b.object(() => {
+    const Q = rng(77), q = (lo, hi) => lo + Q() * (hi - lo), LV = [['#3f8a3a', '#245f22'], ['#55a046', '#2f6f28'], ['#2f6f33', '#1a4a1e'], ['#6aae4e', '#3d7a2c']], Z = -64.975, X = -5.2, TOP = HILL_Y + 4.2;
+    const leaf = (x, y, z, s, turn, lift) => { const [col, bleed] = LV[Math.floor(Q() * 4)]; b.add(MAPLE1, new THREE.Matrix4().makeTranslation(x, y, z).multiply(new THREE.Matrix4().makeRotationZ(turn)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2 - lift)).multiply(new THREE.Matrix4().makeScale(s, s, s * 1.06)), { tag: 'brsljan', col, bleed, solid: false, sway: 0.05 }); };
+    for (const [x, l] of [[-3.05, 1.5], [-2.5, 2.7], [-2.05, 1.2], [-1.5, 3.5], [-1.0, 2.2], [-0.45, 3.0], [0.05, 1.6], [0.55, 3.75], [1.05, 2.4], [1.55, 1.3], [2.05, 2.9], [2.6, 1.7], [3.1, 0.9]]) {
+      const n = Math.round(l / 0.23), way = (t) => [X + x + Math.sin(t * 4.2 + x * 3) * 0.12, TOP - t * l], pts = Array.from({ length: 7 }, (_, i) => { const [u, v] = way(i / 6); return V(u, v, Z); });
+      A(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.022, 4), 0, 0, 0, { tag: 'brsljan', col: '#5f6b38', bleed: '#3c4522', solid: false, ink: false });      // (its stem, flat on the stones)
+      for (let i = 1; i <= n; i++) { const t = i / n, [u, v] = way(t), s = i % 2 ? 1 : -1, k = 0.43 - 0.19 * t; leaf(u + (i === n ? 0 : s * k * 0.42), v - k * 0.15, Z + 0.03 + (i % 3) * 0.018, k, i === n ? 0 : s * q(0.5, 0.95), q(0.06, 0.2)); }
+    }
+    for (let i = 0; i < 66; i++) { const u = i / 65 * 2 - 1, e = Math.abs(u), y = q(-0.62, 0.12) * (1 - e * 0.55); leaf(X + u * 3.4, TOP + y, Z + 0.06 + (i % 4) * 0.022, q(0.36, 0.5), q(-0.7, 0.7), y > 0 ? q(0.5, 0.9) : q(0.1, 0.35)); }      // (thick along the top)
   });
 
   // Paint sources for all 67 orb tags + sky/sun
@@ -1067,4 +1127,13 @@ export function buildVisegradWorld(scene) {
     drinaFish: fish,
     birds,
   };
+}
+
+// The conductor ('kondukter') of the shared code raises an empty hand: he gets the ticket into it that he has just punched (called once, src/maps/visegrad.js)
+export function dress(people) {
+  const p = people.find((x) => x.o.kind === 'visConductor'); if (!p) return;
+  const mat = washMat('kondukter'), g = new THREE.Group(), put = (w, h, d, x, y, z, col, bleed, out) => { const m = new THREE.Mesh(paintGeo(new THREE.BoxGeometry(w, h, d).translate(x, y, z), { col, bleed, seed: [p.o.x, p.o.y + 1.2, p.o.z], radius: 2.6, dur: 3.2, hatch: 0 }), mat); if (out) addHull(m, 1.1); g.add(m); };
+  g.position.set(0, -0.39, 0.03); g.rotation.x = 0.35; p.arms[1].el.add(g);
+  put(0.012, 0.21, 0.32, 0, -0.06, 0.05, '#fffdf6', '#d9cfb8', true);
+  for (const s of [-1, 1]) { const x = s * 0.008; put(0.004, 0.055, 0.32, x, 0.0175, 0.05, '#d23a2c', '#96231a'); put(0.004, 0.022, 0.32, x, -0.147, 0.05, '#d23a2c', '#96231a'); for (const [y, l] of [[-0.045, 0.2], [-0.08, 0.15], [-0.112, 0.18]]) put(0.004, 0.013, l, x, y, 0.0, '#5a5f68', '#383c44'); put(0.005, 0.05, 0.05, x, -0.08, 0.155, '#2d3036', '#191b1f'); }      // (red bands, print, the hole of his punch)
 }

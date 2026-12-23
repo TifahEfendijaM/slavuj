@@ -30,7 +30,7 @@ export default townModule({
   },
   finale: {
     word: 'olimpijada',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'ski', 'skis', 'fish'],
+    paints: ['riverbank', 'town', 'hills', 'bregovi', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'ski', 'skis', 'fish'],
     photo: { from: V(10, 18, 60), to: V(-60, 8, 92) },
     P: [[2.5, -56, 26, 96], [5.5, -32, 20, 74], [8.5, 16, 12, 34], [10.5, 30, 10, 6], [12.4, 39, 9, -28], [14.2, 40, 8.5, -56], [16.5, 38, -4, -84], [18.8, 39, -17, -106], [21.2, 38, -33, -134], [23.6, 8, -40, -160], [26.5, -20, -44, -180]],
     shots: [

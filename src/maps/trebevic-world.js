@@ -4,6 +4,7 @@
 // snowman and sleds, the forest and its animals, and the Olympic bobsleigh track of 1984 winding on its concrete
 // pillars, covered in graffiti.
 import { town, tag, THREE, PAT, V, G, PAL, hipRoofGeo, gableRoofGeo } from './townkit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as small from './small.js';
 import { jointed, moving } from '../fauna.js';
 
@@ -32,6 +33,15 @@ const PAW = (() => {
   oval(0, -0.2, 0.27, 0.23, 0); for (const [x, z, r] of [[-0.36, 0.1, 0.35], [-0.14, 0.32, 0.1], [0.14, 0.32, -0.1], [0.36, 0.1, -0.35]]) oval(x, z, 0.11, 0.17, r);
   return new THREE.ShapeGeometry(s, 5).rotateX(-Math.PI / 2);
 })();
+// a ski, 1.9 m long, standing upright: narrow in the middle, wide before the tip, the tip round and bent forward (-x)
+const SKI = (() => {
+  const g = new THREE.BoxGeometry(0.024, 1.9, 0.11, 1, 20, 1), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i), u = y / 1.9 + 0.5, tip = Math.max(0, (u - 0.86) / 0.14), w = (0.84 + 0.55 * (u - 0.45) ** 2 * 2.6) * Math.sqrt(Math.max(0.03, 1 - tip * tip));
+    p.setXYZ(i, p.getX(i) - 1.5 * Math.max(0, y - 0.62) ** 2, y, p.getZ(i) * w);
+  }
+  g.computeVertexNormals(); return g;
+})();
 
 export function buildTrebevicWorld(scene) {
   const k = town(scene, {
@@ -43,6 +53,7 @@ export function buildTrebevicWorld(scene) {
   const { A, box, rr, R, orb, people, smoke, house, tree, b } = k;
   const { STONE, WOOD_D, WOOD_W } = PAL;
   const SNOW_M = { tag: 'hills', col: SNOW[0], bleed: SNOW[1], pat: PAT.grass };
+  tag('bregovi').mode = 'one'; tag('bregovi').radius = 420;      // (the slope and the mountains round the valley: a wash of their own, because without them the valley would look like a plain)
   k.bigTags('staza', 'grad', 'dolina', 'krovovi', 'zicara', 'sajla', 'jela', 'smreka');
   tag('grad').holdRest = tag('krovovi').holdRest = 0;      // (seen as a whole from the first moment: nothing to wait for)
   k.lateTags('grafit', 'beton', 'ledenica', 'tragovi', 'grudva');
@@ -65,13 +76,13 @@ export function buildTrebevicWorld(scene) {
   });
   {
     const L = Math.hypot(EDGE - FOOT, TOWN_Y - VAL_Y), th = 40, a = -Math.atan2(TOWN_Y - VAL_Y, EDGE - FOOT), zm = (EDGE + FOOT) / 2, ym = (TOWN_Y + VAL_Y) / 2;
-    box(1300, th, L, 0, ym - (th / 2) * Math.cos(a), zm - (th / 2) * Math.sin(a), SNOW_M, 0, a, 0);
+    box(1300, th, L, 0, ym - (th / 2) * Math.cos(a), zm - (th / 2) * Math.sin(a), { ...SNOW_M, tag: 'bregovi' }, 0, a, 0);
   }
   // the forest on the slope
   for (let i = 0; i < 46; i++) { const x = rr(-200, 200), z = rr(FOOT + 6, EDGE - 4); if (Math.abs(x - CX) < 8) continue; fir(x, slopeY(z), z, rr(0.9, 1.3)); }
   // the far mountains round the valley
   [[-220, -200, 80, 74, 70, -62], [220, -200, 80, 70, 70, -62], [0, -320, 220, 92, 60, -62], [-240, 60, 60, 44, 120, -2.5], [240, 60, 60, 44, 120, -2.5], [-120, 330, 170, 40, 70, -2.5], [190, 340, 150, 48, 80, -2.5], [-420, -330, 200, 120, 90, -62], [420, -340, 200, 112, 90, -62]]
-    .forEach(([x, z, rx, ry, rz, y0], i) => A(mountain(i * 1.9), x, y0, z, { tag: 'hills', col: '#e6eaf2', bleed: '#b0bdd0', pat: PAT.grass, hull: true }, 0, 0, 0, [rx, ry, rz]));
+    .forEach(([x, z, rx, ry, rz, y0], i) => A(mountain(i * 1.9), x, y0, z, { tag: y0 === -62 ? 'bregovi' : 'hills', col: '#e6eaf2', bleed: '#b0bdd0', pat: PAT.grass, hull: true }, 0, 0, 0, [rx, ry, rz]));
 
   // ==================== SARAJEVO IN THE VALLEY ====================
   {
@@ -187,11 +198,19 @@ export function buildTrebevicWorld(scene) {
     for (let x = -14; x <= -6.01; x += 2) box(0.12, 1.0, 0.12, x, TOWN_Y + 0.65, EDGE - 1.9, { ...VI, wall: true });
     for (const s of [-1, 1]) box(0.1, 0.1, 5.8, -10 + s * 3.95, TOWN_Y + 1.15, EDGE + 1, { ...VI, wall: true });
   });
-  b.object(() => {
+  const keep = (n, fn) => { const q = b.nAdd; fn(); b.nAdd = q + n; };      // (each piece is shifted a hair by its number: whatever comes after these keeps the number, and the place, it had)
+  b.object(() => keep(4, () => {
     A(G.CYL, -7.6, TOWN_Y + 0.7, EDGE - 0.6, { tag: 'props', col: '#4a4e55', bleed: '#2c2f33' }, 0, 0, 0, [0.08, 1.1, 0.08]);
-    for (const s of [-1, 1]) A(G.CYL12, -7.6 + s * 0.14, TOWN_Y + 1.42, EDGE - 0.7, { tag: 'dvogled', col: '#2f6fa8', bleed: '#1c4a74' }, 0, Math.PI / 2 - 0.3, 0, [0.1, 0.4, 0.1]);
-    box(0.4, 0.22, 0.24, -7.6, TOWN_Y + 1.36, EDGE - 0.5, { tag: 'dvogled', col: '#2f6fa8', bleed: '#1c4a74' });
-  });
+    // big binoculars on it, looking down into the valley: two tubes side by side, each with a dark eyepiece, a wide end and its glass, and the wheel between them
+    const DV = { tag: 'dvogled', col: '#2f6fa8', bleed: '#1c4a74' }, DD = { tag: 'dvogled', col: '#2b3440', bleed: '#171d25' }, lie = (r, l, x, y, z, m) => A(G.CYL12, x, y, z, m, 0, Math.PI / 2, 0, [r, l, r]);
+    b.push(new THREE.Matrix4().makeRotationX(-0.2).setPosition(-7.6, TOWN_Y + 1.5, EDGE - 0.55));
+    for (const s of [-0.165, 0.165]) {
+      lie(0.095, 0.42, s, 0, 0.1, DV); lie(0.145, 0.34, s, 0, -0.26, DV); lie(0.155, 0.07, s, 0, -0.43, DD);
+      lie(0.12, 0.02, s, 0, -0.47, { ...DD, col: '#a9d4ea', bleed: '#5c93b5', solid: false }); lie(0.075, 0.16, s, 0, 0.37, DD); lie(0.09, 0.05, s, 0, 0.45, DD);
+    }
+    box(0.24, 0.07, 0.3, 0, 0.01, 0.06, DD); lie(0.05, 0.12, 0, 0.07, 0.12, { ...DD, solid: false }); box(0.12, 0.26, 0.12, 0, -0.14, -0.06, DD);
+    b.pop();
+  }));
   const OX = -80, OZ = -16;
   b.object(() => {      // the ruined observatory ('zvjezdarnica')
     for (let i = 0; i < 16; i++) {
@@ -201,7 +220,6 @@ export function buildTrebevicWorld(scene) {
     }
   });
   b.object(() => { for (let i = 0; i < 4; i++) A(new THREE.TorusGeometry(6, 0.14, 5, 20, Math.PI), OX, TOWN_Y + 4.2, OZ, { tag: 'kupola', col: '#7a8088', bleed: '#555b62', solid: false }, i * Math.PI / 4); });
-  const keep = (n, fn) => { const q = b.nAdd; fn(); b.nAdd = q + n; };      // (each piece is shifted a hair by its number: whatever comes after these keeps the number, and the place, it had)
   b.object(() => keep(2, () => {
     A(G.CYL12, OX, TOWN_Y + 0.6, OZ, { tag: 'props', col: '#b8b4ac', bleed: '#8c8880' }, 0, 0, 0, [0.6, 1.2, 0.6]);
     // the telescope in its fork on the pier: the tube, a wide dark mouth with its glass, the eyepiece below, the finder on its back
@@ -224,7 +242,7 @@ export function buildTrebevicWorld(scene) {
     box(1.0, 2.6, 1.0, HX + 2.6, TOWN_Y + 6.2, HZ - 1.0, { tag: 'koliba', col: STONE[0], bleed: STONE[1], pat: PAT.blocks, ps: 1 });
   });
   A(gableRoofGeo(10.6, 9.0, 3.6), HX, TOWN_Y + 3.4, HZ, { tag: 'krov', col: '#eef2f8', bleed: '#c8d2de', pat: PAT.roof, ps: 1.2 });
-  b.object(() => { for (const [y, r] of [[7.86, 0.5], [8.6, 0.62], [9.5, 0.74]]) A(G.ICO, HX + 2.6 + (y - 7.8) * 0.5, TOWN_Y + y, HZ - 1.0, { tag: 'dim', col: '#d8dce0', bleed: '#a8aeb4', hull: true, solid: false, sway: 0.1 }, 0, 0, 0, r); });
+  b.object(() => { for (const [y, r] of [[7.86, 0.5], [8.6, 0.62], [9.5, 0.74]]) A(G.ICO, HX + 2.6 + (y - 7.8) * 0.5, TOWN_Y + y, HZ - 1.0, { tag: 'dim', col: '#b3b8c0', bleed: '#7f8690', hull: true, solid: false, sway: 0.1 }, 0, 0, 0, r); });
   smoke.push(V(HX + 2.6, TOWN_Y + 7.6, HZ - 1.0));
   b.object(() => { for (let i = 0; i < 12; i++) { const ry = rr(0, 1.5), h = rr(0.4, 0.9), x = HX - 4.8 + i * 0.85, IC = { tag: 'ledenica', col: '#cfeafa', bleed: '#7fb8d8', solid: false }; A(G.CONE4, x, TOWN_Y + 3.42 - h * 0.6, HZ + 4.42, IC, ry, Math.PI, 0, [0.1, h * 1.2, 0.1]); A(G.CONE4, x + 0.3 + ry * 0.12, TOWN_Y + 3.42 - (1.25 - h) * 0.3, HZ + 4.44, IC, ry + 0.6, Math.PI, 0, [0.06, (1.25 - h) * 0.6, 0.06]); } });      // (they hang from the eave)
   b.object(() => {      // the firewood ('drva') against the east wall
@@ -244,9 +262,21 @@ export function buildTrebevicWorld(scene) {
     A(G.CYL12, HX + 1.4, TOWN_Y + 1.46, HZ + 5.55, { tag: 'caj', col: '#c8802e', bleed: '#8a4e14', solid: false }, 0, 0, 0, [0.088, 0.03, 0.088]);
     A(small.STEAM, HX + 1.4, TOWN_Y + 1.73, HZ + 5.55, { tag: 'caj', col: '#dbe6ee', bleed: '#8ea6ba', solid: false, sway: 0.03, ink: false }, 0.7, 0, 0, [0.2, 0.52, 0.15]);      // (three wisps of steam over it)
   });
-  b.object(() => {      // skis ('skije') leaning on the west wall
-    for (const oz of [-0.2, 0.2]) box(0.1, 1.8, 0.04, HX - 4.75, TOWN_Y + 0.95, HZ + 1.6 + oz, { tag: 'skije', col: '#d8382c', bleed: '#9a2116' }, 0, 0, -0.18);
-  });
+  b.object(() => keep(2, () => {      // skis ('skije') leaning on the west wall, their tips bent outwards, with their bindings; the two poles beside them
+    const SK = { tag: 'skije', col: '#d8382c', bleed: '#9a2116' }, SD = { tag: 'skije', col: '#2c3138', bleed: '#16191e', solid: false }, SW = { tag: 'skije', col: '#f6f1e6', bleed: '#c9bda6', solid: false, ink: false };
+    b.push(new THREE.Matrix4().makeRotationZ(-0.18).setPosition(HX - 4.92, TOWN_Y, HZ + 1.6));
+    for (const oz of [-0.13, 0.13]) {
+      A(SKI, 0, 0.97, oz, SK);
+      box(0.045, 0.2, 0.1, -0.03, 0.98, oz, SD); box(0.075, 0.1, 0.11, -0.045, 0.72, oz, SD); box(0.03, 0.06, 0.13, -0.03, 1.12, oz, SD);      // (heel and toe hold the boot)
+      for (const [y, h] of [[1.36, 0.16], [0.4, 0.22]]) box(0.03, h, 0.07, 0, y, oz, SW);
+    }
+    b.pop();
+    for (const [oz, a] of [[-0.42, 0.05], [0.44, -0.06]]) {
+      b.push(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(a, 0, -0.27)).setPosition(HX - 4.86, TOWN_Y, HZ + 1.6 + oz));
+      A(G.CYL, 0, 0.62, 0, { ...SD, col: '#5a7f9e', bleed: '#33526b' }, 0, 0, 0, [0.014, 1.2, 0.014]); A(G.CYL12, 0, 0.1, 0, SD, 0, 0, 0, [0.065, 0.02, 0.065]); A(G.CYL, 0, 1.24, 0, SD, 0, 0, 0, [0.026, 0.17, 0.026]);
+      b.pop();
+    }
+  }));
 
   // ==================== THE SNOWY MEADOW ====================
   const SX = 30, SZ = 90;
@@ -267,10 +297,13 @@ export function buildTrebevicWorld(scene) {
   });
   b.object(() => { for (const [ox, oy, oz] of [[0, 0.22, 0], [0.42, 0.22, 0.1], [0.2, 0.22, 0.4], [0.21, 0.58, 0.16], [-0.3, 0.22, 0.3]]) A(G.SPHERE, SX + 3.0 + ox, TOWN_Y + oy, SZ + 2.0 + oz, { tag: 'grudva', col: '#fbfcfe', bleed: '#d8e0ea', hull: true }, 0, 0, 0, 0.22); });
   b.object(() => {      // the sled ('sanke')
-    const SA = { tag: 'sanke', col: '#a8743f', bleed: '#7a5126' };
-    box(0.8, 0.08, 1.6, SX - 6, TOWN_Y + 0.42, SZ - 2, { ...SA, pat: PAT.planks, ps: 3 });
-    for (const s of [-1, 1]) { box(0.06, 0.08, 1.9, SX - 6 + s * 0.36, TOWN_Y + 0.06, SZ - 2.05, SA); for (const oz of [-0.6, 0.5]) box(0.06, 0.36, 0.06, SX - 6 + s * 0.36, TOWN_Y + 0.24, SZ - 2 + oz, SA); }
-    A(new THREE.TorusGeometry(0.2, 0.03, 5, 10, Math.PI), SX - 6, TOWN_Y + 0.12, SZ - 2.95, { ...SA, solid: false }, 0, 0, Math.PI / 2);
+    const SA = { tag: 'sanke', col: '#a8743f', bleed: '#7a5126', jitter: 0.008 };
+    // (its two runners are bent up in front, higher than the seat, and a rope hangs from one tip to the other)
+    const bent = (r) => { const W = [[1.0, 0.03], [0.5, 0.03], [0, 0.03], [-0.5, 0.03], [-0.8, 0.045], [-1.02, 0.12], [-1.19, 0.27], [-1.25, 0.46], [-1.17, 0.62], [-1.02, 0.66]], c = new THREE.CatmullRomCurve3(W.map(([z, y]) => V(z, y, 0)), false, 'centripetal'), P = c.getSpacedPoints(40), o = P.map((p, i) => { const d = P[Math.min(40, i + 1)].clone().sub(P[Math.max(0, i - 1)]).normalize(); return [p, V(-d.y, d.x, 0)]; }); const s = new THREE.Shape([...o.map(([p, n]) => new THREE.Vector2(p.x + n.x * r, p.y + n.y * r)), ...o.reverse().map(([p, n]) => new THREE.Vector2(p.x - n.x * r, p.y - n.y * r))]); return new THREE.ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false }).translate(0, 0, -0.035).rotateY(-Math.PI / 2); };
+    const RUN = bent(0.03), seat = mergeGeometries([-0.27, 0, 0.27].map((x) => new THREE.BoxGeometry(0.235, 0.06, 1.62).translate(x, 0, 0)).concat([-0.62, 0.52].map((z) => new THREE.BoxGeometry(0.8, 0.07, 0.09).translate(0, -0.066, z))));
+    A(seat, SX - 6, TOWN_Y + 0.44, SZ - 2, { ...SA, col: '#c08a4c', bleed: '#87592a' });
+    for (const s of [-1, 1]) { A(RUN, SX - 6 + s * 0.36, TOWN_Y + 0.05, SZ - 2, { ...SA, hull: true }); for (const oz of [-0.6, 0.5]) box(0.06, 0.36, 0.06, SX - 6 + s * 0.36, TOWN_Y + 0.24, SZ - 2 + oz, SA); }
+    A(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.36, 0.69, -1.06], [-0.3, 0.42, -1.36], [-0.12, 0.2, -1.52], [0.12, 0.2, -1.52], [0.3, 0.42, -1.36], [0.36, 0.69, -1.06]].map((p) => V(...p))), 20, 0.013, 5), SX - 6, TOWN_Y, SZ - 2, { tag: 'sanke', col: '#c8402f', bleed: '#8e2a1e', solid: false, ink: false });
   });
   people.push({ kind: 'ski', x: 49.2, y: TOWN_Y, z: 85, run: { from: [46, TOWN_Y, 60], to: [46, TOWN_Y, 110], dur: 14 }, ry: 0, tag: 'skijas', beanie: true, hatCol: '#2f6fa8', top: '#d8382c' });
   people.push({ kind: 'chat', x: SX - 4, y: TOWN_Y + 0.04, z: SZ + 3, ry: 0.8, tag: 'passerby', sc: 0.72, beanie: true, hatCol: '#e8b830', top: '#3c70a8' });
@@ -319,8 +352,14 @@ export function buildTrebevicWorld(scene) {
     let acc = 0;
     for (let i = 0; i < pts.length - 1; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], n = Math.ceil(segs[i] / 2.6);
-      for (let j = 0; j < n; j++) { const t = j / n, d = acc + segs[i] * t; samples.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, y: TOWN_Y + H0 + (H1 - H0) * d / total, ry: Math.atan2(x1 - x0, z1 - z0), len: segs[i] / n }); }
+      for (let j = 0; j < n; j++) { const t = j / n, d = acc + segs[i] * t; samples.push({ x: x0 + (x1 - x0) * t, z: z0 + (z1 - z0) * t, y: TOWN_Y + H0 + (H1 - H0) * d / total, ry: Math.atan2(x1 - x0, z1 - z0), len: segs[i] / n, d }); }
       acc += segs[i];
+    }
+    // the first two corners are one round sweep, back the way it came: the pieces near a corner move in from it
+    const D = segs[1] / 2, way = (a, c) => V(c[0] - a[0], 0, c[1] - a[1]).normalize(); let at = 0;
+    for (const c of [1, 2]) {
+      at += segs[c - 1]; const u = way(pts[c - 1], pts[c]), v = way(pts[c], pts[c + 1]);
+      for (const s of samples) { const t = (s.d - at + D) / (2 * D); if (t <= 0 || t >= 1) continue; const a = -D * (1 - t) ** 2, e = D * t ** 2; s.x = pts[c][0] + u.x * a + v.x * e; s.z = pts[c][1] + u.z * a + v.z * e; s.ry = Math.atan2(u.x * (1 - t) + v.x * t, u.z * (1 - t) + v.z * t); }
     }
   }
   // a painting on the track's outer wall ('grafit'): a field of colour, and on it big letters, a heart or a star, drawn with a thick outline
@@ -337,16 +376,15 @@ export function buildTrebevicWorld(scene) {
       else { for (let i = 0; i < 4; i++) bar(-w * 1.3 + i * w * 0.62, 0, 0.98, i % 2 ? 0.5 : -0.5, 2 + (i > 1)); A(RING, w * 1.35, 0, 0, M(4), 0, 0, 0, [k * 0.75, k * 0.95, 0.2]); }
     }); b.pop();
   };
-  const CURVE = [-56, 70, 15];      // the great banked curve ('krivina')
-  const inCurve = (s) => Math.hypot(s.x - CURVE[0], s.z - CURVE[1]) < CURVE[2];
+  const inCurve = (s) => s.d > 19 && s.d < 52;      // the great banked curve ('krivina'): so far along the track. Its outer wall is higher
   b.object(() => {
     samples.forEach((s, i) => {
-      const t = inCurve(s) ? 'krivina' : 'staza', M = { tag: t, col: '#bcb8b0', bleed: '#908c84', pat: PAT.blocks, ps: 0.4 }, wh = inCurve(s) ? 2.4 : 1.3;
+      const t = inCurve(s) ? 'krivina' : 'staza', M = { tag: t, col: '#bcb8b0', bleed: '#908c84', pat: PAT.blocks, ps: 0.4 }, wh = (sx) => (sx > 0 && inCurve(s) ? 2.4 : 1.3);
       b.push(new THREE.Matrix4().compose(V(s.x, s.y, s.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, s.ry, 0)), V(1, 1, 1)));
       box(2.6, 0.3, s.len + 0.4, 0, 0, 0, M);
-      for (const sx of [-1.42, 1.42]) box(0.3, wh, s.len + 0.4, sx, wh / 2, 0, { ...M, wall: true });
+      for (const sx of [-1.42, 1.42]) box(0.3, wh(sx), s.len + 0.4, sx, wh(sx) / 2, 0, { ...M, wall: true });
       box(2.4, 0.04, s.len + 0.4, 0, 0.17, 0, { tag: t, col: SNOW[0], bleed: SNOW[1], solid: false, ink: false });
-      for (const sx of [-1.6, 1.6]) if (i % 5 === 2 || (sx > 0 && i > 22 && i < 27)) graffiti((i % 5 === 2 ? (i / 5) | 0 : i) + (sx > 0 ? 2 : 0), sx, wh, s.len, i > 19 && i < 30);
+      for (const sx of [-1.6, 1.6]) if (i % 5 === 2 || (sx > 0 && i > 22 && i < 27)) graffiti((i % 5 === 2 ? (i / 5) | 0 : i) + (sx > 0 ? 2 : 0), sx, wh(sx), s.len, i > 19 && i < 30);
       b.pop();
     });
   });
@@ -372,10 +410,9 @@ export function buildTrebevicWorld(scene) {
   }));
 
   // ==================== THE ORBS ====================
-  orb('zicara', [CX, TOWN_Y + 5, -42], 12, 'combo', TOWN_Y + 10.4, {
-    stage: 0, at: V(CX, TOWN_Y + 2.4, -34.6), near: { p: [CX, TOWN_Y, -34.6], r: 1.6 },
-    view: { from: [CX - 14, 7, -26], to: [CX + 14, 7, -26], look: [CX, TOWN_Y + 4, -44] },
-    wideView: { from: [CX - 27, 15, -16], to: [CX + 21, 19, -20], look: [CX, TOWN_Y + 2, -52], lookTo: [CX + 1, TOWN_Y - 1, -58] },
+  orb('zicara', [CX, TOWN_Y + 5, -42], 12, 'wide', TOWN_Y + 10.4, {      // (from outside, over the edge: the station, the first pylon and a cabin that hangs on the cable)
+    stage: 0, at: V(CX, TOWN_Y + 2.4, -34.6), near: { p: [CX, TOWN_Y, -34.6], r: 1.6 }, also: ['kabina', 'sajla', 'stub', 'kotac'],
+    wideView: { from: [5, 4.4, -86], to: [9, 5, -90], look: [CX - 1, 4.4, -62] },
   });
   orb('kabina', [CX - CW, cableY(-70) - 2.7, -70], 3, 'close', cableY(-70) - 1.4, { at: V(CX - CW - 0.5, cableY(-70) - 0.1, -70.5), near: { p: [CX - CW - 0.5, cableY(-70) - 1.67, -70.5], r: 0.8 }, view: { from: [CX - 9, cableY(-70) - 0.8, -62.5], to: [CX - 9.6, cableY(-70) - 1.6, -72], look: [CX - CW, cableY(-70) - 2.3, -70] } });
   orb('sajla', [CX + CW, cableY(-56), -56], 6, 'combo', cableY(-56), { at: V(CX + 4.4, TOWN_Y + 2.4, -54), near: { p: [CX + 4.4, TOWN_Y, -54], r: 1.2 }, view: { from: [CX + 6.2, cableY(-50) + 1.2, -49], to: [CX + 3.7, cableY(-52) + 0.9, -51.4], look: [CX + 1.2, cableY(-60) - 0.6, -62] }, wideView: { from: [CX + 4.8, cableY(-66) + 2.0, -65], to: [CX + 4.2, cableY(-98) + 1.8, -96], look: [CX + 0.8, cableY(-84) + 0.4, -84], lookTo: [CX + 0.6, cableY(-118) + 0.6, -118] } });
@@ -383,27 +420,27 @@ export function buildTrebevicWorld(scene) {
   orb('kotac', [CX, TOWN_Y + 6.6, TOPZ], 4, 'close', TOWN_Y + 7.2, { at: V(CX + 1.1, TOWN_Y + 7.9, TOPZ - 0.3), near: { p: [CX + 1.1, TOWN_Y + 6.7, TOPZ - 0.3], r: 0.9 }, view: { from: [CX - 5, TOWN_Y + 4.4, -53], to: [CX + 3, TOWN_Y + 4.4, -54], look: [CX, TOWN_Y + 6.5, TOPZ] } });
 
   orb('vidikovac', [-10, TOWN_Y + 0.4, EDGE + 1], 8, 'close', TOWN_Y + 1.6, { at: V(-12, TOWN_Y + 2.4, EDGE + 2), near: { p: [-12, TOWN_Y + 0.3, EDGE + 2], r: 1.2 }, view: { from: [-16.5, TOWN_Y + 4.2, EDGE + 9.5], to: [-11, TOWN_Y + 3.8, EDGE + 11], look: [-10, TOWN_Y + 0.8, EDGE + 0.8] } });
-  orb('dvogled', [-7.6, TOWN_Y + 1.4, EDGE - 0.6], 1.6, 'close', TOWN_Y + 2.0, { at: V(-7.6, TOWN_Y + 2.2, EDGE + 1.4), near: { p: [-7.6, TOWN_Y + 0.3, EDGE + 1.4], r: 0.8 }, view: { from: [-5.2, TOWN_Y + 2.0, EDGE + 2.6], to: [-10.4, TOWN_Y + 2.0, EDGE + 2.6], look: [-7.6, TOWN_Y + 1.4, EDGE - 0.6] } });
-  orb('zvjezdarnica', [OX, TOWN_Y + 2, OZ], 14, 'close', TOWN_Y + 5, { at: V(OX + 6, TOWN_Y + 6.4, OZ), view: { from: [OX + 13, TOWN_Y + 4.4, OZ + 13], to: [OX + 6, TOWN_Y + 4.2, OZ + 17], look: [OX, TOWN_Y + 3.4, OZ] } });
+  orb('dvogled', [-7.6, TOWN_Y + 1.4, EDGE - 0.6], 1.6, 'close', TOWN_Y + 2.0, { at: V(-7.6, TOWN_Y + 2.2, EDGE + 1.4), near: { p: [-7.6, TOWN_Y + 0.3, EDGE + 1.4], r: 0.8 }, view: { from: [-9.7, TOWN_Y + 2.9, EDGE + 0.9], to: [-9.3, TOWN_Y + 2.5, EDGE + 0.4], look: [-7.6, TOWN_Y + 1.42, EDGE - 0.65] } });
+  orb('zvjezdarnica', [OX, TOWN_Y + 2, OZ], 14, 'close', TOWN_Y + 5, { at: V(OX + 6, TOWN_Y + 6.4, OZ), also: ['kupola', 'teleskop'], view: { from: [OX + 9.6, TOWN_Y + 6.4, OZ + 21], to: [OX + 6, TOWN_Y + 6, OZ + 22.4], look: [OX, TOWN_Y + 5, OZ] } });      // (through the gap in the wall, at the telescope under the ribs of the dome: a bare wall could be anything)
   orb('kupola', [OX, TOWN_Y + 7, OZ], 12, 'close', TOWN_Y + 10.6, { at: V(OX + 7.6, TOWN_Y + 2.4, OZ + 4), near: { p: [OX + 7.6, TOWN_Y, OZ + 4], r: 1.0 }, view: { from: [OX + 14, 12, OZ + 10], to: [OX + 10, 12, OZ + 14], look: [OX, TOWN_Y + 6, OZ] } });
   orb('teleskop', [OX, TOWN_Y + 2.2, OZ + 0.4], 3, 'close', TOWN_Y + 3.4, { at: V(OX + 1.8, TOWN_Y + 2.2, OZ - 1.8), near: { p: [OX + 1.8, TOWN_Y, OZ - 1.8], r: 0.9 }, view: { from: [OX + 4.3, TOWN_Y + 2.8, OZ - 3.0], to: [OX + 4.75, TOWN_Y + 2.7, OZ + 2.1], look: [OX - 0.3, TOWN_Y + 1.96, OZ + 0.2] } });
 
   orb('koliba', [HX, TOWN_Y + 2, HZ], 10, 'close', TOWN_Y + 7.4, { at: V(HX - 3, TOWN_Y + 2.2, HZ + 4.4), near: { p: [HX - 3, TOWN_Y + 0.3, HZ + 4.4], r: 0.9 }, view: { from: [HX - 9.5, TOWN_Y + 3.8, HZ + 14], to: [HX + 1, TOWN_Y + 3.4, HZ + 17], look: [HX + 0.4, TOWN_Y + 3.6, HZ + 1] } });
   orb('krov', [HX, TOWN_Y + 5, HZ], 10, 'close', TOWN_Y + 7.4, { at: V(HX - 3.4, TOWN_Y + 8.6, HZ), near: { p: [HX - 3.4, TOWN_Y + 7.0, HZ], r: 0.9 }, view: { from: [HX - 12, 9, HZ + 10], to: [HX + 2, 10, HZ + 14], look: [HX, TOWN_Y + 5, HZ] } });
-  orb('dim', [HX + 3.1, TOWN_Y + 8.9, HZ - 1.0], 2.6, 'close', TOWN_Y + 10.4, { at: V(HX + 2.6, TOWN_Y + 9.4, HZ - 1.0), near: { p: [HX + 2.6, TOWN_Y + 7.5, HZ - 1.0], r: 0.6 } });
+  orb('dim', [HX + 3.1, TOWN_Y + 8.9, HZ - 1.0], 2.6, 'close', TOWN_Y + 10.4, { at: V(HX + 2.6, TOWN_Y + 9.4, HZ - 1.0), near: { p: [HX + 2.6, TOWN_Y + 7.5, HZ - 1.0], r: 0.6 }, also: ['koliba', 'krov', 'smoke'], view: { from: [HX - 5.4, TOWN_Y + 8.6, HZ + 9.4], to: [HX - 3.6, TOWN_Y + 8.4, HZ + 9.8], look: [HX + 2.6, TOWN_Y + 7.9, HZ - 1] } });      // (with the chimney it comes from)
   orb('drva', [HX + 5.0, TOWN_Y + 0.7, HZ - 1.5], 3, 'close', TOWN_Y + 1.8, { at: V(HX + 6.6, TOWN_Y + 2.2, HZ - 1.4), near: { p: [HX + 6.6, TOWN_Y, HZ - 1.4], r: 0.8 } });
   orb('sjekira', [HX + 6.1, TOWN_Y + 0.95, HZ + 2.8], 1.4, 'close', TOWN_Y + 1.8, { at: V(HX + 7.6, TOWN_Y + 2.0, HZ + 3.2), near: { p: [HX + 7.6, TOWN_Y, HZ + 3.2], r: 0.7 } });
   orb('solja', [HX + 1.4, TOWN_Y + 1.36, HZ + 5.55], 1.0, 'close', TOWN_Y + 1.9, { at: V(HX - 1.4, TOWN_Y + 2.0, HZ + 4.4), near: { p: [HX - 1.4, TOWN_Y + 0.3, HZ + 4.4], r: 0.6 } });      // (the bird beside the mug, not behind the rail under it)
-  orb('caj', [HX + 1.4, TOWN_Y + 1.6, HZ + 5.55], 1.0, 'close', TOWN_Y + 2.1, { at: V(HX + 3.0, TOWN_Y + 2.0, HZ + 4.4), near: { p: [HX + 3.0, TOWN_Y + 0.3, HZ + 4.4], r: 0.6 } });
+  orb('caj', [HX + 1.4, TOWN_Y + 1.6, HZ + 5.55], 1.0, 'close', TOWN_Y + 2.1, { at: V(HX + 3.0, TOWN_Y + 2.0, HZ + 4.4), near: { p: [HX + 3.0, TOWN_Y + 0.3, HZ + 4.4], r: 0.6 }, also: ['solja'] });
   orb('ledenica', [HX, TOWN_Y + 2.7, HZ + 4.45], 8, 'close', TOWN_Y + 3.0, { at: V(HX - 1.8, TOWN_Y + 2.2, HZ + 6.6), near: { p: [HX - 1.8, TOWN_Y, HZ + 6.6], r: 0.9 }, view: { from: [HX - 4, TOWN_Y + 2.4, HZ + 10], to: [HX + 4, TOWN_Y + 2.4, HZ + 10], look: [HX, TOWN_Y + 2.7, HZ + 4.45] } });
-  orb('skije', [HX - 4.75, TOWN_Y + 0.95, HZ + 1.6], 2, 'close', TOWN_Y + 2.0, { at: V(HX - 6.4, TOWN_Y + 2.0, HZ + 1.6), near: { p: [HX - 6.4, TOWN_Y, HZ + 1.6], r: 0.8 } });
+  orb('skije', [HX - 4.75, TOWN_Y + 0.95, HZ + 1.6], 2, 'close', TOWN_Y + 2.0, { at: V(HX - 6.4, TOWN_Y + 2.0, HZ + 1.6), near: { p: [HX - 6.4, TOWN_Y, HZ + 1.6], r: 0.8 }, view: { from: [HX - 8.1, TOWN_Y + 1.9, HZ + 4.6], to: [HX - 7.7, TOWN_Y + 1.7, HZ + 4.2], look: [HX - 4.8, TOWN_Y + 0.86, HZ + 1.6] } });
 
   orb('snjegovic', [SX, TOWN_Y + 2, SZ], 4.4, 'close', TOWN_Y + 4.2, { at: V(SX, TOWN_Y + 4.6, SZ), view: { from: [SX - 3.6, TOWN_Y + 2.8, SZ + 6.8], to: [SX + 2.4, TOWN_Y + 2.5, SZ + 7.4], look: [SX, TOWN_Y + 2.1, SZ] } });
   orb('mrkva', [SX, TOWN_Y + 3.45, SZ + 0.9], 1.0, 'close', TOWN_Y + 4.0, { at: V(SX - 0.6, TOWN_Y + 2.2, SZ + 2.4), near: { p: [SX - 0.6, TOWN_Y, SZ + 2.4], r: 0.6 }, view: { from: [SX - 1.6, TOWN_Y + 3.6, SZ + 3.2], to: [SX + 1.6, TOWN_Y + 3.6, SZ + 3.2], look: [SX, TOWN_Y + 3.45, SZ + 0.7] } });
   orb('sal', [SX, TOWN_Y + 2.95, SZ + 0.3], 1.4, 'close', TOWN_Y + 3.6, { at: V(SX + 0.8, TOWN_Y + 2.2, SZ + 2.4), near: { p: [SX + 0.8, TOWN_Y, SZ + 2.4], r: 0.6 } });
   orb('rukavice', [SX + 1.68, TOWN_Y + 2.8, SZ], 2.6, 'close', TOWN_Y + 3.4, { crowd: 2, at: V(SX + 1.8, TOWN_Y + 2.2, SZ - 1.6), near: { p: [SX + 1.8, TOWN_Y, SZ - 1.6], r: 0.7 }, view: { from: [SX - 1.4, TOWN_Y + 3.2, SZ + 5.4], to: [SX + 1.4, TOWN_Y + 2.9, SZ + 5.0], look: [SX, TOWN_Y + 2.55, SZ] } });
   orb('grudva', [SX + 3.1, TOWN_Y + 0.3, SZ + 2.2], 1.6, 'close', TOWN_Y + 1.0, { at: V(SX + 4.6, TOWN_Y + 1.8, SZ + 2.2), near: { p: [SX + 4.6, TOWN_Y, SZ + 2.2], r: 0.7 }, view: { from: [SX + 2.0, TOWN_Y + 1.5, SZ + 5.3], to: [SX + 4.4, TOWN_Y + 1.2, SZ + 5.3], look: [SX + 3.2, TOWN_Y + 0.35, SZ + 2.2] } });
-  orb('sanke', [SX - 6, TOWN_Y + 0.4, SZ - 2], 2, 'close', TOWN_Y + 1.0, { view: { from: [SX - 8.4, TOWN_Y + 2.0, SZ + 1.2], to: [SX - 4.6, TOWN_Y + 1.7, SZ + 1.6], look: [SX - 6, TOWN_Y + 0.5, SZ - 2] } });
+  orb('sanke', [SX - 6, TOWN_Y + 0.4, SZ - 2], 2, 'close', TOWN_Y + 1.0, { view: { from: [SX - 3.3, TOWN_Y + 1.4, SZ - 5.5], to: [SX - 2.9, TOWN_Y + 1.3, SZ - 5.0], look: [SX - 6, TOWN_Y + 0.48, SZ - 2] } });      // (from the side, a little from in front: the bent runners make a sled of it. Behind it only firs and the track, not the lower half of the snowman)
   orb('skijas', [49.2, TOWN_Y + 1, 85], 2.6, 'close', TOWN_Y + 2.4, { at: V(51.4, TOWN_Y + 2.2, 85), near: { p: [51.4, TOWN_Y, 85], r: 0.9 }, view: { from: [52.0, TOWN_Y + 2.1, 89.4], to: [48.8, TOWN_Y + 1.8, 90.0], look: [49.4, TOWN_Y + 1.0, 85] } });
 
   orb('jela', [86, TOWN_Y + 4, 6], 14, 'close', TOWN_Y + 9.4, { at: V(86, TOWN_Y + 2.2, 7.4), near: { p: [86, TOWN_Y, 7.4], r: 1.0 } });
@@ -416,13 +453,13 @@ export function buildTrebevicWorld(scene) {
   orb('vjeverica', [52, TOWN_Y + 1.1, 124], 1.2, 'close', TOWN_Y + 1.6, { at: V(53.6, TOWN_Y + 2.0, 124), near: { p: [53.6, TOWN_Y, 124], r: 0.7 }, view: { from: [54.9, TOWN_Y + 2.1, 125.9], to: [53.3, TOWN_Y + 1.5, 125.3], look: [52, TOWN_Y + 1.17, 124] } });
   orb('tragovi', [60.4, TOWN_Y + 0.05, 131], 6, 'close', TOWN_Y + 0.6, { at: V(57.6, TOWN_Y + 2.0, 134.4), near: { p: [57.6, TOWN_Y, 134.4], r: 0.9 }, crowd: 3, view: { from: [69, TOWN_Y + 3.4, 136.6], to: [66.2, TOWN_Y + 2.3, 135.4], look: [59.6, TOWN_Y, 130.8] } });
 
-  orb('grad', [0, VAL_Y + 6, -196], 100, 'combo', VAL_Y + 12, { at: V(-30, TOWN_Y + 2.4, EDGE + 4), near: { p: [-30, TOWN_Y, EDGE + 4], r: 1.6 }, view: { from: [-46, 10, -60], to: [-6, 12, -62], look: [0, VAL_Y + 4, -196] }, wideView: { from: [-60, 20, -61], to: [60, 20, -61], look: [0, VAL_Y, -200], lookTo: [0, VAL_Y, -200] } });
-  orb('dolina', [0, VAL_Y, -200], 120, 'wide', VAL_Y + 2, { at: V(60, VAL_Y + 2.4, -152), near: { p: [60, VAL_Y, -152], r: 2.0 }, wideView: { from: [-80, 20, -60], to: [80, 20, -60], look: [0, VAL_Y, -200], lookTo: [0, VAL_Y, -200] } });
+  orb('grad', [0, VAL_Y + 6, -196], 100, 'combo', VAL_Y + 12, { also: ['krovovi'], at: V(-30, TOWN_Y + 2.4, EDGE + 4), near: { p: [-30, TOWN_Y, EDGE + 4], r: 1.6 }, view: { from: [-46, 10, -60], to: [-6, 12, -62], look: [0, VAL_Y + 4, -196] }, wideView: { from: [-60, 20, -61], to: [60, 20, -61], look: [0, VAL_Y, -200], lookTo: [0, VAL_Y, -200] } });
+  orb('dolina', [0, VAL_Y, -200], 120, 'wide', VAL_Y + 2, { at: V(60, VAL_Y + 2.4, -152), near: { p: [60, VAL_Y, -152], r: 2.0 }, also: ['bregovi'], wideView: { from: [210, 30, -190], to: [200, 26, -190], look: [0, -46, -205] } });      // (along it, the mountains on both sides)
   orb('krovovi', [-20, VAL_Y + 6, -200], 60, 'close', VAL_Y + 12, { at: V(-46, VAL_Y + 2.4, -150), near: { p: [-46, VAL_Y, -150], r: 1.6 }, view: { from: [-40, VAL_Y + 30, -150], to: [-10, VAL_Y + 30, -150], look: [-20, VAL_Y + 4, -200] } });
 
   orb('bob', [S0.x + 0.6, S0.y + 0.6, S0.z - 4.2], 3, 'close', S0.y + 1.4, { at: V(S0.x - 1.6, S0.y + 2.2, S0.z - 2.3), near: { p: [S0.x - 1.6, S0.y + 0.15, S0.z - 2.3], r: 0.7 }, view: { from: [S0.x + 4.8, S0.y + 2.2, S0.z - 1.0], to: [S0.x + 5, S0.y + 2.0, S0.z - 4.8], look: [S0.x + 0.5, S0.y + 0.5, S0.z - 4.0] } });
-  const KS = samples.find(inCurve);
-  orb('krivina', [CURVE[0], KS.y + 1, CURVE[1]], 18, 'combo', KS.y + 2.6, { at: V(KS.x, KS.y + 2.0, KS.z), near: { p: [KS.x, KS.y + 0.19, KS.z], r: 1.0 }, view: { from: [-30, 22, 90], to: [-70, 22, 96], look: [CURVE[0], KS.y, CURVE[1]] } });
+  const KS = samples[14];
+  orb('krivina', [KS.x, KS.y + 1, KS.z], 18, 'wide', KS.y + 2.6, { at: V(KS.x, KS.y + 2.0, KS.z), near: { p: [KS.x, KS.y + 0.19, KS.z], r: 1.0 }, wideView: { from: [-56, 50, 58], to: [-54, 52, 54], look: [-33, 12, 45] } });      // (from high above, or it would look like a bridge)
   const GS = samples[22];
   const gx = Math.cos(GS.ry), gz = -Math.sin(GS.ry);      // (away from the painted outer wall; along it: gz, -gx)
   orb('grafit', [GS.x + gx * 1.6 - gz * 3.4, GS.y + 0.7, GS.z + gz * 1.6 + gx * 3.4], 6, 'close', GS.y + 2.6, { at: V(GS.x, GS.y + 2.0, GS.z), near: { p: [GS.x, GS.y + 0.19, GS.z], r: 1.0 }, view: { from: [GS.x + gx * 9 + gz * 3, GS.y + 2.4, GS.z + gz * 9 - gx * 3], to: [GS.x + gx * 6.4 - gz * 2, GS.y + 0.9, GS.z + gz * 6.4 + gx * 2], look: [GS.x + gx * 1.6 - gz * 3.6, GS.y + 0.6, GS.z + gz * 1.6 + gx * 3.6] } });
@@ -434,6 +471,23 @@ export function buildTrebevicWorld(scene) {
     stage: 2, at: V(TS.x, TS.y + 2.2, TS.z), near: { p: [TS.x, TS.y + 0.19, TS.z], r: 1.1 },
     view: { from: [-10, 26, 60], to: [-20, 30, 120], look: [-60, TOWN_Y + 8, 90] },
     wideView: { from: [0, 46, 40], to: [-120, 46, 40], look: [-60, TOWN_Y + 6, 92], lookTo: [-60, TOWN_Y + 6, 92] },
+  });
+
+  // the sled stands in snow (without it, on bare paper, it might as well stand on a meadow): one soft sheet, blown into drifts behind the sled, with the two furrows its runners have drawn. At its edge it dips into the ground
+  b.object(() => {
+    const half = [0.2, 0.27, 0.305, 0.325, 0.395, 0.415, 0.45, 0.52, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3], X = [...half.map((x) => -x).reverse(), 0, ...half], Z = [...Array.from({ length: 16 }, (_, i) => -2.9 + i * 0.25), 0.9, 0.97, ...Array.from({ length: 14 }, (_, i) => 1.15 + i * 0.25)];
+    const soft = (a, z, u) => { const t = Math.min(1, Math.max(0, (u - a) / (z - a))); return t * t * (3 - 2 * t); }, v = [], c = [], k0 = [], idx = [], C = new THREE.Color();
+    const HILLS = [[-1.35, 0.6, 0.4, 0.5, 0.75], [-1.6, -0.6, 0.27, 0.42, 0.5], [-1.5, 1.9, 0.22, 0.6, 0.6], [1.8, 2.0, 0.15, 0.45, 0.7], [1.6, -1.7, 0.08, 0.6, 0.4]];
+    for (const z of Z) for (const x of X) {
+      const a = Math.atan2(x + 0.35, z - 0.75), q = Math.hypot((x + 0.35) / 2.35, (z - 0.75) / 2.9) / (1 + 0.07 * Math.sin(3 * a + 1) + 0.05 * Math.sin(5 * a + 2.2)), on = 1 - soft(0.8, 1, q), d = Math.abs(Math.abs(x) - 0.36), run = z > 0.93 ? 1 : 0;
+      const cut = run * (1 - soft(0.036, 0.054, d)), rim = run * soft(0.05, 0.09, d) * (1 - soft(0.09, 0.17, d)), hill = HILLS.reduce((s, [hx, hz, h, sx, sz]) => s + h * Math.exp(-(((x - hx) / sx) ** 2) - ((z - hz) / sz) ** 2), 0);
+      v.push(x, -0.07 + on * (0.135 + hill + 0.022 * rim - 0.042 * cut), z);
+      C.set('#eaf2fc').lerp(new THREE.Color('#8fb0dc'), cut).lerp(new THREE.Color('#ffffff'), Math.min(1, rim + hill * 1.6)); c.push(C.r, C.g, C.b); C.set('#a3c0e4').lerp(new THREE.Color('#6d92c6'), cut); k0.push(C.r, C.g, C.b);
+    }
+    const w = X.length, whole = new THREE.BufferGeometry(); for (const [name, l] of [['position', v], ['tint', c], ['dark', k0]]) whole.setAttribute(name, new THREE.Float32BufferAttribute(l, 3));
+    for (let j = 0; j < Z.length - 1; j++) for (let i = 0; i < w - 1; i++) { const p = j * w + i; if (Math.max(v[p * 3 + 1], v[p * 3 + 4], v[(p + w) * 3 + 1], v[(p + w) * 3 + 4]) > -0.05) idx.push([i, p, p + w, p + 1, p + 1, p + w, p + w + 1]); }
+    whole.setIndex(idx.flatMap((l) => l.slice(1))); whole.computeVertexNormals();
+    for (const far of [true, false]) { const g = whole.clone(); g.setIndex(idx.filter(([i]) => (far ? X[i] < -0.5 : X[i] > -0.8)).flatMap((l) => l.slice(1))); A(g, SX - 6, TOWN_Y, SZ - 2, { tag: 'sanke', hull: far, ink: far, shadow: false }); }      // (two sheets, one strip wide over each other: only the drifts get an outline, in the furrows it would be a black line)
   });
 
   return k.finish({ start: V(CX, TOWN_Y + 0.02, -30), fleur: V(-60, TOWN_Y + 30, 90) });

@@ -63,6 +63,8 @@ function updateCoast(dt, time, life, ctx) {
         }
       }
     }
+    // The third dolphin leaps and dives; the water splashes where it comes out and where it goes in
+    if (world.leaper) { const c = (time * 0.17 + 0.05) % 1, u = c / 0.34; world.leaper.g.visible = world.leaper.f.visible = u < 1; if (u < 1) world.leaper.at(u); }
     // Rotating golden Adriatic lighthouse beam
     if (world.lighthouseBeam) {
       world.lighthouseBeam.rotation.y = time * 0.72;

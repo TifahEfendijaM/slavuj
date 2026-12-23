@@ -24,7 +24,7 @@ export function createEffects({ scene, camera, flight, bird, orbHere }) {
   const ground = createGround(S.world.boundsRadius + 45), beads = createOrbs(root), marks = createMarks(root, ground), specks = createSpecks(root, camera, ground), trails = createTrails(root, camera);
   const spots = createSpots(ground, flight, orbHere, scene, [root, bird.root]), arrival = createArrival({ scene, camera, ground, specks, beads, calm }), lily = createLily(root, { camera, flight, specks, beads, calm });
   const s = specks.s, tips = [new THREE.Vector3(), new THREE.Vector3()], v = new THREE.Vector3(), dust = new THREE.Color('#ece2cc'), blue = new THREE.Color(S.bird.blue), pale = new THREE.Color(GOLD.pale), light = new THREE.Color(GOLD.light);
-  let time = 0, pixel = 1, colours = null, snapAt = 0;      // pixel: how much of the world one pixel of the page covers, a metre away; colours: the colouring scene, if one is on
+  let time = 0, pixel = 1, colours = null;      // pixel: how much of the world one pixel of the page covers, a metre away; colours: the colouring scene, if one is on
 
   // ---- the orbs ----
   const pop = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : 1 + 2.4 * (x - 1) ** 3 + 1.4 * (x - 1) ** 2);      // out with a little spring
@@ -140,12 +140,12 @@ export function createEffects({ scene, camera, flight, bird, orbHere }) {
       }
       for (let i = 0; i < (power > 0.6 ? 4 : 3); i++) wave(p.x, y + 0.01, p.z, 0.15 + 0.2 * power, (0.9 + 2.9 * power) * (1 - i * 0.2), 1.5 + 0.8 * power, i * 0.24);
     },
-    // called through every frame of a colouring scene (snap: when its journal photo is taken)
-    colouring(c, snap) { colours = c; snapAt = snap; },
+    // called through every frame of a colouring scene
+    colouring(c) { colours = c; }, places: arrival.places,
     update(dt) {
-      camera.updateMatrixWorld(); time += dt; pixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, innerHeight); updateBrushes(); beads.begin();
+      camera.updateMatrixWorld(); time += dt; pixel = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / Math.max(1, innerHeight) / camera.zoom; updateBrushes(); beads.begin();
       drawFlight(dt); swim(dt);
-      if (colours) arrival.step(colours, snapAt, time, pixel); else arrival.idle();
+      if (colours) arrival.step(colours, time, pixel); else arrival.idle();
       drawRings(dt, this.orbs, !colours && flight.mode !== 'script');
       lily.update(dt, time, pixel, flight.mode === 'script');
       drawOrbs(this.orbs); beads.end(); specks.update(dt); colours = null;

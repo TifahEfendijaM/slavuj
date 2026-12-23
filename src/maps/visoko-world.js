@@ -3,7 +3,8 @@
 // and a dig at its foot; south-west, the Ravne park on a raised terrace with real tunnels running into it (corridors,
 // timber supports, lamps, a megalith chamber); in town the leather tannery and shops, a ćevapi grill, the mosque, the
 // Franciscan monastery and its tower; cherry blossom, flowers and a rainbow.
-import { town, THREE, PAT, V, G, PAL, mat4, hipRoofGeo, gableRoofGeo } from './townkit.js';
+import { town, tag, THREE, PAT, V, G, PAL, mat4, hipRoofGeo, gableRoofGeo } from './townkit.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as small from './small.js';
 import { beast, moving, winging } from '../fauna.js';
 
@@ -33,6 +34,49 @@ const puffs = (...balls) => balls.slice(1).map(([x, y, z, r], i) => {
 const FLOWER = (() => { const s = new THREE.Shape(); for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2, r = i % 2 ? 0.27 : 0.5; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); } s.closePath(); return new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2).translate(0, 0.045, 0); })();
 const NEST = new THREE.TorusGeometry(0.4, 0.14, 7, 16).rotateX(Math.PI / 2);
 const TOE = new THREE.TorusGeometry(0.058, 0.026, 5, 7, 4.1);      // (the toe of an opanak, turned up and back)
+
+// a hide, 1.44 wide, 1.7 high: the neck, the four legs, the tail
+const HIDE = (() => { const s = new THREE.Shape(), H = [[0.15, 0.82], [0.2, 0.62], [0.44, 0.64], [0.66, 0.74], [0.72, 0.56], [0.53, 0.4], [0.46, 0.1], [0.49, -0.24], [0.72, -0.5], [0.68, -0.72], [0.46, -0.64], [0.22, -0.56], [0.07, -0.62], [0.045, -0.88]]; [...H, ...H.map(([x, y]) => [-x, y]).reverse()].forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025); })();
+// a rough stone in a box of 1 x 1 x 1, flat below
+const ROUGH = (() => {
+  const g = new THREE.BoxGeometry(1, 1, 1, 3, 2, 2).toNonIndexed(), p = g.attributes.position, h = (x, y, z, q) => { const s = Math.sin(x * 12.99 + y * 78.23 + z * 37.72 + q * 11.1) * 43758.55; return s - Math.floor(s) - 0.5; };
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), e = [x, y, z].filter((v) => Math.abs(v) > 0.49).length, c = e === 3 ? 0.88 : e === 2 ? 0.95 : 1; p.setXYZ(i, x * c + h(x, y, z, 1) * 0.08, y < -0.49 ? y : y * c + h(x, y, z, 2) * 0.1, z * c + h(x, y, z, 3) * 0.1); }
+  g.computeVertexNormals(); return g;
+})();
+
+// a block of stone, w x h x d metres, its foot on y = 0, broken out of the rock: each cut is a plane [nx, ny, nz, how far from the middle of the block] that takes
+// off a corner or an edge, or lays a side a little askew
+const hewn = (w, h, d, cuts) => {
+  const c = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => V(x * w / 2, y * h / 2, z * d / 2)))), P = [];
+  let sides = [[4, 6, 7, 5], [0, 1, 3, 2], [2, 3, 7, 6], [0, 4, 5, 1], [1, 5, 7, 3], [0, 2, 6, 4]].map((f) => f.map((i) => c[i]));
+  for (const [nx, ny, nz, far] of cuts) {
+    const n = V(nx, ny, nz).normalize(), rim = [];
+    sides = sides.map((f) => f.flatMap((p, i) => { const q = f[(i + 1) % f.length], a = n.dot(p) - far, b = n.dot(q) - far, out = a <= 0 ? [p] : []; if (a * b < 0) { const x = p.clone().lerp(q, a / (a - b)); out.push(x); rim.push(x); } return out; })).filter((f) => f.length > 2);
+    if (rim.length < 6) continue;      // (each corner of the cut lies on two sides)
+    const m = rim.reduce((s, p) => s.add(p), V(0, 0, 0)).divideScalar(rim.length), u = rim[0].clone().sub(m).normalize(), v = n.clone().cross(u), turn = (p) => Math.atan2(p.clone().sub(m).dot(v), p.clone().sub(m).dot(u));
+    sides.push(rim.sort((p, q) => turn(p) - turn(q)).filter((p, i) => !i || p.distanceTo(rim[i - 1]) > 1e-5));
+  }
+  for (const f of sides) for (let i = 1; i < f.length - 1; i++) P.push(f[0], f[i], f[i + 1]);
+  const g = new THREE.BufferGeometry().setFromPoints(P).translate(0, h / 2, 0); g.computeVertexNormals(); return g;
+};
+// (the great one: every edge broken, a corner gone, its sides not quite even; and a lump that has come off it)
+const MEGALITH = hewn(4.7, 2.42, 2.7, [[1, 0.1, 0.06, 2.24], [0.06, 0.05, -1, 1.3], [-0.05, 0.12, -1, 1.27], [0.04, 1, -0.03, 1.17], [-0.09, 1, 0.05, 1.15], [1, 0.05, -1, 2.36], [1, 0.75, -0.95, 2.38], [0.12, 1, -0.9, 1.63], [-0.2, 0.9, -1, 1.66], [1, 1.1, 0.15, 2.17], [0.9, 1, 0.9, 2.44], [1, 0, 0.8, 2.52], [-1, 0.8, -0.7, 2.6], [-1, 0.25, -0.1, 2.27], [0.3, -0.9, -1, 1.78], [1, -0.8, -0.35, 2.52], [0, 1, 0.9, 1.72]]);
+const LUMP = hewn(1.5, 0.8, 1.05, [[1, 0.2, 0.1, 0.68], [0.8, 1, 0, 0.72], [0, 1, -0.7, 0.6], [1, 0.3, -1, 0.72], [-0.8, 1, 0.2, 0.68], [-1, 0.2, -0.6, 0.72], [-0.1, 1, 0.1, 0.36], [0.2, 0.1, -1, 0.47], [0.1, 0.9, 1, 0.62]]);
+// a crack in such a stone (geo): it runs from place to place, [a, b] as one looks at that side, which is found by looking along the way `into`; wide in the middle, thin at its ends
+const cracks = (geo, into, across, list) => {
+  const ray = new THREE.Raycaster(), m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })), v = [], N = V(...into).normalize(), S = V(...across).normalize(), h = (q) => { const s = Math.sin(q * 127.1) * 43758.55; return s - Math.floor(s) - 0.5; };
+  m.updateMatrixWorld();
+  for (const [w, ...way] of list) {
+    const pts = [], len = way.length - 1;
+    for (let i = 0; i <= len * 5; i++) {
+      const k = Math.min(len - 1, Math.floor(i / 5)), e = i / 5 - k, a = way[k][0] + (way[k + 1][0] - way[k][0]) * e, y = way[k][1] + (way[k + 1][1] - way[k][1]) * e, off = i % 5 ? 0.075 : 0;
+      ray.set(S.clone().multiplyScalar(a + h(i * 1.7 + w * 91) * off).setY(y + h(i * 2.3 + w * 57) * off).addScaledVector(N, -9), N); const hit = ray.intersectObject(m)[0]; if (hit) pts.push([hit.point.addScaledVector(hit.face.normal, 0.022), hit.face.normal, w * Math.min(1, 0.12 + 2.2 * Math.min(i, len * 5 - i) / (len * 5)) * (0.75 + Math.abs(h(i * 3.1)))]);
+    }
+    const side = pts.map(([p, n, r], i) => { const d = pts[Math.min(pts.length - 1, i + 1)][0].clone().sub(pts[Math.max(0, i - 1)][0]).normalize().cross(n).normalize(); return [p.clone().addScaledVector(d, r), p.clone().addScaledVector(d, -r)]; });
+    for (let i = 0; i < side.length - 1; i++) { const [p, q] = side[i], [r, t] = side[i + 1]; v.push(p, r, q, q, r, t); }
+  }
+  const g = new THREE.BufferGeometry().setFromPoints(v); g.computeVertexNormals(); return g;
+};
 
 // round the crown of a cherry tree (and the same the other way round, for the one with the nest)
 const PUFFS = [1, -1].map((m) => puffs([0, 4.83, 0, 2.205], ...[[1.55, 4.0, 0.5, 1.35], [-1.45, 4.2, -0.5, 1.3], [0.5, 5.5, 0.4, 1.55], [-0.7, 5.3, -0.4, 1.45], [-0.4, 3.9, 1.35, 1.15], [0.6, 4.1, -1.4, 1.2]].map(([x, ...r]) => [x * m, ...r])));
@@ -65,8 +109,9 @@ export function buildVisokoWorld(scene) {
     box(220 - F1, TOWN_Y + 1.6 + top, 0.9, (F1 + 220) / 2, TOWN_Y / 2 - 0.8 + top / 2, B1 + 0.45, EMB_M);
     for (const x of [F0 - 0.48, F1 + 0.48]) box(0.9, TOWN_Y + 1.7 + top, 179.6, x, TOWN_Y / 2 - 0.75 + top / 2, B1 + 90, EMB_M);
   });
-  box(440, 0.12, B1 - B0 + 0.4, 0, -0.06, (B0 + B1) / 2, { tag: 'riverbank', col: '#3f9c8a', bleed: '#25705f', pat: PAT.water, hatch: 0, water: true, ink: false });
-  box(F1 - F0 + 0.4, 0.12, 180, (F0 + F1) / 2, -0.06, B1 + 90, { tag: 'riverbank', col: '#8fd3ba', bleed: '#58b096', pat: PAT.water, hatch: 0, water: true, ink: false });
+  // (the water has a tag of its own: with 'usce' one sees two rivers that meet, not only the patch where they do)
+  box(440, 0.12, B1 - B0 + 0.4, 0, -0.06, (B0 + B1) / 2, { tag: 'rijeke', col: '#3f9c8a', bleed: '#25705f', pat: PAT.water, hatch: 0, water: true, ink: false });
+  box(F1 - F0 + 0.4, 0.12, 180, (F0 + F1) / 2, -0.06, B1 + 90, { tag: 'rijeke', col: '#8fd3ba', bleed: '#58b096', pat: PAT.water, hatch: 0, water: true, ink: false });
   // the meeting of the waters ('usce'): the lighter Fojnica runs out into the Bosna, bends with it and gets thin along the south bank; strokes and curls where the two meet
   for (let i = 0; i < 21; i++) R();      // (the random row of the town goes on from the same place)
   b.object(() => {
@@ -131,7 +176,7 @@ export function buildVisokoWorld(scene) {
     for (const [z, top] of [[-52, 1.6], [-54.2, 3.9], [-56.4, 6.2]]) box(18, top + 2, 2.2, 24, (top - 2) / 2, z, BL);
     box(20, 0.1, 7, 24, TOWN_Y + 0.05, -47, { tag: 'town', col: '#b89a72', bleed: '#8c7048' });
   });
-  people.push({ kind: 'chat', x: 22, y: TOWN_Y + 0.11, z: -49.6, ry: Math.PI, tag: 'arheolog', top: '#c8a060' });
+  people.push({ kind: 'watch', x: 9.4, y: TOWN_Y + 0.04, z: -43.6, ry: Math.PI, tag: 'posjetioci', top: '#c8a060' });      // (one who looks up at the hill; the archaeologist comes at the end, with a hat)
   b.object(() => {
     // a spade stuck in the earth: the blade, its socket, the handle that goes into it and the grip across the top
     const W = { tag: 'lopata', col: '#9a6c3e', bleed: '#6b4826' }, IRON = { tag: 'lopata', col: '#6d747c', bleed: '#3f454c' };
@@ -146,7 +191,7 @@ export function buildVisokoWorld(scene) {
   b.object(() => {
     const KO = { tag: 'kolica', col: '#3f7a9a', bleed: '#28526a' };
     box(1.0, 0.45, 1.4, 16.6, TOWN_Y + 0.62, -46, KO, 0, -0.08, 0);
-    A(new THREE.TorusGeometry(0.28, 0.07, 6, 12), 16.6, TOWN_Y + 0.3, -45.0, { tag: 'kolica', col: '#2b2e32', bleed: '#16181a' }, Math.PI / 2);
+    A(new THREE.TorusGeometry(0.28, 0.07, 6, 12), 16.6, TOWN_Y + 0.45, -44.9, { tag: 'kolica', col: '#2b2e32', bleed: '#16181a' }, Math.PI / 2);      // (it stands on the earth of the dig; its spokes come at the end)
     for (const s of [-1, 1]) box(0.06, 0.06, 1.6, 16.6 + s * 0.42, TOWN_Y + 0.7, -46.9, { tag: 'kolica', col: '#9a6c3e', bleed: '#6b4826' }, 0, 0.25, 0);
     for (const s of [-1, 1]) box(0.06, 0.4, 0.06, 16.6 + s * 0.4, TOWN_Y + 0.2, -46.4, KO);
   });
@@ -218,10 +263,11 @@ export function buildVisokoWorld(scene) {
   });
   // the megalith ('megalit') in its chamber, the guide ('vodic') in his
   b.object(() => {
-    box(3.2, 1.6, 2.0, -110, TOWN_Y + 0.8, 111, { tag: 'megalit', col: '#b4a88c', bleed: '#887c62', pat: PAT.blocks, ps: 0.3 });
-    box(1.4, 0.7, 1.0, -112.6, TOWN_Y + 0.35, 108.2, { tag: 'megalit', col: '#a89c80', bleed: '#7c7056' });
+    // (one rough grey stone, higher than a man: as a smooth brown box it looked like a crate. Its cracks and what has broken off it come at the end)
+    A(MEGALITH, -110.4, TOWN_Y, 111.3, { tag: 'megalit', col: '#b3b2ab', bleed: '#6f6f6b', edge: 12 }, 0.05);
+    A(LUMP, -113.2, TOWN_Y, 108.0, { tag: 'megalit', col: '#a6a59e', bleed: '#676763', edge: 12 }, 0.4);
   });
-  people.push({ kind: 'chat', x: -132, y: TOWN_Y + 0.07, z: 69.4, ry: 0, tag: 'vodic', top: '#e0a030' });
+  people.push({ kind: 'watch', x: -134.4, y: TOWN_Y + 0.07, z: 68.2, ry: 1.95, tag: 'posjetioci', top: '#5f86a8' });      // (one of those who listen; the guide himself comes at the end)
   // the entrance ('ulaz'): a little roofed wooden porch at the tunnel mouth
   b.object(() => {
     const UL = { tag: 'ulaz', col: '#9a6c3e', bleed: '#6b4826' };
@@ -252,10 +298,10 @@ export function buildVisokoWorld(scene) {
     for (const x of [-48, -42, -36]) {
       for (const s of [-1, 1]) box(0.16, 2.4, 0.16, x + s * 2, TOWN_Y + 1.2, 52, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
       box(4.2, 0.14, 0.14, x, TOWN_Y + 2.35, 52, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
-      for (const ox of [-1.0, 0.9]) box(1.4, 1.6, 0.06, x + ox, TOWN_Y + 1.5, 52, { tag: 'koza', col: ox < 0 ? '#9a6238' : '#b07a48', bleed: '#6e4220' }, 0, 0, rr(-0.1, 0.1));
+      for (const ox of [-1.0, 0.9]) A(HIDE, x + ox, TOWN_Y + 1.46, 52, { tag: 'koza', col: ox < 0 ? '#9a6238' : '#b07a48', bleed: '#6e4220' }, 0, 0, rr(-0.1, 0.1), [1.2, 0.98, 1]);
     }
   });
-  people.push({ kind: 'chat', x: -33.4, y: TOWN_Y + 0.04, z: 54.2, ry: -2.6, tag: 'kozar', top: '#6a5a4a' });
+  people.push({ kind: 'visMason', x: -31.4, y: TOWN_Y + 0.04, z: 55.4, ry: Math.PI, tag: 'kozar', top: '#6a5a4a' });      // (punch and mallet, over the hide on his bench)
   // the leather shops along the street: bags ('torba'), jackets ('jakna'), opanci, belts ('kais')
   const stall = (x, z) => {
     for (const ox of [-1.4, 1.4]) for (const oz of [-0.6, 0.6]) box(0.12, 2.6, 0.12, x + ox, TOWN_Y + 1.3, z + oz, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
@@ -300,15 +346,15 @@ export function buildVisokoWorld(scene) {
       b.pop();
     }
   } });
-  b.object(() => { stall(-6, 76); for (let i = 0; i < 6; i++) { box(0.07, 1.2, 0.03, -7.2 + i * 0.48, TOWN_Y + 1.6, 75.45, { tag: 'kais', col: i % 2 ? '#5e3416' : '#2a1c14', bleed: '#1a100a' }); box(0.14, 0.12, 0.04, -7.2 + i * 0.48, TOWN_Y + 1.06, 75.43, { tag: 'kais', col: '#c8a040', bleed: '#94761e', solid: false }); } });
+  b.object(() => { stall(-6, 76); for (let i = 0; i < 6; i++) { box(0.1, 1.2, 0.03, -7.2 + i * 0.48, TOWN_Y + 1.6, 75.45, { tag: 'kais', col: i % 2 ? '#7a4520' : '#33231a', bleed: i % 2 ? '#4a2810' : '#1a100a' }); box(0.19, 0.16, 0.04, -7.2 + i * 0.48, TOWN_Y + 1.06, 75.43, { tag: 'kais', col: '#c8a040', bleed: '#94761e', solid: false }); } });
   // the ćevapi grill: a table with a plate of ćevapi ('cevapi') in somun ('somun')
   house({ x: 4, y: TOWN_Y, z: 62, w: 7, d: 5.6, h: 3.1, ry: Math.PI, tag: 'town', roof: 'tile' });
   b.object(() => {
     A(G.CYL12, 4, TOWN_Y + 0.4, 53.4, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.12, 0.8, 0.12]);
     A(G.CYL16, 4, TOWN_Y + 0.82, 53.4, { tag: 'props', col: '#f2eee4', bleed: '#d2ccbd' }, 0, 0, 0, [0.75, 0.05, 0.75]);
-    A(G.CYL16, 4, TOWN_Y + 0.87, 53.4, { tag: 'props', col: '#fbfaf5', bleed: '#dad6cc' }, 0, 0, 0, [0.4, 0.03, 0.4]);
-    A(G.CYL16, 3.92, TOWN_Y + 0.92, 53.4, { tag: 'somun', col: '#e0b878', bleed: '#b08848' }, 0, 0, 0, [0.32, 0.07, 0.32]);
-    for (let i = 0; i < 5; i++) A(G.SPHERE, 3.7 + i * 0.12, TOWN_Y + 1.0, 53.4 + (i % 2) * 0.05, { tag: 'cevapi', col: '#7a4a2a', bleed: '#523018' }, 0.1, 0, 0, [0.05, 0.05, 0.16]);
+    A(G.CYL16, 3.7, TOWN_Y + 0.87, 53.4, { tag: 'props', col: '#fbfaf5', bleed: '#dad6cc' }, 0, 0, 0, [0.4, 0.03, 0.4]);
+    A(G.CYL16, 3.62, TOWN_Y + 0.92, 53.4, { tag: 'somun', col: '#e0b878', bleed: '#b08848' }, 0, 0, 0, [0.32, 0.07, 0.32]);
+    for (let i = 0; i < 5; i++) A(G.SPHERE, 3.4 + i * 0.12, TOWN_Y + 1.0, 53.4 + (i % 2) * 0.05, { tag: 'cevapi', col: '#7a4a2a', bleed: '#523018' }, 0.1, 0, 0, [0.05, 0.05, 0.16]);
     for (const oz of [-1.1, 1.1]) box(0.5, 0.5, 0.5, 4, TOWN_Y + 0.25, 53.4 + oz, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1] });
   });
   smoke.push(V(6.4, TOWN_Y + 6.2, 63));
@@ -458,16 +504,17 @@ export function buildVisokoWorld(scene) {
   }
   // flowers: primroses ('jaglac'), dandelions ('maslacak'), daisies ('tratincica'); round the place where one lands they are big, each with its stalk, petals and heart
   let nFlower = 0;
-  const flower = (t, x, z, h, s, petal, heart) => {
+  const DANDELION = mergeGeometries([[1, 0, 0], [0.8, 0.05, 0.3], [0.58, 0.1, 0.75], [0.36, 0.14, 1.2]].map(([s, y, a]) => FLOWER.clone().scale(s, 1, s).rotateY(a).translate(0, y, 0)));      // (petals over petals up to the middle, no dark heart: that was a sunflower)
+  const flower = (t, x, z, h, s, petal, heart, geo = FLOWER) => {
     box(0.024, h, 0.024, x, TOWN_Y + 0.08 + h / 2, z, { tag: t, col: '#6a9a40', bleed: '#4a7028', solid: false, ink: false });
-    A(FLOWER, x, TOWN_Y + 0.08 + h, z, { tag: t, col: petal[0], bleed: petal[1], solid: false, ink: (nFlower++) % 3 === 0 }, 0, -0.75, h * 9 % 0.5 - 0.25, [s, 1, s]);
+    A(geo, x, TOWN_Y + 0.08 + h, z, { tag: t, col: petal[0], bleed: petal[1], solid: false, ink: (nFlower++) % 3 === 0 && geo === FLOWER }, 0, -0.75, h * 9 % 0.5 - 0.25, [s, 1, s]);
     A(G.ICO0, x, TOWN_Y + 0.125 + h, z - 0.035, { tag: t, col: heart[0], bleed: heart[1], solid: false, ink: false }, 0, -0.75, 0, [s * 0.2, 0.05, s * 0.2]);
     for (const a of [h * 20, h * 20 + 2.6]) A(small.LEAF, x + Math.sin(a) * 0.13, TOWN_Y + 0.13, z + Math.cos(a) * 0.13, { tag: t, col: '#7fae48', bleed: '#4f7a28', solid: false, ink: false }, a, -0.25, 0, [0.09, 0.012, 0.26]);
   };
   b.object(() => { for (let i = 0; i < 24; i++) { const x = -54 + rr(-3, 3), z = 122 + rr(-3, 3); A(FLOWER, x, TOWN_Y + 0.07 + 0.12 * Math.sqrt(Math.max(0, 1 - ((x + 54) ** 2 + (z - 122) ** 2) / 10.2)), z, { tag: 'jaglac', col: '#f7e98e', bleed: '#d3b63a', solid: false, ink: i % 4 === 0 }, i, 0, 0, [0.3, 1, 0.3]); }
     for (let i = 0; i < 11; i++) flower('jaglac', -54 + Math.cos(i * 2.4) * (0.75 + (i * 7 % 5) * 0.36), 122 + Math.sin(i * 2.4) * (0.75 + (i * 7 % 5) * 0.36), 0.12 + (i % 3) * 0.05, 0.3, ['#f9ec96', '#d8b83c'], ['#ee9a2a', '#b8641a']); A(G.ICO, -54, TOWN_Y + 0.08, 122, { tag: 'jaglac', col: '#6a9a40', bleed: '#4a7028' }, 0, 0, 0, [3.2, 0.12, 3.2]); });
   b.object(() => { for (let i = 0; i < 50; i++) A(FLOWER, rr(80, 110), TOWN_Y + 0.11, rr(130, 150), { tag: 'maslacak', col: '#f4c42a', bleed: '#c8960e', solid: false, ink: i % 4 === 0 }, i, 0, 0, [0.42, 1, 0.42]); box(32, 0.1, 22, 95, TOWN_Y + 0.05, 140, { tag: 'maslacak', col: '#94b85a', bleed: '#6a9036', pat: PAT.grass });
-    for (let i = 0; i < 17; i++) flower('maslacak', 95 + Math.cos(i * 2.4) * (0.75 + (i * 7 % 6) * 0.4), 140 + Math.sin(i * 2.4) * (0.75 + (i * 7 % 6) * 0.4), 0.2 + (i % 4) * 0.06, 0.34, ['#f9cb2a', '#d9920e'], ['#f0a01e', '#b8660e']);
+    for (let i = 0; i < 17; i++) flower('maslacak', 95 + Math.cos(i * 2.4) * (0.75 + (i * 7 % 6) * 0.4), 140 + Math.sin(i * 2.4) * (0.75 + (i * 7 % 6) * 0.4), 0.2 + (i % 4) * 0.06, 0.34, ['#ffd62e', '#e0a014'], ['#ffd62e', '#e0a014'], DANDELION);
   });
   b.object(() => { for (let i = 0; i < 40; i++) A(FLOWER, rr(58, 76), TOWN_Y + 0.11, rr(128, 146), { tag: 'tratincica', col: '#fbfbf4', bleed: '#c5d6e4', solid: false, ink: i % 4 === 0 }, i, 0, 0, [0.4, 1, 0.4]); box(20, 0.1, 20, 67, TOWN_Y + 0.05, 137, { tag: 'tratincica', col: '#9cbe5e', bleed: '#70943a', pat: PAT.grass });
     for (let i = 0; i < 17; i++) flower('tratincica', 67 + Math.cos(i * 2.4) * (0.75 + (i * 7 % 6) * 0.4), 137 + Math.sin(i * 2.4) * (0.75 + (i * 7 % 6) * 0.4), 0.2 + (i % 4) * 0.06, 0.34, ['#fdfdf6', '#b9cfe0'], ['#f4c42a', '#cf8a10']);
@@ -528,38 +575,38 @@ export function buildVisokoWorld(scene) {
     view: { from: [18, 6, 96], to: [42, 6, 96], look: [30, TOWN_Y + 1, 80] },
     wideView: { from: [10, 16, 104], to: [50, 16, 104], look: [30, 2, 70], lookTo: [30, 2, 70] },
   });
-  orb('usce', [30, 0, 36], 14, 'combo', 0.5, { at: V(30, 2.4, 34), swim: { p: [30, 0, 34], r: 4.5 }, view: { from: [17, 8, 58], to: [30, 8.5, 60], look: [33, 0, 37] }, wideView: { from: [16, 27, 66], to: [31, 30, 74], look: [36, 0, 38], lookTo: [34, 0, 36] } });
-  orb('suma', [-40, 20, -96], 40, 'combo', 30, { at: V(-25, pyrY(-25, -52) + 2.4, -52), near: { p: [-25, pyrY(-25, -52) + 0.25, -52], r: 1.4 }, view: { from: [-70, 26, -20], to: [-40, 30, -10], look: [-40, 22, -100] }, wideView: { from: [-90, 40, 10], to: [40, 40, 10], look: [0, 30, -120], lookTo: [0, 30, -120] } });
-  orb('staza', [0, 30, -84], 30, 'combo', 30, { at: V(20, pyrY(20, -64) + 2.4, -64), near: { p: [20, pyrY(20, -64) + 0.25, -64], r: 1.4 }, view: { from: [-10, 34, -20], to: [20, 38, -20], look: [0, 30, -86] }, wideView: { from: [21, 104, 22], to: [45, 118, 18], look: [0, 30, -84], lookTo: [0, 30, -84] } });
-  orb('vidikovac', [VK[0], VK[1], VK[2]], 5, 'close', VK[1] + 1.4, { at: V(VK[0] - 1.4, VK[1] + 2.2, VK[2] - 0.8), near: { p: [VK[0] - 1.4, VK[1] + 0.15, VK[2] - 0.8], r: 1.2 } });
-  orb('vrh', [1.6, PY0 + PHT + 1.2, PZ - 1.6], 2.4, 'close', PY0 + PHT + 2.4);
+  orb('usce', [30, 0, 36], 14, 'wide', 0.5, { at: V(30, 2.4, 34), swim: { p: [30, 0, 34], r: 4.5 }, view: { from: [17, 8, 58], to: [30, 8.5, 60], look: [33, 0, 37] }, wideView: { from: [2, 44, 104], to: [6, 43, 101], look: [36, 0, 34], lookTo: [36, 0, 34] }, also: ['rijeke'] });
+  orb('suma', [-40, 20, -96], 40, 'wide', 30, { at: V(-25, pyrY(-25, -52) + 2.4, -52), near: { p: [-25, pyrY(-25, -52) + 0.25, -52], r: 1.4 }, view: { from: [-70, 26, -20], to: [-40, 30, -10], look: [-40, 22, -100] }, wideView: { from: [-96, 15, -92], to: [-94, 16, -97], look: [-50, 21, -122], lookTo: [-50, 21, -122] } });
+  orb('staza', [0, 30, -84], 30, 'wide', 30, { at: V(20, pyrY(20, -64) + 2.4, -64), near: { p: [20, pyrY(20, -64) + 0.25, -64], r: 1.4 }, view: { from: [-10, 34, -20], to: [20, 38, -20], look: [0, 30, -86] }, wideView: { from: [-14, 12, -24], to: [-8, 13, -22], look: [4, 20, -72], lookTo: [4, 20, -72] } });      // (from the foot of the hill: from above the steps were a railway)
+  orb('vidikovac', [VK[0], VK[1], VK[2]], 5, 'close', VK[1] + 1.4, { at: V(VK[0] - 1.4, VK[1] + 2.2, VK[2] - 0.8), near: { p: [VK[0] - 1.4, VK[1] + 0.15, VK[2] - 0.8], r: 1.2 }, view: { from: [-39, 35.2, -69.7], to: [-37.8, 34.9, -68.7], look: [-30, 31.8, -77.4] }, also: ['posjetioci', 'dvogled'] });
+  orb('vrh', [1.6, PY0 + PHT + 1.2, PZ - 1.6], 2.4, 'close', PY0 + PHT + 2.4, { view: { from: [-45.9, 80.2, -71.4], to: [-43.2, 79.5, -73.4], look: [0, 68, PZ] } });
   orb('blok', [24, 3, -54], 18, 'close', 7.2, { at: V(24, 9.0, -56.4), view: { from: [12, 8, -36], to: [36, 8, -36], look: [24, 3, -54] } });
-  orb('arheolog', [22, TOWN_Y + 1, -49.6], 2.4, 'close', TOWN_Y + 2.2, { at: V(20.0, TOWN_Y + 2.2, -47.6), near: { p: [20.0, TOWN_Y, -47.6], r: 0.9 } });
+  orb('arheolog', [22.6, TOWN_Y + 1, -48.7], 2.6, 'close', TOWN_Y + 2.2, { at: V(20.0, TOWN_Y + 2.2, -47.6), near: { p: [20.0, TOWN_Y, -47.6], r: 0.9 }, view: { from: [21.4, TOWN_Y + 2.9, -42.7], to: [22.3, TOWN_Y + 2.8, -43.0], look: [23.2, TOWN_Y + 0.9, -48.8] }, also: ['iskop', 'cetka', 'blok'] });
   orb('lopata', [28.4, TOWN_Y + 0.8, -50.8], 2, 'close', TOWN_Y + 1.8, { at: V(28.6, TOWN_Y + 2.0, -48.6), near: { p: [28.6, TOWN_Y, -48.6], r: 0.9 } });
-  orb('kolica', [16.6, TOWN_Y + 0.6, -46], 2.4, 'close', TOWN_Y + 1.4, { at: V(14.4, TOWN_Y + 2.0, -46), near: { p: [14.4, TOWN_Y, -46], r: 0.9 } });
+  orb('kolica', [16.6, TOWN_Y + 0.6, -46], 2.4, 'close', TOWN_Y + 1.4, { at: V(14.4, TOWN_Y + 2.0, -46), near: { p: [14.4, TOWN_Y, -46], r: 0.9 }, view: { from: [20.7, TOWN_Y + 2.4, -42.4], to: [20.2, TOWN_Y + 2.25, -41.9], look: [16.6, TOWN_Y + 0.6, -46.0] } });      // (from the side: one wheel, two handles)
   orb('cetka', [20.3, TOWN_Y + 0.06, -52], 1.2, 'close', TOWN_Y + 0.6, { at: V(20.3, TOWN_Y + 2.0, -52.4), near: { p: [20.3, TOWN_Y, -52.4], r: 0.6 } });
 
-  orb('ulaz', [-80.4, TOWN_Y + 2.4, 90], 5, 'close', TOWN_Y + 5.4);
+  orb('ulaz', [-80.4, TOWN_Y + 2.4, 90], 5, 'close', TOWN_Y + 5.4, { view: { from: [-66.6, TOWN_Y + 2.3, 92.9], to: [-68.6, TOWN_Y + 2.1, 92.0], look: [-82, TOWN_Y + 2.1, 90] }, also: ['tunel'] });
   orb('tunel', [-100, TOWN_Y + 1.5, 90], 20, 'combo', TOWN_Y + 1.6, { at: V(-92, TOWN_Y + 1.6, 90), near: { p: [-92, TOWN_Y, 90], r: 1.2 }, view: { from: [-84.4, TOWN_Y + 1.8, 90], to: [-88, TOWN_Y + 1.8, 90], look: [-104, TOWN_Y + 1.4, 90] }, wideView: { from: [-86, TOWN_Y + 2.0, 89.4], to: [-90, TOWN_Y + 2.0, 90.6], look: [-120, TOWN_Y + 1.2, 90], lookTo: [-120, TOWN_Y + 1.2, 90] } });
   orb('podgrada', [-118, TOWN_Y + 1.5, 90], 4, 'close', TOWN_Y + 1.8, { at: V(-121, TOWN_Y + 1.6, 90), near: { p: [-121, TOWN_Y, 90], r: 1.0 }, view: { from: [-113.4, TOWN_Y + 1.8, 90], to: [-115.0, TOWN_Y + 1.8, 89.6], look: [-122, TOWN_Y + 1.6, 90] } });
   orb('lampa', [-135.7, CEIL - 0.45, 90], 1.6, 'close', CEIL - 0.6, { at: V(-138, TOWN_Y + 1.6, 90), near: { p: [-138, TOWN_Y, 90], r: 1.0 }, view: { from: [-131.4, TOWN_Y + 2.0, 90], to: [-132.4, TOWN_Y + 2.0, 89.4], look: [-135.8, CEIL - 0.45, 90] } });
-  orb('megalit', [-110, TOWN_Y + 0.9, 111], 4, 'close', TOWN_Y + 1.6, { at: V(-110, TOWN_Y + 2.8, 111), view: { from: [-110, TOWN_Y + 2.4, 106.8], to: [-107.6, TOWN_Y + 2.4, 107.4], look: [-110.6, TOWN_Y + 0.9, 111] } });
-  orb('vodic', [-132, TOWN_Y + 1.0, 69.4], 2.4, 'close', TOWN_Y + 2.2, { at: V(-129.4, TOWN_Y + 1.8, 70.6), near: { p: [-129.4, TOWN_Y, 70.6], r: 0.9 }, view: { from: [-128.4, TOWN_Y + 2.0, 72.6], to: [-135.6, TOWN_Y + 2.0, 72.6], look: [-132, TOWN_Y + 1.1, 69.4] } });
+  orb('megalit', [-110.4, TOWN_Y + 1.1, 111.3], 5, 'close', TOWN_Y + 2.4, { at: V(-110.4, TOWN_Y + 3.3, 111.2), view: { from: [-104.4, TOWN_Y + 3.3, 106.6], to: [-104.9, TOWN_Y + 3.1, 106.4], look: [-109.6, TOWN_Y + 0.8, 111.4] }, also: ['posjetioci'] });
+  orb('vodic', [-132.4, TOWN_Y + 1.2, 67.4], 2.4, 'close', TOWN_Y + 2.2, { at: V(-129.4, TOWN_Y + 1.8, 70.6), near: { p: [-129.4, TOWN_Y, 70.6], r: 0.9 }, view: { from: [-128.0, TOWN_Y + 2.7, 73.3], to: [-128.5, TOWN_Y + 2.6, 73.1], look: [-132.6, TOWN_Y + 1.15, 68] }, also: ['posjetioci'] });
   orb('labirint', [-64, TOWN_Y + 0.2, 74], 10, 'close', TOWN_Y + 0.6, { at: V(-64, TOWN_Y + 2.2, 74), near: { p: [-64, TOWN_Y, 74], r: 1.2 }, view: { from: [-52, 9, 64], to: [-52, 9, 84], look: [-64, TOWN_Y, 74] } });
   orb('skulptura', [-64, TOWN_Y + 2.6, 100], 4, 'close', TOWN_Y + 5.8);
 
-  orb('kozara', [-40, TOWN_Y + 3, 62], 14, 'close', TOWN_Y + 7.4);
+  orb('kozara', [-40, TOWN_Y + 3, 62], 14, 'close', TOWN_Y + 7.4, { view: { from: [-49, 6.6, 41], to: [-47, 6.3, 41.5], look: [-41, 4, 58] }, also: ['koza'] });
   orb('koza', [-42, TOWN_Y + 1.5, 52], 10, 'close', TOWN_Y + 2.6, { at: V(-42, TOWN_Y + 2.2, 49.6), near: { p: [-42, TOWN_Y, 49.6], r: 0.9 }, view: { from: [-50, 4, 46], to: [-34, 4, 46], look: [-42, TOWN_Y + 1.4, 52] } });
-  orb('kozar', [-33.4, TOWN_Y + 1, 54.2], 2.4, 'close', TOWN_Y + 2.2, { at: V(-32.0, TOWN_Y + 2.2, 52.0), near: { p: [-32.0, TOWN_Y, 52.0], r: 0.9 } });
+  orb('kozar', [-31.4, TOWN_Y + 1, 55.2], 2.4, 'close', TOWN_Y + 2.2, { at: V(-32.0, TOWN_Y + 2.2, 52.0), near: { p: [-32.0, TOWN_Y, 52.0], r: 0.9 }, view: { from: [-28.9, TOWN_Y + 2.8, 49.3], to: [-30, TOWN_Y + 2.7, 49.5], look: [-31.5, TOWN_Y + 0.95, 55] }, also: ['koza'] });
   orb('torba', [-30, TOWN_Y + 1.7, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-30, TOWN_Y + 2.2, 73.6), near: { p: [-30, TOWN_Y, 73.6], r: 0.9 }, view: { from: [-31.6, TOWN_Y + 2.1, 72.2], to: [-28.8, TOWN_Y + 2.1, 72.0], look: [-30, TOWN_Y + 1.6, 75.45] } });
   orb('jakna', [-22, TOWN_Y + 1.55, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-21.2, TOWN_Y + 2.2, 73.6), near: { p: [-21.2, TOWN_Y, 73.6], r: 0.9 }, view: { from: [-21.4, TOWN_Y + 2.0, 71.9], to: [-19.6, TOWN_Y + 2.0, 72.3], look: [-22, TOWN_Y + 1.5, 75.45] } });
-  orb('opanci', [-14, TOWN_Y + 0.9, 75.9], 2.4, 'close', TOWN_Y + 3.2, { at: V(-14, TOWN_Y + 2.2, 73.6), near: { p: [-14, TOWN_Y, 73.6], r: 0.9 }, view: { from: [-15.4, TOWN_Y + 2.1, 73.0], to: [-12.9, TOWN_Y + 2.1, 73.0], look: [-14, TOWN_Y + 0.85, 75.8] } });
-  orb('kais', [-6, TOWN_Y + 1.6, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-6, TOWN_Y + 2.2, 73.6), near: { p: [-6, TOWN_Y, 73.6], r: 0.9 } });
-  orb('cevapi', [3.95, TOWN_Y + 1.0, 53.4], 1.2, 'close', TOWN_Y + 1.6, { at: V(5.6, TOWN_Y + 2.0, 53.4), near: { p: [5.6, TOWN_Y, 53.4], r: 0.6 } });
-  orb('somun', [3.9, TOWN_Y + 0.94, 53.4], 1.2, 'close', TOWN_Y + 1.6, { at: V(2.4, TOWN_Y + 2.0, 53.4), near: { p: [2.4, TOWN_Y, 53.4], r: 0.6 } });
-  orb('dzamija', [-12, TOWN_Y + 4, 98], 12, 'close', TOWN_Y + 9.8);
-  orb('samostan', [70, TOWN_Y + 5, 104], 28, 'combo', TOWN_Y + 13.6, { view: { from: [60, 16, 76], to: [90, 16, 76], look: [70, TOWN_Y + 5, 104] }, wideView: { from: [44, 24, 70], to: [100, 24, 70], look: [70, 8, 104], lookTo: [70, 8, 104] } });
-  orb('toranj', [56, TOWN_Y + 14, 97], 8, 'close', TOWN_Y + 16, { at: V(53.2, TOWN_Y + 17.8, 97), near: { p: [53.4, TOWN_Y + 16.05, 97], r: 0.6 } });
+  orb('opanci', [-14, TOWN_Y + 0.9, 75.9], 2.4, 'close', TOWN_Y + 3.2, { at: V(-14, TOWN_Y + 2.2, 73.6), near: { p: [-14, TOWN_Y, 73.6], r: 0.9 }, view: { from: [-13.0, TOWN_Y + 1.85, 73.7], to: [-12.7, TOWN_Y + 1.8, 73.9], look: [-14.0, TOWN_Y + 0.88, 75.8] } });      // (from the side, for the toes)
+  orb('kais', [-6, TOWN_Y + 1.6, 75.45], 2.6, 'close', TOWN_Y + 3.2, { at: V(-6, TOWN_Y + 2.2, 73.6), near: { p: [-6, TOWN_Y, 73.6], r: 0.9 }, view: { from: [-7.2, TOWN_Y + 2.1, 72.4], to: [-6.6, TOWN_Y + 2.0, 72.2], look: [-6.0, TOWN_Y + 1.62, 75.45] } });
+  orb('cevapi', [3.65, TOWN_Y + 1.0, 53.4], 1.2, 'close', TOWN_Y + 1.6, { at: V(5.6, TOWN_Y + 2.0, 53.4), near: { p: [5.6, TOWN_Y, 53.4], r: 0.6 }, view: { from: [2.9, TOWN_Y + 1.8, 52.2], to: [3.1, TOWN_Y + 1.72, 52.3], look: [3.68, TOWN_Y + 0.93, 53.4] } });
+  orb('somun', [4.0, TOWN_Y + 0.94, 53.4], 1.2, 'close', TOWN_Y + 1.6, { at: V(2.4, TOWN_Y + 2.0, 53.4), near: { p: [2.4, TOWN_Y, 53.4], r: 0.6 }, view: { from: [4.8, TOWN_Y + 1.9, 51.7], to: [4.5, TOWN_Y + 1.8, 51.7], look: [4.05, TOWN_Y + 0.9, 53.4] } });
+  orb('dzamija', [-12, TOWN_Y + 4, 98], 12, 'close', TOWN_Y + 9.8, { view: { from: [-20, 12, 64], to: [-18, 11.5, 64.5], look: [-9.5, 10.5, 99] } });
+  orb('samostan', [70, TOWN_Y + 5, 104], 28, 'combo', TOWN_Y + 13.6, { view: { from: [72, 38, 33], to: [77, 37, 33], look: [67, 13, 101] }, also: ['toranj'], wideView: { from: [44, 24, 70], to: [100, 24, 70], look: [70, 8, 104], lookTo: [70, 8, 104] } });
+  orb('toranj', [56, TOWN_Y + 14, 97], 8, 'close', TOWN_Y + 16, { at: V(53.2, TOWN_Y + 17.8, 97), near: { p: [53.4, TOWN_Y + 16.05, 97], r: 0.6 }, view: { from: [43.5, 17.4, 38.3], to: [47.3, 16.8, 37.6], look: [56, 15.5, 97] } });
 
   orb('turista', [-22, TOWN_Y + 1, -40], 2.4, 'close', TOWN_Y + 2.2, { at: V(-20.0, TOWN_Y + 2.2, -38.6), near: { p: [-20.0, TOWN_Y, -38.6], r: 0.9 } });
   orb('autobus', [-40, TOWN_Y + 2, -30], 12, 'close', TOWN_Y + 3.4, { view: { from: [-47, TOWN_Y + 4.4, -18.5], to: [-37, TOWN_Y + 4.4, -17.5], look: [-40, TOWN_Y + 1.7, -30] } });
@@ -580,10 +627,137 @@ export function buildVisokoWorld(scene) {
   orb('puz', [-55.9, TOWN_Y + 0.72, 48], 1.0, 'close', TOWN_Y + 1.2, { at: V(-57.4, TOWN_Y + 1.8, 48), near: { p: [-57.4, TOWN_Y, 48], r: 0.7 } });
   orb('duga', [90, 40, -70], 120, 'wide', 30, { at: V(60, TOWN_Y + 2.4, -6), near: { p: [60, TOWN_Y, -6], r: 1.6 }, wideView: { from: [20, 14, 70], to: [60, 18, 80], look: [90, 40, -70], lookTo: [90, 40, -70] } });
   // the last: the pyramid itself, from its summit
-  orb('piramida', [0, 36, PZ], 80, 'combo', PY0 + PHT + 0.4, {
+  orb('piramida', [0, 36, PZ], 80, 'wide', PY0 + PHT + 0.4, {
     stage: 2, at: V(-2.6, PY0 + PHT + 2.2, PZ + 2.4), near: { p: [-2.6, PY0 + PHT, PZ + 2.4], r: 1.4 },
     view: { from: [-60, 50, -10], to: [60, 50, -10], look: [0, 36, PZ] },
-    wideView: { from: [-120, 70, 40], to: [120, 70, 40], look: [0, 30, PZ], lookTo: [0, 30, PZ] },
+    wideView: { from: [-172, 71, 50], to: [-158, 73.5, 59], look: [-4, 30, PZ + 2], lookTo: [-4, 30, PZ + 2] },
+  });
+
+  // ==================== DRAWN LAST OF ALL ====================
+  // (so that every piece before keeps its number and every person his looks)
+  for (const t of ['usce', 'suma', 'samostan']) tag(t).holdRest = 0;      // their question is asked in front of the whole
+  // the west side of the hill is a real wood (one tree here and there was none): the trees stand close, round ones and firs
+  b.object(() => {
+    for (let i = 0; i < 104; i++) {
+      const z = -152 + 66 * ((i * 0.6180339887) % 1), d = 29 + 36 * ((i * 0.7548776662) % 1), s = 0.95 + (i * 7 % 5) * 0.11, y = pyrY(-d, z), fir = i % 4 === 1;
+      if (Math.abs(z - PZ) > d - 3) continue;
+      A(G.CYL, -d, y + 1.0 * s, z, { tag: 'suma', col: WOOD_D[0], bleed: WOOD_D[1], solid: false }, 0, 0, 0, [0.2 * s, 2.6 * s, 0.2 * s]);
+      if (fir) for (const [ty, r, h] of [[2.5, 1.7, 2.6], [4.3, 1.2, 2.3]]) A(G.CONE8, -d, y + ty * s, z, { tag: 'suma', col: '#3f7d46', bleed: '#28552c', hull: true, sway: 0.06, solid: false }, i, 0, 0, [r * s, h * s, r * s]);
+      else A(G.ICO, -d, y + 3.1 * s, z, { tag: 'suma', col: ['#5f9a46', '#6fa64a', '#55903f'][i % 3], bleed: '#3f6e2c', hull: true, sway: 0.1, solid: false }, i, 0, 0, [1.9 * s, 1.8 * s, 1.9 * s]);
+    }
+  });
+  // the hill's uppermost part in the colour of the summit: a thin cover over it (the little pillar alone was no "top")
+  b.object(() => {
+    const half = (y) => PH - (y - PY0) / PHT * (PH - PTOP) + 0.1, y1 = PY0 + PHT, y0 = y1 - 12, VR = { tag: 'vrh', col: '#8fae58', bleed: '#668636', pat: PAT.grass, ink: false, solid: false };
+    A(new THREE.CylinderGeometry(half(y1) * Math.SQRT2, half(y0) * Math.SQRT2, y1 - y0, 4, 1, true).rotateY(Math.PI / 4), 0, (y0 + y1) / 2, PZ, VR);
+    box(2 * PTOP + 0.2, 0.05, 2 * PTOP + 0.2, 0, y1, PZ, VR);
+  });
+  // the lookout: rails also at the sides, a bench, a telescope on its post, and one who looks out over the valley
+  b.object(() => {
+    const T = { tag: 'vidikovac', col: '#9a6c3e', bleed: '#6b4826', orb: 'vidikovac' }, IR = { tag: 'vidikovac', col: '#3d6f8c', bleed: '#27495e' }, y = VK[1] + 0.15;
+    for (const s of [-1, 1]) for (const h of [0.55, 1.0]) box(0.1, 0.1, 3.4, VK[0] + s * 2.4, VK[1] + h, VK[2] + 0.28, { ...T, wall: true });
+    box(4.9, 0.08, 0.08, VK[0], VK[1] + 0.55, VK[2] + 1.95, { ...T, wall: true });
+    box(1.5, 0.08, 0.42, VK[0] + 1.3, y + 0.46, VK[2] + 0.0, { ...T, pat: PAT.planks, ps: 3 });
+    for (const s of [-1, 1]) box(0.09, 0.44, 0.36, VK[0] + 1.3 + s * 0.6, y + 0.21, VK[2] + 0.0, T);
+    A(G.CYL12, VK[0] - 0.9, y + 0.55, VK[2] + 1.35, IR, 0, 0, 0, [0.07, 1.1, 0.07]);
+    A(G.CYL12, VK[0] - 0.9, y + 0.03, VK[2] + 1.35, IR, 0, 0, 0, [0.2, 0.06, 0.2]);
+    b.push(mat4(VK[0] - 0.9, y + 1.26, VK[2] + 1.35, 0, 0.1));
+    box(0.2, 0.2, 0.34, 0, 0, 0, IR);
+    A(G.CYL12, 0, 0.01, 0.34, IR, 0, Math.PI / 2, 0, [0.12, 0.42, 0.12]);
+    A(G.CYL12, 0, 0.01, 0.56, { ...IR, col: '#22303a', bleed: '#141c22', solid: false }, 0, Math.PI / 2, 0, [0.095, 0.02, 0.095]);
+    for (const s of [-1, 1]) A(G.CYL, s * 0.05, 0.03, -0.24, { ...IR, col: '#22303a', bleed: '#141c22', solid: false }, 0, Math.PI / 2, 0, [0.035, 0.14, 0.035]);
+    b.pop();
+  });
+  // the dig ('iskop'): earth laid open, strings on pegs, an old jar half out of the ground, a bowl, shards
+  b.object(() => {
+    const E = { tag: 'iskop', col: '#9a7048', bleed: '#6b4a2c' }, P = { tag: 'iskop', col: '#cf7040', bleed: '#94431f' }, S1 = { tag: 'iskop', col: '#fbf7ea', bleed: '#d8d0b8', solid: false, ink: false }, y = TOWN_Y + 0.16;
+    box(4.4, 0.1, 2.8, 25.1, y - 0.05, -48.6, E);
+    for (const x of [23.0, 24.4, 25.8, 27.2]) { for (const z of [-49.9, -47.3]) box(0.06, 0.42, 0.06, x, y + 0.2, z, { tag: 'iskop', col: WOOD_W[0], bleed: WOOD_W[1] }); box(0.018, 0.018, 2.6, x, y + 0.36, -48.6, S1); }
+    for (const z of [-49.9, -48.6, -47.3]) box(4.2, 0.018, 0.018, 25.1, y + 0.36, z, S1);
+    b.push(mat4(24.9, y + 0.14, -48.1, 1.0, -0.32));      // the jar lies on its side, its mouth up
+    A(G.SPHERE, 0, 0, 0, { ...P, hull: true }, 0, 0, 0, [0.36, 0.36, 0.5]);
+    A(G.CYL12, 0, 0, 0.56, P, 0, Math.PI / 2, 0, [0.13, 0.3, 0.13]);
+    A(G.CYL12, 0, 0, 0.72, { ...P, col: '#b85a30' }, 0, Math.PI / 2, 0, [0.18, 0.06, 0.18]);
+    for (const s of [-1, 1]) A(new THREE.TorusGeometry(0.16, 0.035, 6, 12), s * 0.24, 0, 0.5, { ...P, solid: false }, 0, Math.PI / 2, 0, 1);
+    b.pop();
+    A(G.HEMI, 26.2, y + 0.16, -49.1, { ...P, col: '#b85a30' }, 0, Math.PI, 0, [0.24, 0.16, 0.24]);
+    A(G.CYL12, 26.2, y + 0.155, -49.1, { ...P, col: '#7a3a1c', bleed: '#4f2410', solid: false }, 0, 0, 0, [0.21, 0.02, 0.21]);
+    for (const [x, z, a, s] of [[23.7, -49.2, 0.4, 0.2], [24.1, -49.4, 1.7, 0.15], [25.7, -47.7, 2.6, 0.18], [26.6, -47.9, 0.9, 0.14], [25.3, -49.4, 3.4, 0.16]]) A(G.CONE4, x, y + 0.03, z, { ...P, solid: false }, a, 0.12, 0, [s, 0.05, s * 0.8]);
+  });
+  // the wooden figure gets its carved face, a belt and the folds of its coat
+  b.object(() => {
+    const D = { tag: 'skulptura', col: '#5a3a1e', bleed: '#38220f', solid: false }, L = { tag: 'skulptura', col: '#b58450', bleed: '#7e5630' };
+    box(0.17, 0.44, 0.2, -64, TOWN_Y + 4.86, 99.3, L);
+    box(0.86, 0.13, 0.2, -64, TOWN_Y + 5.16, 99.42, L);
+    for (const s of [-1, 1]) A(G.SPHERE, -64 + s * 0.26, TOWN_Y + 5.0, 99.36, D, 0, 0, 0, [0.1, 0.07, 0.06]);
+    box(0.38, 0.1, 0.14, -64, TOWN_Y + 4.52, 99.42, D);
+    for (const y of [2.5, 1.0]) A(G.CYL12, -64, TOWN_Y + y, 100, L, 0, 0, 0, [0.66, 0.2, 0.66]);
+    for (const a of [-0.62, -0.31, 0, 0.31, 0.62]) box(0.06, 1.2, 0.08, -64 + Math.sin(a) * 0.6, TOWN_Y + 1.75, 100 - Math.cos(a) * 0.6, D, a);
+  });
+  // the tanner's bench, a hide lies on it
+  b.object(() => {
+    const BE = { tag: 'kozar', col: WOOD_W[0], bleed: WOOD_W[1] };
+    box(2.2, 0.12, 0.9, -31.4, TOWN_Y + 0.83, 54.7, { ...BE, pat: PAT.planks, ps: 3 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(0.12, 0.78, 0.12, -31.4 + sx * 0.95, TOWN_Y + 0.39, 54.7 + sz * 0.33, BE);
+    A(HIDE, -31.4, TOWN_Y + 0.91, 54.7, { tag: 'koza', col: '#b07a48', bleed: '#6e4220', solid: false }, Math.PI / 2, Math.PI / 2, 0, [1.1, 0.95, 0.8]);
+  });
+  // whole somuns beside the plate, with the cross lines of the baker on them
+  b.object(() => {
+    const SO = { tag: 'somun', col: '#e0b070', bleed: '#b08040' };
+    for (const [i, dx, dz] of [[0, 0, 0], [1, 0.03, 0.02], [2, -0.02, -0.02]]) A(G.SPHERE, 4.42 + dx, TOWN_Y + 0.9 + i * 0.085, 53.4 + dz, { ...SO, hull: true }, i, 0, 0, [0.28, 0.056, 0.28]);
+    // (the lines are one piece, bent over the loaf: every piece is shifted by up to a centimetre, and single lines would sink into it here and there)
+    const line = (o, a) => { const l = 1.7 * Math.sqrt(0.22 * 0.22 - o * o), g = new THREE.BoxGeometry(l, 0.03, 0.026, 8, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, p.getY(i) + 0.056 * Math.sqrt(Math.max(0, 1 - (o * o + p.getX(i) ** 2) / 0.0784))); return g.translate(0, 0, o).rotateY(a); };
+    A(mergeGeometries([0.5, 0.5 + Math.PI / 2].flatMap((a) => [-0.14, 0, 0.14].map((o) => line(o, a)))), 4.4, TOWN_Y + 1.074, 53.38, { ...SO, col: '#a86e30', bleed: '#7a4a1c', solid: false, ink: false });
+  });
+  // the dandelions ('maslacak'): a drawn outline under some of them (over all their petals it was a scribble), and some have gone to seed: a white ball of down on each stalk
+  b.object(() => {
+    for (const i of [1, 4, 7, 10, 13, 16]) { const r = 0.75 + (i * 7 % 6) * 0.4, h = 0.2 + (i % 4) * 0.06; A(FLOWER, 95 + Math.cos(i * 2.4) * r, TOWN_Y + 0.065 + h, 140 + Math.sin(i * 2.4) * r, { tag: 'maslacak', col: '#ffd62e', bleed: '#e0a014', solid: false }, 0, -0.75, h * 9 % 0.5 - 0.25, [0.35, 1, 0.35]); }
+    const DOWN = mergeGeometries(Array.from({ length: 90 }, (_, i) => { const y = 1 - (i + 0.5) / 45, r = Math.sqrt(1 - y * y), a = i * 2.39996; return new THREE.ConeGeometry(0.019, 0.07, 4, 1, true).rotateX(Math.PI).translate(0, 0.13, 0).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(Math.cos(a) * r, y, Math.sin(a) * r))); }));
+    for (const [x, z, h] of [[94.1, 138.3, 0.5], [95.9, 138.0, 0.42], [96.7, 139.6, 0.52], [93.0, 139.7, 0.44], [94.9, 141.4, 0.5], [97.3, 141.3, 0.46], [92.6, 141.6, 0.5], [95.2, 137.2, 0.36]]) {
+      box(0.024, h, 0.024, x, TOWN_Y + 0.08 + h / 2, z, { tag: 'maslacak', col: '#8aa86a', bleed: '#5c7a40', solid: false, ink: false });
+      A(G.ICO, x, TOWN_Y + 0.16 + h, z, { tag: 'maslacak', col: '#dfe6e0', bleed: '#aab8ae', solid: false, ink: false }, h * 9, 0, 0, 0.115);
+      A(DOWN, x, TOWN_Y + 0.16 + h, z, { tag: 'maslacak', col: '#ffffff', bleed: '#d5dce2', solid: false, ink: false }, h * 9);
+    }
+  });
+  // the belts ('kais'): their buckles are frames with a prong, and there are holes at the other end
+  b.object(() => {
+    for (let i = 0; i < 6; i++) { const x = -7.2 + i * 0.48; box(0.12, 0.085, 0.03, x, TOWN_Y + 1.06, 75.395, { tag: 'kais', col: i % 2 ? '#7a4520' : '#33231a', bleed: i % 2 ? '#4a2810' : '#1a100a', solid: false }); }
+    const at = (w, h, list) => mergeGeometries(list.map(([x, y]) => new THREE.BoxGeometry(w, h, 0.012).translate(x, y, 0))), belts = [0, 1, 2, 3, 4, 5].map((i) => -7.2 + i * 0.48);
+    A(at(0.022, 0.12, belts.map((x) => [x, 0])), 0, TOWN_Y + 1.07, 75.365, { tag: 'kais', col: '#e0bc5c', bleed: '#94761e', solid: false, ink: false });
+    A(at(0.026, 0.026, belts.flatMap((x) => [0, 1, 2, 3, 4].map((k) => [x, k * 0.085]))), 0, TOWN_Y + 1.72, 75.415, { tag: 'kais', col: '#f2e2bc', bleed: '#c9b07c', solid: false, ink: false });
+  });
+  // the barrow's wheel ('kolica') has a hub and spokes, and two bars from under the box hold it
+  b.object(() => {
+    const ST = { tag: 'kolica', col: '#a9b0b6', bleed: '#6f777e', solid: false }, x = 16.6, y = TOWN_Y + 0.45, z = -44.9;
+    for (let i = 0; i < 3; i++) box(0.035, 0.46, 0.04, x, y, z, ST, 0, i * Math.PI / 3 + 0.3);
+    A(G.CYL, x, y, z, ST, 0, 0, Math.PI / 2, [0.065, 0.3, 0.065]);
+    for (const s of [-1, 1]) box(0.05, 0.06, 0.95, x + s * 0.14, y - 0.005, z - 0.42, { tag: 'kolica', col: '#9a6c3e', bleed: '#6b4826', solid: false });
+  });
+  // the barrow ('kolica') is full of earth
+  b.object(() => {
+    const E = { tag: 'kolica', col: '#8f6a45', bleed: '#5f452c', hull: true, solid: false };
+    A(G.ICO, 16.56, TOWN_Y + 0.82, -46.1, E, 0.4, -0.08, 0, [0.43, 0.36, 0.5]); A(G.ICO, 16.66, TOWN_Y + 0.82, -45.72, { ...E, col: '#9a744c' }, 1.3, -0.08, 0, [0.36, 0.23, 0.36]);
+    for (let i = 0; i < 12; i++) { const a = i * 2.39996, d = 0.12 + 0.3 * (i / 12); A(G.ICO0, 16.58 + Math.cos(a) * d * 0.9, TOWN_Y + 1.13 - d * d * 1.35, -46 + Math.sin(a) * d * 1.25, { ...E, col: i % 2 ? '#a67f56' : '#7a5838', hull: false }, a, 0, 0, 0.05 + (i % 3) * 0.012); }
+  });
+  // the archaeologist at his dig, the guide and those who listen to him, one beside the megalith, one at the lookout
+  people.push({ kind: 'shovel', x: 22.1, y: TOWN_Y + 0.11, z: -48.7, ry: Math.PI / 2, tag: 'arheolog', top: '#c8a060', sunHat: true });
+  // (the guide stands like the muezzin: an arm raised, turning now to these, now to those)
+  const HELM = { helmetTag: 'posjetioci', helmetCol: '#f0c030', helmetBleed: '#c08a18' };
+  people.push({ kind: 'muezzin', x: -132.4, y: TOWN_Y + 0.07, z: 67.4, ry: 0.35, tag: 'vodic', top: '#e0702e', helmetTag: 'vodic', helmetCol: '#d8402c', helmetBleed: '#94261a' });
+  people.push({ kind: 'watch', x: -134.3, y: TOWN_Y + 0.07, z: 70.0, ry: 2.51, tag: 'posjetioci', top: '#6f9a58', ...HELM });
+  people.push({ kind: 'watch', x: -131.7, y: TOWN_Y + 0.07, z: 71.1, ry: -2.95, tag: 'posjetioci', woman: true, scarfChoice: 'no', ...HELM });
+  people.push({ kind: 'watch', x: -131.7, y: TOWN_Y + 0.07, z: 69.6, ry: -2.84, tag: 'posjetioci', sc: 0.62, ...HELM });
+  people.push({ kind: 'watch', x: -111.4, y: TOWN_Y + 0.07, z: 109.3, ry: 0.2, tag: 'posjetioci', top: '#5f86a8', ...HELM });
+  people.push({ kind: 'jajBinoc', x: VK[0] + 0.9, y: VK[1] + 0.15, z: VK[2] + 1.35, ry: 0, tag: 'posjetioci', top: '#c9574a', woman: true, scarfChoice: 'no' });
+
+  // the megalith ('megalit') is old and broken: cracks over its front, its end and its top, splinters at its foot
+  b.object(() => {
+    const CR = { tag: 'megalit', col: '#3d3c39', bleed: '#252422', solid: false, ink: false, shadow: false };
+    b.push(mat4(-110.4, TOWN_Y, 111.3, 0.05));
+    A(cracks(MEGALITH, [0, 0, 1], [1, 0, 0], [[0.03, [0.9, 2.4], [0.72, 1.9], [0.95, 1.5], [0.6, 1.05], [0.7, 0.6], [0.45, 0.15]], [0.018, [0.62, 1.08], [0.2, 0.95], [-0.15, 1.12], [-0.6, 0.98]], [0.022, [-1.5, 2.3], [-1.3, 1.8], [-1.55, 1.35], [-1.35, 0.9]], [0.016, [1.9, 0.9], [1.6, 0.7], [1.45, 0.3]]]), 0, 0, 0, CR);
+    A(cracks(MEGALITH, [-1, 0, 0], [0, 0, 1], [[0.028, [0.35, 2.35], [0.15, 1.85], [0.4, 1.4], [0.1, 0.95], [0.25, 0.5], [0.05, 0.1]], [0.017, [0.38, 1.42], [0.7, 1.2], [1.0, 1.3]], [0.015, [-0.5, 1.5], [-0.75, 1.05], [-0.6, 0.7]]]), 0, 0, 0, CR);
+    for (const [x, z, r, a] of [[1.2, -1.62, 0.2, 0.3], [2.35, -1.25, 0.26, 1.2], [2.75, 0.1, 0.17, 2.1], [0.55, -1.5, 0.12, 0.8], [2.6, -0.7, 0.12, 2.9], [2.62, 0.75, 0.22, 0.5]]) A(LUMP, x, 0.05, z, { tag: 'megalit', col: '#b0afa8', bleed: '#6f6f6b', solid: r > 0.15, edge: 25 }, a, 0, 0, [r, r * 1.15, r]);
+    b.pop();
   });
 
   return k.finish({ start: V(18, TOWN_Y + 0.02, 90), fleur: V(0, PY0 + PHT + 16, PZ), leap: V(14, 0, 33), petalEmitters });
