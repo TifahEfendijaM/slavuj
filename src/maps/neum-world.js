@@ -334,11 +334,8 @@ export function buildNeumWorld(scene) {
   }
 
   // Diving mask & snorkel ('maska') at (46, 0.86, 22)
-  sph('maska', '#2482c4', 46, 0.95, 22, 0.28, 0.165, 0.13, { bleed: '#185c8c', solid: true });
-  for (const s of [-1, 1]) cyl('maska', '#bde8f5', 46 + s * 0.125, 0.97, 22.1, 0.1, 0.05, { rx: Math.PI / 2, rz: -s * 0.3, noOutline: true, solid: false });      // (two round panes, the nose between them)
-  sph('maska', '#2482c4', 46, 0.89, 22.12, 0.05, 0.08, 0.06, { bleed: '#185c8c', solid: false });
-  cyl('maska', '#f2b82a', 46.37, 1.18, 21.95, 0.032, 0.56, { rz: -0.22, solid: true });
-  cyl('maska', '#f2b82a', 46.31, 0.905, 22.03, 0.034, 0.2, { rx: Math.PI / 2, solid: false });      // (the bend to the mouth)
+  add(things.MASK, 'maska', '#ffffff', mat4(46, 0.9, 22, 0.15, -0.5, 0, [1.25, 1.25, 1.25]), { edge: 40, jitter: 0.006 }); skip(5);      // (leaning back on its strap, the glass to the one who looks)
+  b.block(SPH, mat4(46, 0.95, 22, 0, 0, 0, [0.28, 0.165, 0.13]), { wall: true, tag: 'maska' }); b.block(CYL, mat4(46.37, 1.18, 21.95, 0, 0, -0.22, [0.032, 0.56, 0.032]), { wall: true, tag: 'maska' });
 
   // Yellow swim fins ('peraje') at (48, 0.86, 22)
   for (const [dx, dz, ry] of [[-0.23, 0, 0.24], [0.23, 0.05, -0.2]]) add(things.FLIPPER, 'peraje', '#ffffff', mat4(48 + dx, 0.855, 22 + dz, ry), { edge: 40, jitter: 0.008 });
@@ -365,7 +362,7 @@ export function buildNeumWorld(scene) {
     const [ux, uz] = UMB_POS[i], uy = neumGroundY(ux, uz) + 0.08;
     const c1 = UMB_COLS[i % UMB_COLS.length];
     cyl('suncobran', '#d8d2c6', ux, uy + 1.25, uz, 0.055, 2.5, { solid: true });
-    cone('suncobran', c1, ux, uy + 2.56, uz, 1.72, 0.68, { bleed: '#8a3026', edge: 18, solid: true, wall: false, orb: 'suncobran' });
+    add(things.canopy(c1, '#8a3026'), 'suncobran', '#ffffff', mat4(ux, uy + 2.56, uz, 0, 0, 0, [1.72, 0.68, 1.72]), { edge: 18, hull: true, solid: true, wall: false, orb: 'suncobran' });
     cyl('suncobran', '#faf6ec', ux, uy + 2.24, uz, 1.74, 0.08, { bleed: '#dcd6c8' });
     sph('suncobran', '#faf6ec', ux, uy + 2.94, uz, 0.14, 0.14, 0.14, { solid: true, wall: false, orb: 'suncobran' });
   }
@@ -395,14 +392,8 @@ export function buildNeumWorld(scene) {
   // Sandcastle ('dvorac') + beach spade ('lopatica')
   {
     const cx = -4, cz = 17.5, cy = neumGroundY(cx, cz) + 0.1;
-    box('dvorac', '#e2be70', cx, cy + 0.35, cz, 1.65, 0.7, 1.65, { bleed: '#ba9648', solid: false });
+    add(things.SANDCASTLE, 'dvorac', '#ffffff', mat4(cx, cy - 0.06, cz, 0.35, 0, 0, [0.92, 0.92, 0.92]), { edge: 40, jitter: 0.012 }); add(things.SANDCASTLE_BITS, 'dvorac', '#ffffff', mat4(cx, cy - 0.06, cz, 0.35, 0, 0, [0.92, 0.92, 0.92]), { noOutline: true }); skip(9);
     blk(cx, cy + 0.8, cz, 2.15, 1.7, 2.15, { wall: true });      // (with its towers)
-    box('dvorac', '#e8c87e', cx, cy + 0.85, cz, 0.92, 0.6, 0.92, { bleed: '#c09c50', solid: false });
-    cone('dvorac', '#d4a64e', cx, cy + 1.38, cz, 0.55, 0.52);
-    for (const sx of [-0.78, 0.78]) for (const sz of [-0.78, 0.78]) {
-      cyl('dvorac', '#e4c274', cx + sx, cy + 0.55, cz + sz, 0.28, 1.1, { bleed: '#bc984a' });
-      cone('dvorac', '#d4a64e', cx + sx, cy + 1.28, cz + sz, 0.32, 0.38);
-    }
     const lx = -1.9, lz = 17.8, ly = neumGroundY(lx, lz) + 0.1;
     add(things.BUCKET, 'props', '#ffffff', mat4(lx + 0.62, ly, lz - 0.1, 0.6, 0, 0, [1.35, 1.35, 1.35]), { edge: 40, jitter: 0.008 });      // (the bucket stays a drawing: the word names the spade)
     b.block(CYL, mat4(lx + 0.62, ly + 0.2, lz - 0.1, 0, 0, 0, [0.21, 0.4, 0.21]), { wall: true });
@@ -416,8 +407,8 @@ export function buildNeumWorld(scene) {
     add(things.LILO, 'dusek', '#ffffff', mat4(mx, 0.03, mz, 0.22), { edge: 40 }); skip(2);
     blk(mx, 0.12, mz, 0.86, 0.2, 1.96, { ry: 0.22, wall: false, orb: 'dusek' });
   }
-  add(TORUS, 'kolut', '#f29828', mat4(-6, 0.18, 25, 0, Math.PI / 2, 0, [0.58, 0.58, 0.58]), { bleed: '#c47218', hull: true, solid: true, wall: true });
-  add(TORUS, 'kolut', '#3498d8', mat4(-4.5, 0.16, 26.2, 0.4, Math.PI / 2, 0, [0.46, 0.46, 0.46]), { bleed: '#206ea2', hull: true, solid: true, wall: true });
+  add(things.swimring('#f29828', '#c47218'), 'kolut', '#ffffff', mat4(-6, 0.18, 25, 0.3, 0, 0, [0.58, 0.58, 0.58]), { hull: true, ink: false, solid: true, wall: true });
+  add(things.swimring('#3498d8', '#206ea2'), 'kolut', '#ffffff', mat4(-4.5, 0.16, 26.2, 0.9, 0, 0, [0.46, 0.46, 0.46]), { hull: true, ink: false, solid: true, wall: true });
 
   // Flip-flops ('papuce')
   {
@@ -468,11 +459,8 @@ export function buildNeumWorld(scene) {
   // Beach shower ('tus')
   {
     const sx = 22, sz = 4.5, sy = neumGroundY(sx, sz);
-    box('tus', '#b48a56', sx, sy + 0.06, sz, 1.35, 0.12, 1.35, { wall: false, orb: 'tus' });
-    cyl('tus', '#b8c4cc', sx, sy + 1.35, sz - 0.45, 0.065, 2.6, { solid: true });
-    cyl('tus', '#b8c4cc', sx, sy + 2.6, sz - 0.15, 0.055, 0.65, { rx: Math.PI / 2 });
-    cone('tus', '#8c9aa4', sx, sy + 2.48, sz + 0.12, 0.18, 0.16);
-    for (let k = 0; k < 5; k++) sph('tus', '#bfeaf5', sx + (k - 2) * 0.06, sy + 1.9 - (k % 3) * 0.38, sz + 0.12, 0.035, 0.09, 0.035, { noOutline: true });
+    add(things.SHOWER, 'tus', '#ffffff', mat4(sx, sy, sz), { edge: 40 }); add(things.SHOWER_WATER, 'tus', '#ffffff', mat4(sx, sy, sz), { noOutline: true }); skip(7);
+    blk(sx, sy + 0.06, sz, 1.35, 0.12, 1.35, { wall: false, orb: 'tus' }); b.block(CYL, mat4(sx, sy + 1.35, sz - 0.45, 0, 0, 0, [0.065, 2.6, 0.065]), { wall: true, tag: 'tus' });
   }
 
   // Beach volleyball ('odbojka')
@@ -492,7 +480,7 @@ export function buildNeumWorld(scene) {
   // Pedal boat ('pedolina'): its bow to the left of the picture, so that the floats, the seats with their pedals and the slide all show from the side
   {
     b.push(mat4(26, -0.1, 32, -1.3));
-    add(things.PEDALO, 'pedolina', '#ffffff', mat4(0, 0, 0), { edge: 40 }); skip(6);
+    add(things.PEDALO, 'pedolina', '#ffffff', mat4(0, 0, 0), { edge: 40 }); add(things.PEDALO_BITS, 'pedolina', '#ffffff', mat4(0, 0, 0), { noOutline: true }); skip(5);
     for (const x of [-0.74, 0.74]) blk(x, 0.24, 0.09, 0.54, 0.48, 3.62, { wall: false, orb: 'pedolina' });      // the floats and the deck: for standing on
     blk(0, 0.3, -0.38, 1.6, 0.48, 2.54, { wall: false, orb: 'pedolina' });
     blk(0, 0.95, 0.1, 1.5, 0.84, 1.72, { wall: true });      // (no room for a bird among the seats and the pedals, nor under the slide)
@@ -544,8 +532,8 @@ export function buildNeumWorld(scene) {
   // Swim-zone buoys ('bova')
   for (let i = 0; i < 8; i++) {
     const bx = -30 + i * 9.5, bz = 36 + Math.sin(i * 0.8) * 1.6;
-    sph('bova', i % 2 ? '#faf6ec' : '#e03e30', bx, 0.18, bz, 0.38, 0.34, 0.38, { bleed: '#a82a1e', solid: true });
-    cyl('bova', '#e03e30', bx, 0.56, bz, 0.04, 0.45, { solid: true });
+    add(things.buoy(i % 2), 'bova', '#ffffff', mat4(bx, 0.12, bz, i * 1.1), { edge: 40 }); skip(1);
+    b.block(SPH, mat4(bx, 0.18, bz, 0, 0, 0, [0.38, 0.34, 0.38]), { wall: true, tag: 'bova' }); b.block(CYL, mat4(bx, 0.56, bz, 0, 0, 0, [0.04, 0.45, 0.04]), { wall: true, tag: 'bova' });
   }
 
   // Motor yacht ('jahta')
@@ -827,7 +815,7 @@ export function buildNeumWorld(scene) {
   ]) {
     const cy = neumGroundY(cx, cz);
     cyl('cempres', '#624830', cx, cy + 0.8, cz, 0.22, 1.6, { solid: true });
-    cone('cempres', '#2e5c36', cx, cy + 1.4 + h * 0.5, cz, 1.05, h, { bleed: '#1d4024', solid: true });
+    add(things.CYPRESS, 'cempres', '#2e5c36', mat4(cx, cy + 1.3 + h * 0.5, cz, cx, 0, 0, [1.15, h + 0.2, 1.15]), { bleed: '#1d4024', hull: true, solid: true, wall: true });
   }
 
   for (let i = 0; i < 8; i++) {
@@ -1060,7 +1048,7 @@ export function buildNeumWorld(scene) {
       const m = new THREE.Matrix4().makeBasis(x, n, t).setPosition(fx + n.x * 2.84, y0 + n.y * 2.04, fz + n.z * 2.64).multiply(mat4(0, 0, 0, (i % 5 - 2) * 0.25, 0, 0, [0.95, 0.95, 0.95]));
       l.push([things.FIGLEAF.clone().applyMatrix4(m)]);
     }
-    add(mergeGeometries(l.map(([g]) => g)), 'smokva', '#ffffff', new THREE.Matrix4(), { edge: 40, jitter: 0.012, inkFade: true });
+    add(mergeGeometries(l.map(([g]) => g)), 'smokva', '#ffffff', new THREE.Matrix4(), { noOutline: true });      // (no pen line round the leaves: with one the tree was black from across the bay)
     add(things.FIGHALF, 'smokva', '#ffffff', mat4(fx + 1.15, y0 - 1.05, fz + 2.72, 0.36, -0.12, 0, [1.05, 1.05, 1.05]), line);
   }
 

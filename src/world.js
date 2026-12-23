@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import S from './settings.js';
 import { Builder, tag, PAT, rng, SUN_DIR } from './paper.js';
 import { STEAM } from './maps/small.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const BANK = 12; // height of the bank tops; the Neretva is at 0
 const { Matrix4, Vector3, Quaternion, Euler } = THREE;
@@ -64,6 +65,59 @@ const BLOSSOM = (() => {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return g;
 })();
 
+// several shapes in one piece, each in its own colours: [shape, colour, colour of the paint's edge] (as in maps/things.js)
+const tinted = (parts) => mergeGeometries(parts.map(([g, col, low]) => {
+  const q = g.index ? g.toNonIndexed() : g.clone(), n = q.attributes.position.count, c = new THREE.Color(col), d = new THREE.Color(low);
+  for (const k of Object.keys(q.attributes)) if (k !== 'position' && k !== 'normal') q.deleteAttribute(k);
+  for (const [k, v] of [['tint', c], ['dark', d]]) { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([v.r, v.g, v.b], i * 3); q.setAttribute(k, new THREE.BufferAttribute(a, 3)); }
+  return q;
+}));
+const brick = (x, y, z, w, h, d) => BOX.clone().applyMatrix4(mat4(x, y, z, 0, 0, 0, [w, h, d]));
+// what tells a door from a board on a wall: the stone frame round it, the two iron straps of its hinges, a brass knob on its plate. Made for a leaf 1.25 wide and
+// 2.15 high that stands 0.13 out of the wall, on a step 0.3 high; x = 0 is the middle of the leaf, z = 0 the wall, y = 0 the ground
+const DOOR_TRIM = (() => {
+  const STONE = ['#d8cdb6', '#bfb092'], IRON = ['#3a3632', '#22201e'], BRASS = ['#d9a93a', '#a87a22'];
+  return tinted([
+    ...[-0.695, 0.695].map((x) => [brick(x, 1.24, 0.07, 0.17, 1.92, 0.22), ...STONE]), [brick(0, 2.28, 0.08, 1.74, 0.28, 0.24), ...STONE],
+    ...[0.8, 1.72].map((y) => [brick(-0.2, y, 0.15, 0.8, 0.075, 0.04), ...IRON]),
+    [brick(0.43, 1.32, 0.147, 0.1, 0.3, 0.035), ...IRON], [new THREE.CylinderGeometry(0.055, 0.045, 0.07, 10).rotateX(Math.PI / 2).translate(0.43, 1.32, 0.2), ...BRASS],
+  ]);
+})();
+// the lamps of the bus: two headlights under its windscreen, two red ones behind (x = 0 its middle, y = 0 the road, its front at z = 4.2)
+const BUS_LAMPS = tinted([...[-0.8, 0.8].flatMap((x) => [[brick(x, 0.6, 4.215, 0.36, 0.2, 0.05), '#f8ecc6', '#e6cf8a'], [brick(x, 0.6, -4.215, 0.28, 0.2, 0.05), '#8f2420', '#6a1a17']])]);
+// what tells a window from a blue board: its white frame and the bars that part it into panes (w x h: the glass, which stands 0.07 out of z = 0)
+const paneBars = (w, h, upright) => { const W = ['#fbf7ec', '#d9d2c2'], t = 0.07, z = 0.075, d = 0.06; return tinted([...[-1, 1].flatMap((s) => [[brick(s * (w - t) / 2, 0, z, t, h, d), ...W], [brick(0, s * (h - t) / 2, z, w, t, d), ...W]]), [brick(0, 0, z, w, 0.05, d), ...W], ...upright.map((x) => [brick(x * w, 0, z, x ? 0.05 : t, h, d), ...W])]); };
+const PANES = { small: paneBars(0.95, 1.25, [0]), big: paneBars(2.4, 1.6, [-0.25, 0, 0.25]) };
+// what tells a street lamp from a box on a pole: the dark frame of its lantern, the cup it stands in, the crossbar under it (x = z = 0 the pole, y = 0 the ground)
+const LAMP_TRIM = (() => {
+  const D = ['#3f4a4a', '#2c3838'];
+  return tinted([...[-1, 1].flatMap((sx) => [-1, 1].map((sz) => [brick(sx * 0.275, 3.95, sz * 0.275, 0.06, 0.7, 0.06), ...D])), [brick(0, 3.61, 0, 0.67, 0.06, 0.67), ...D],
+    [new THREE.CylinderGeometry(0.22, 0.09, 0.26, 8).translate(0, 3.45, 0), ...D], [brick(0, 3.05, 0, 0.62, 0.045, 0.045), ...D], ...[-1, 1].map((sx) => [new THREE.IcosahedronGeometry(0.045, 0).translate(sx * 0.31, 3.05, 0), ...D])]);
+})();
+// a shape drawn from the side as (z, y) and made `width` wide across (as in maps/things.js)
+const profile = (draw, width, curve = 8) => { const sh = new THREE.Shape(); draw(sh); return new THREE.ExtrudeGeometry(sh, { depth: width, bevelEnabled: false, curveSegments: curve }).translate(0, 0, -width / 2).rotateY(-Math.PI / 2); };
+// The car is two boxes (they stay, and so do their colliders). What makes a car of them: a windscreen and a rear window that slope down to the bonnet and the boot (CAR_SLOPES,
+// solid like the boxes), and on them bumpers with number plates, a radiator grille, mudguards over the wheels, hubcaps, the seams and handles of the doors, mirrors (CAR_MORE).
+// x = 0 its middle, y = 0 the road, its front at z = 2
+const CAR_RED = ['#d2402f', '#a82f24'], CAR_SLOPES = tinted([[0.85, 1.4], [-1.25, -1.7]].map(([z0, z1]) => [profile((sh) => { sh.moveTo(z0, 0.92); sh.lineTo(z1, 0.92); sh.lineTo(z0, 1.455); }, 1.5), ...CAR_RED]));
+const CAR_MORE = (() => {
+  const GLASS = ['#7fb0c9', '#4f86a3'], CHROME = ['#d3d8dc', '#8f979d'], DARK = ['#3a3632', '#22201e'], SEAM = ['#8f2420', '#6a1a17'], PLATE = ['#fbf7ec', '#d9d2c2'], parts = [];
+  const pane = (z0, z1, w) => { const dz = z0 - z1, dy = 0.535, L = Math.hypot(dz, dy), th = Math.atan2(dz, dy), n = [0, Math.abs(dz) / L, -dy / L * Math.sign(dz)];      // on the slope from (z1, 0.92) up to (z0, 1.455), a little out of it
+    return BOX.clone().applyMatrix4(mat4(0, 1.1875 + n[1] * 0.02, (z0 + z1) / 2 + n[2] * 0.02, 0, th, 0, [w, L - 0.14, 0.03])); };
+  parts.push([pane(0.85, 1.4, 1.3), ...GLASS], [pane(-1.25, -1.7, 1.3), ...GLASS]);
+  for (const s of [-1, 1]) {
+    parts.push([brick(0, 0.44, s * 2.04, 1.8, 0.15, 0.12), ...CHROME], [brick(0, 0.44, s * 2.105, 0.42, 0.1, 0.02), ...PLATE]);      // bumper and number plate
+    parts.push([brick(s * 0.857, 0.63, 0.8, 0.016, 0.5, 0.02), ...SEAM], [brick(s * 0.857, 0.63, -0.3, 0.016, 0.5, 0.02), ...SEAM], [brick(s * 0.864, 0.82, -0.12, 0.022, 0.035, 0.16), ...CHROME]);      // a door: its two seams, its handle
+    parts.push([brick(s * 0.778, 1.2, -0.25, 0.03, 0.36, 0.09), ...CAR_RED], [brick(s * 0.84, 1.0, 0.72, 0.16, 0.09, 0.06), ...CAR_RED]);      // the post between the side windows; a mirror
+    for (const zw of [-1.25, 1.3]) {
+      parts.push([profile((sh) => { sh.absarc(zw, 0.34, 0.45, 0, Math.PI, false); sh.absarc(zw, 0.34, 0.375, Math.PI, 0, true); }, 0.15, 10).translate(s * 0.905, 0, 0), ...CAR_RED]);      // a mudguard
+      parts.push([new THREE.CylinderGeometry(0.17, 0.17, 0.03, 10).rotateZ(Math.PI / 2).translate(s * 0.974, 0.34, zw), ...CHROME], [new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8).rotateZ(Math.PI / 2).translate(s * 0.99, 0.34, zw), ...DARK]);      // a hubcap
+    }
+  }
+  parts.push([brick(0, 0.72, 2.02, 0.62, 0.13, 0.04), ...DARK]);      // the grille between the headlights
+  return tinted(parts);
+})();
+
 // palettes: [colour, colour it bleeds into]
 const WALLS = [['#f3e7cd', '#e9d3a8'], ['#ecd29f', '#e0b97c'], ['#f4dccd', '#eac3ab'], ['#f6f1e6', '#e6dccb'], ['#efdf9c', '#e2c874'], ['#e6cbaa', '#d6b189'], ['#dde3d3', '#c5d0bb'], ['#f0c9a8', '#e3ad8a']];
 const STONES = [['#d9ceb6', '#bfb092'], ['#c4beb4', '#a29c94'], ['#d6ba90', '#b3956a'], ['#bcafa2', '#978a7c'], ['#e6dfd0', '#cbc2ad']];   // masonry
@@ -86,7 +140,7 @@ export function buildWorld(scene) {
   const A = (geo, x, y, z, o, ry = 0, rx = 0, rz = 0, s = 1) => b.add(geo, mat4(x, y, z, ry, rx, rz, s), o);
   const box = (w, h, d, x, y, z, o, ry = 0, rx = 0, rz = 0) => A(BOX, x, y, z, o, ry, rx, rz, [w, h, d]);
   const slab = (x0, x1, z0, z1, o, y = BANK + 0.05, h = 0.1) => box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, y, (z0 + z1) / 2, o);
-  const orbs = [];
+  const orbs = [], doors = [], panes = [], flues = [], lamps = [], later = {};      // doors, panes, flues, lamps, later: what is added at the very end to things built long before (see there)
   const orb = (id, focus, size, tags, shot, top, extra = {}) => orbs.push({ id, focus: new Vector3(...focus), size, tags, shot,
     at: new Vector3(focus[0], top + S.orb.hoverHeight, focus[2]), stage: 1, ...extra });
   const SL = { x: 57, y: BANK + 0.12, z: 72.5 };   // where the playground slide stands
@@ -141,8 +195,8 @@ export function buildWorld(scene) {
   for (let i = 0; i < 10; i++) A(ICO, -9.3 + R2() * 0.5, 0.04, 33.8 + i * 0.72, FOAM, R2() * 6, 0, 0, [0.42 + R2() * 0.2, 0.34 + (i * 7 % 5) * 0.05, 0.44 + R2() * 0.18]);
   for (let i = 0; i < 17; i++) { const q = 0.16 + 0.12 * Math.abs(Math.sin(i * 1.7)); A(i % 3 ? ICO0 : ICO, -8.62 + Math.sin(i * 2.3) * 0.3 + (i % 4 === 1 ? 0.4 : 0), 0.02, 33.6 + i * 0.42, FOAM, i * 1.3, 0, 0, [q * 1.1, q * 0.75, q]); }
   A(DODE, -5.9, 0.25, 37.4, { tag: 'rock', col: BOULDERS[2][0], bleed: '#6f7a66', orb: 'vodopad' }, 1.1, 0, 0, [1.9, 0.85, 1.6]);
-  orb('vodopad', [-9.5, 1.8, 37], 4.6, ['waterfall'], 'close', 1.4, { near: { p: [-5.9, 1.1, 37.4], r: 3 }, at: new Vector3(-8.4, 4.4, 37.6) });
-  orb('pjena', [-8.8, 0.3, 35.6], 3.4, ['foam'], 'close', 0.4, { near: { p: [-7.7, 0.2, 35], r: 2.6 }, at: new Vector3(-8.2, 1.7, 34.8) });
+  orb('vodopad', [-9.5, 1.8, 37], 4.6, ['waterfall'], 'close', 1.4, { also: ['river'], near: { p: [-5.9, 1.1, 37.4], r: 3 }, at: new Vector3(-8.4, 4.4, 37.6) });
+  orb('pjena', [-8.8, 0.3, 35.6], 3.4, ['foam'], 'close', 0.4, { also: ['river'], near: { p: [-7.7, 0.2, 35], r: 2.6 }, at: new Vector3(-8.2, 1.7, 34.8) });
   A(DODE, -24, 3.55, 36.2, { tag: 'rock', col: BOULDERS[5][0], bleed: '#6f7a66' }, 0.5, 0, 0, [1.4, 0.75, 1.2]);
   orb('potok', [-24, 3.6, 38.2], 7, ['creek'], 'close', 3.7, { swim: { p: [-24, 3.5, 38], r: 8 } });
   // pebble beach under the bridge and the stone steps up from it
@@ -256,7 +310,7 @@ export function buildWorld(scene) {
   }
   function lamp(x, z, id) {
     b.object(() => {
-      const L = { tag: 'lamp', col: '#3f4a4a', bleed: '#2c3838', orb: id };
+      const L = { tag: 'lamp', col: '#3f4a4a', bleed: '#2c3838', orb: id }; lamps.push({ M: b.M, cur: b.cur, x, z });
       A(CYL, x, BANK + 1.8, z, { ...L, edge: 50 }, 0, 0, 0, [0.09, 3.6, 0.09]); box(0.5, 0.2, 0.5, x, BANK + 0.1, z, L);
       box(0.55, 0.7, 0.55, x, BANK + 3.95, z, { ...L, col: '#f4d77a', bleed: '#eeb84a', pool: 1 }); A(CONE4, x, BANK + 4.5, z, L, Math.PI / 4, 0, 0, [0.55, 0.4, 0.55]);
     });
@@ -289,16 +343,16 @@ export function buildWorld(scene) {
       if (o.chimney !== false) {
         const cw = o.bigChimney ? 1.5 : 0.85, cx = ry ? -long * 0.16 : short * 0.2, cz = ry ? short * 0.18 : -long * 0.16, cy = h + rh * 0.5, CH = { tag: 'chimney', orb: o.chimneyOrb };
         const cc = pick([['#c9bda2', '#b0a184'], ['#c98a66', '#a8674a'], ['#d6d0c2', '#b9b2a2']]);
-        chimTop = new Vector3(cx, cy + 2.01, cz).applyMatrix4(mat4(x, BANK, z, rot));
+        chimTop = new Vector3(cx, cy + 2.01, cz).applyMatrix4(mat4(x, BANK, z, rot)); flues.push({ M: b.M, cur: b.cur, cx, cy, cz, cw, orb: o.chimneyOrb });
         box(cw, 2.6, cw, cx, cy + 0.5, cz, { ...CH, col: cc[0], bleed: cc[1], pat: PAT.blocks, ps: 1.4, pool: 1 });
         box(cw + 0.4, 0.22, cw + 0.4, cx, cy + 1.9, cz, { ...CH, col: cc[1], bleed: cc[1] });
       }
-      const dx = o.doorX ?? -w * 0.22;
+      const dx = o.doorX ?? -w * 0.22; doors.push({ M: b.M, cur: b.cur, dx, z: d / 2 });
       box(1.25, 2.15, 0.16, dx, 1.08, d / 2 + 0.05, { tag: 'door', col: dc, bleed: '#4a3020', pat: PAT.planks, ps: 4, pool: 1, wall: true });
       box(2.1, 0.3, 1.2, dx, 0.15, d / 2 + 0.6, { tag: 'door', col: '#cfc4ad', bleed: '#b4a688', orb: o.doorOrb });
       const win = (px, py, pz, wr, big, fl, open) => {
         const ww = big ? 2.4 : 0.95, wh = big ? 1.6 : 1.25, Wn = { tag: 'window', pool: 1, wall: true };      // (solid: the bird keeps clear of the glass and shutters; wall: it cannot stand on their thin tops)
-        b.push(mat4(px, py, pz, wr));
+        b.push(mat4(px, py, pz, wr)); if (!open) panes.push({ M: b.M, cur: b.cur, big });
         box(ww, wh, 0.1, 0, 0, 0.02, { ...Wn, col: open ? '#54463c' : '#6a93ad', bleed: open ? '#3c322b' : '#44708f' });
         for (const sg of [-1, 1]) box(ww * 0.25, wh, 0.07, sg * ww * 0.63, 0, 0.04, { ...Wn, col: trim, bleed: trim, pat: PAT.planks, ps: 3 });
         box(ww * 1.55, 0.14, big ? 1.1 : 0.34, 0, -wh / 2 - 0.07, big ? 0.55 : 0.17, { tag: 'window', col: '#d8cdb6', bleed: '#bfb092', orb: big ? o.windowOrb : undefined });      // (solid, small ones too: the bird can perch on a ledge)
@@ -384,7 +438,7 @@ export function buildWorld(scene) {
   }
   shop(28.5, -5.4, 0, { orb: 'ducan', carpets: 1 }); shop(34.2, -5.4, 0); shop(47, -5.4, 0); shop(26.5, 5.4, Math.PI); shop(32.2, 5.4, Math.PI, { awningOrb: 'cilim', carpets: 2 });
   shop(38, 5.4, Math.PI); shop(43.8, 5.4, Math.PI); shop(49.6, 5.4, Math.PI); shop(55.4, 5.4, Math.PI);
-  orb('ducan', [28.5, BANK + 2, -5.4], 4.5, ['shop'], 'combo', BANK + 4.3, { front: 0 });
+  orb('ducan', [28.5, BANK + 2, -5.4], 4.5, ['shop'], 'combo', BANK + 4.3, { front: 0, view: { from: [33.6, BANK + 6.6, 9.6], to: [33.1, BANK + 6.4, 9.2], look: [31.3, BANK + 1.5, -4.2] } });      // (over the roofs across the street, nearer: the awnings, the counters and the copper on them)
   orb('cilim', [32.2, BANK + 1.7, 1.4], 3, ['carpet'], 'combo', BANK + 3.4, { requires: ['ducan'], near: { p: [32.2, BANK + 0.6, 0.6], r: 3.2 }, front: Math.PI, visibleFirst: true, secondView: { from: [62.5, BANK + 2.1, 0.2], to: [59.5, BANK + 2.2, 0], look: [40, BANK + 1.6, 0] } });      // the rest: looking down the bazaar street, both rows of shops
 
   // ---------- the bridge towers, the clock tower ----------
@@ -423,8 +477,8 @@ export function buildWorld(scene) {
   });
   orb('kula', [-21.2, BANK + 7, -6.2], 8, ['tower'], 'combo', BANK + 14.4);
   orb('sat', [59.5, BANK + 18.2, -12.2], 3.2, ['clock'], 'close', BANK + 17.6, { at: new Vector3(59.5, BANK + 18.5, -11.9), view: { from: [62.6, BANK + 19.8, -5.2], to: [60.6, BANK + 19.2, -7.4], look: [59.5, BANK + 18.45, -12.6] } });      // (straight at the face over the square, the bird on the ledge below it)
-  orb('pola', [59.5, BANK + 18.5, -12.6], 2.6, ['time'], 'close', BANK + 17.6, { at: new Vector3(59.5, BANK + 18.6, -11.9), requires: ['sat'], view: { from: [61.8, BANK + 19.6, -6.2], to: [60.1, BANK + 19, -8.6], look: [59.5, BANK + 18.5, -12.6] } });
-  orb('sahat', [59.5, BANK + 12, -15], 13, ['clockTower'], 'close', BANK + 24.6, { requires: ['sat', 'kula'] });
+  orb('pola', [59.5, BANK + 18.5, -12.6], 2.6, ['time'], 'close', BANK + 17.6, { at: new Vector3(59.5, BANK + 18.6, -11.9), requires: ['sat'], also: ['clock'], view: { from: [61.8, BANK + 19.6, -6.2], to: [60.1, BANK + 19, -8.6], look: [59.5, BANK + 18.5, -12.6] } });
+  orb('sahat', [59.5, BANK + 12, -15], 13, ['clockTower'], 'close', BANK + 24.6, { requires: ['sat', 'kula'], also: ['clock'] });
 
   // ---------- Koski Mehmed-pasha mosque ----------
   tag('mosque').hullWidth = 1.7; tag('minaret').hullWidth = 1.5;
@@ -462,7 +516,7 @@ export function buildWorld(scene) {
   const M_FEET = BANK + 17.3;      // the muezzin's feet, on the minaret balcony
   orb('dzamija', [27, BANK + 6, -41], 10, ['mosque'], 'close', BANK + 14, { requires: ['munara'], front: 0 });
   orb('munara', [34, BANK + 14, -35.6], 10, ['minaret'], 'close', BANK + 27.2);
-  orb('mujezin', [35.2, BANK + 18.4, -34.7], 2.2, ['muezzin'], 'close', BANK + 19.6, { requires: ['munara'], at: new Vector3(36.6, BANK + 20.6, -33.6),
+  orb('mujezin', [35.2, BANK + 18.4, -34.7], 2.2, ['muezzin'], 'close', BANK + 19.6, { requires: ['munara'], also: ['minaret'], at: new Vector3(36.6, BANK + 20.6, -33.6),
     view: { from: [38.5, M_FEET + 2.3, -34.05], to: [37.7, M_FEET + 2.1, -32.85], look: [35.2, M_FEET + 1.35, -34.7] } });      // close, in front of him, the whole of him above the balcony wall in frame
   orb('cesma', [24, BANK + 2, -28], 4, ['fountain'], 'close', BANK + 4.7);
   const wallNoOrb = (...a) => wall(...a, 1.3, 'dvoriste', 'yard');
@@ -471,7 +525,7 @@ export function buildWorld(scene) {
 
   // ---------- walls, promenade, lamps, benches ----------
   wall(15.6, 16.2, 3.2, 62, 1.25, 'zid');
-  orb('zid', [15.9, BANK + 0.7, 33], 6, ['wall'], 'combo', BANK + 1.3);
+  orb('zid', [15.9, BANK + 0.7, 33], 6, ['wall'], 'combo', BANK + 1.3, { view: { from: [22, BANK + 3.2, 33.5], to: [21.7, BANK + 3.1, 32.7], look: [15.9, BANK + 0.4, 25.5] } });      // (from the promenade, along it: its stones, its top and how low it is. From over the river it was a stripe)
   wall(-16.2, -15.6, 3.2, 20, 1.25); wall(-16.2, -15.6, -60, -9.5, 1.25); wall(15.6, 16.2, -20.5, -9.5, 1.25);
   wall(30.5, 37, 12.2, 12.7, 1.1); wall(-72, -62, -3.6, -3.1, 1.1); wall(-36.5, -14, 75.98, 76.48, 1); wall(40, 62, 60.2, 60.7, 0.9);
   for (const [x, z, id] of [[-29.5, 3.4], [-46, -3.3], [-60, 3.2, 'lampa'], [-36.3, 18], [-45.6, -30], [-45.6, -50], [22.5, 3.3], [43.3, -3.3], [62, 3.2], [43.7, -26], [43.7, -48], [21.6, 22], [21.6, 44], [-36.4, 55]]) lamp(x, z, id);
@@ -550,6 +604,8 @@ export function buildWorld(scene) {
   const diverBlock = b.block(BOX, mat4(0, 20.1, 1.84, 0, 0, 0, [2.8, 2.5, 0.8]), { wall: true, diver: true });
   orb('skakac', [0, 20, 1.84], 2.6, ['diver'], 'close', 21.5, { near: { p: [0, 19.2, 1.84], r: 4.2 } });
   // people: frozen until the finale. Their figures are built in people.js from this list.
+  // (also, on their words further down: what a picture needs beside the thing it names, or it shows something else: the water a fish leaps out of and a kayak lies on,
+  // the river the waterfall drops into and its white foam lies on, the door the postman knocks at, the ice cream she eats, the third sheep to be counted. All of them go back to paper after the scene.)
   const deckY = (x) => 18.02 - Math.abs(x) * 0.329;
   const street = BANK + 0.12, kid = 0.66;
   // Who colours whom: a word for a thing colours only the thing (dog, bicycle, raft, ice cream, ball, fez);
@@ -581,24 +637,24 @@ export function buildWorld(scene) {
     { kind: 'swing', tag: 'kids', x: 53.2, y: BANK + 2.5, z: 76.4, ry: 0, sc: kid, woman: true, first: true },
     { kind: 'post', tag: 'post', x: -24.46, y: BANK + 0.3, z: 63.22, ry: 0, top: '#2f5578' },
   ];
-  orb('pas', [-39, BANK + 0.5, 7.8], 1.6, ['dog'], 'close', BANK + 0.8, { near: { p: [-38.2, BANK + 0.6, 8.2], r: 2.2 }, at: new Vector3(-38.9, BANK + 1.7, 7.9) });
+  orb('pas', [-39, BANK + 0.5, 7.8], 1.6, ['dog'], 'close', BANK + 0.8, { near: { p: [-38.2, BANK + 0.6, 8.2], r: 2.2 }, at: new Vector3(-38.9, BANK + 1.7, 7.9), view: { from: [-36.8, BANK + 1.7, 5.7], to: [-36.6, BANK + 1.6, 6.1], look: [-39, BANK + 0.5, 8] } });      // (near, and from where the bird that stands beside it is before its nose, not before its head)
   orb('trcati', [-57, BANK + 1, 0.5], 2.6, ['run'], 'close', BANK + 2.1, { near: { p: [-57, BANK + 0.6, 1.7], r: 2.6 }, view: { from: [-51.6, BANK + 2, -2.6], to: [-53, BANK + 1.75, -1.6], look: [-56.8, BANK + 1.05, 0.7] } });      // (he runs towards us)
-  orb('bicikl', [40.5, BANK + 0.6, -56], 2.2, ['bike'], 'close', BANK + 1, { near: { p: [41.6, BANK + 0.6, -57.3], r: 3.2 }, at: new Vector3(40.5, BANK + 1.5, -54.8) });
-  orb('voziti', [40.5, BANK + 1.2, -56], 2.4, ['ride'], 'close', BANK + 2.2, { requires: ['bicikl'], near: { p: [41.6, BANK + 0.6, -57.3], r: 3.2 } });
+  orb('bicikl', [40.5, BANK + 0.6, -56], 2.2, ['bike'], 'close', BANK + 1, { near: { p: [41.6, BANK + 0.6, -57.3], r: 3.2 }, at: new Vector3(40.5, BANK + 1.5, -54.8), view: { from: [36.4, BANK + 1.7, -54.4], to: [36.6, BANK + 1.6, -53.9], look: [40.5, BANK + 0.75, -55.95] } });      // (near, from its side: two wheels, the frame, the bars)
+  orb('voziti', [40.5, BANK + 1.2, -56], 2.4, ['ride'], 'close', BANK + 2.2, { requires: ['bicikl'], also: ['bike'], near: { p: [41.6, BANK + 0.6, -57.3], r: 3.2 }, view: { from: [44.9, BANK + 1.8, -54.2], to: [44.7, BANK + 1.7, -53.7], look: [40.5, BANK + 1.15, -55.9] } });      // (near, from his side: his hands on the bars, his feet on the pedals)
   orb('sjediti', [18.75, BANK + 1, 50], 2.8, ['sit'], 'combo', BANK + 1.9, { also: ['bench'], near: { p: [20.2, BANK + 0.6, 50], r: 2.6 }, view: { from: [22.9, BANK + 2.4, 52.6], to: [22.5, BANK + 2.2, 52.1], look: [18.6, BANK + 0.9, 50] }, second: { focus: [30.4, BANK + 0.9, -23.92], size: 1.6, front: Math.PI } });      // then a close look at the man on the other bench
   // fes: the shopkeeper under his awning, seen from the street in front of him at head height (from above the awning hides
   // him); then a close look at the other fes, on the man walking in the mosque courtyard, coloured as that shot begins
   orb('fes', [36, BANK + 1.9, -1.95], 1.2, ['fes'], 'combo', BANK + 2.2, { near: { p: [36.3, BANK + 0.6, -0.4], r: 2.3 }, at: new Vector3(36, BANK + 2.9, -1.95),
     view: { from: [37.6, BANK + 1.95, 0.75], to: [36.7, BANK + 2.0, 0.9], look: [36, BANK + 1.8, -1.95] }, groups: [{ focus: [27, BANK + 1.8, -32.1], size: 1.1, view: { from: [27.8, BANK + 2.3, -34.5], to: [27.5, BANK + 2.25, -34], look: [27, BANK + 1.72, -32.1] } }] });
   orb('plivati', [-3.5, 0.3, 44.6], 2.6, ['swimmer'], 'close', 0.5, { also: ['river'], near: { p: [-3.5, 0.2, 43.2], r: 3.4 }, at: new Vector3(-3.5, 2, 44.8), view: { from: [-0.4, 2.6, 49.2], to: [-0.8, 2.3, 48.8], look: [-3.5, 0.1, 45.2] } });
-  orb('ribar', [-5.4, 1.7, 19.6], 2.6, ['fisher'], 'close', 2.8, { near: { p: [-6.6, 1.2, 19.7], r: 2 } });
-  orb('riba', [2.8, 0.6, 14], 1.3, ['fish'], 'close', 0.8, { near: { p: [2.8, 0.2, 15.8], r: 3 }, at: new Vector3(2.8, 1.9, 14) });
+  orb('ribar', [-5.4, 1.7, 19.6], 2.6, ['fisher'], 'close', 2.8, { also: ['river', 'shore'], near: { p: [-6.6, 1.2, 19.7], r: 2 }, view: { from: [1.9, 3.4, 15.6], to: [1.6, 3.3, 15.9], look: [-3.4, 2, 19.5] } });      // (from over the water, nearer: the man, his rod, the line down to its float)
+  orb('riba', [2.8, 0.6, 14], 1.3, ['fish'], 'close', 0.8, { also: ['river'], near: { p: [2.8, 0.2, 15.8], r: 3 }, at: new Vector3(2.8, 1.9, 14) });
   orb('golub', [55.5, BANK + 0.3, -12.6], 2.6, ['pigeon'], 'close', BANK + 0.5, { near: { p: [55.5, BANK + 0.5, -12.6], r: 4 }, at: new Vector3(55.5, BANK + 1.9, -12.6),
     view: { from: [56.35, BANK + 1.25, -8.7], to: [56.35, BANK + 0.95, -9.35], look: [56.15, BANK + 0.2, -11.8] } });      // (low, the nearest one from the side, the others behind it)
-  orb('konj', [46, BANK + 1.2, 43], 3, ['horse'], 'close', BANK + 2.2, { near: { p: [46, BANK + 0.5, 45.2], r: 3 } });
-  orb('ovca', [56.5, BANK + 0.6, 53.5], 2.2, ['sheep'], 'close', BANK + 1.1, { near: { p: [57.5, BANK + 0.5, 52.1], r: 2.6 } });
-  orb('tri', [56.6, BANK + 0.6, 55.2], 4, ['sheep2'], 'close', BANK + 1.1, { requires: ['ovca'], near: { p: [57.5, BANK + 0.5, 52.1], r: 5 }, at: new Vector3(56.6, BANK + 3.2, 55.6), view: { from: [57.6, BANK + 2.9, 61.8], to: [55.9, BANK + 2.3, 60.2], look: [56.1, BANK + 0.55, 54.7] } });      // (all three side by side, to be counted)
-  orb('postar', [-24.46, BANK + 1.3, 63.22], 2.4, ['post'], 'close', BANK + 2.6, { near: { p: [-23, BANK + 0.6, 62.6], r: 2.2 }, view: { from: [-21.0, BANK + 2.55, 60.4], to: [-21.4, BANK + 2.3, 60.7], look: [-24.4, BANK + 1.32, 63.2] } });
+  orb('konj', [46, BANK + 1.2, 43], 3, ['horse'], 'close', BANK + 2.2, { near: { p: [46, BANK + 0.5, 45.2], r: 3 }, view: { from: [50.2, BANK + 2, 39.2], to: [50.6, BANK + 1.95, 39.6], look: [46, BANK + 1.1, 43.1] } });      // (near, from its side: head, mane, tail)
+  orb('ovca', [56.5, BANK + 0.6, 53.5], 2.2, ['sheep'], 'close', BANK + 1.1, { near: { p: [57.5, BANK + 0.5, 52.1], r: 2.6 }, view: { from: [60.3, BANK + 1.6, 54.3], to: [60.1, BANK + 1.5, 54.8], look: [56.6, BANK + 0.62, 53.6] } });      // (near, from its side: the black face, the fleece)
+  orb('tri', [56.6, BANK + 0.6, 55.2], 4, ['sheep2'], 'close', BANK + 1.1, { requires: ['ovca'], also: ['sheep'], near: { p: [57.5, BANK + 0.5, 52.1], r: 5 }, at: new Vector3(56.6, BANK + 3.2, 55.6), view: { from: [57.6, BANK + 2.9, 61.8], to: [55.9, BANK + 2.3, 60.2], look: [56.1, BANK + 0.55, 54.7] } });      // (all three side by side, to be counted)
+  orb('postar', [-24.46, BANK + 1.3, 63.22], 2.4, ['post'], 'close', BANK + 2.6, { also: ['door'], near: { p: [-23, BANK + 0.6, 62.6], r: 2.2 }, view: { from: [-21.0, BANK + 2.55, 60.4], to: [-21.4, BANK + 2.3, 60.7], look: [-24.4, BANK + 1.32, 63.2] } });
   orb('slikati', [-7.3, 1.7, 10.4], 3.6, ['photo'], 'close', 2.8, { near: { p: [-6, 1.2, 10.6], r: 2.6 }, view: { from: [-2.3, 3.4, 12.6], to: [-2.9, 3.2, 12.1], look: [-7.1, 1.85, 10.2] } });
   // ljudi: the spectators on the bridge first, then a close look at each other group of people it colours (each
   // coloured in its own shot): the bazaar, the mosque courtyard, a man on a west-bank street
@@ -666,7 +722,7 @@ export function buildWorld(scene) {
     }
   });
   tag('garden').hullWidth = 1.2;
-  orb('basta', [70, BANK + 0.5, -17.6], 5, ['garden'], 'close', BANK + 1, { near: { p: [70.1, BANK + 0.6, -15], r: 2.4 } });
+  orb('basta', [70, BANK + 0.5, -17.6], 5, ['garden'], 'close', BANK + 1, { near: { p: [70.1, BANK + 0.6, -15], r: 2.4 }, view: { from: [62.8, BANK + 6, -4.8], to: [63.2, BANK + 5.7, -5.6], look: [70, BANK + 0.4, -15] } });      // (from the square, near enough to tell the flowers from the cabbages and the tomatoes)
 
   // ---------- the school, facing the pitch and the playground ----------
   b.push(mat4(42, BANK, 89.2, Math.PI));
@@ -710,7 +766,7 @@ export function buildWorld(scene) {
   b.pop();
   tag('icecream').hullWidth = 1.3;
   orb('sladoled', [-46.8, BANK + 1.3, 15], 2.8, ['icecream'], 'close', BANK + 1.6, { near: { p: [-45.5, BANK + 0.6, 13.2], r: 3 }, at: new Vector3(-47.3, BANK + 2.6, 16.9), view: { from: [-47.6, BANK + 2.35, 11.1], to: [-47.5, BANK + 2.25, 11.4], look: [-46.8, BANK + 1.5, 14.9] } });      // (the one in her hand and the three on the cart)
-  orb('jesti', [-46.3, BANK + 1.3, 14.2], 2.4, ['eat'], 'close', BANK + 2.2, { requires: ['sladoled'], near: { p: [-45.5, BANK + 0.6, 13.2], r: 3 }, view: { from: [-49.5, BANK + 2.4, 10.6], to: [-49.0, BANK + 2.2, 11.1], look: [-46.2, BANK + 1.12, 14.2] } });
+  orb('jesti', [-46.3, BANK + 1.3, 14.2], 2.4, ['eat'], 'close', BANK + 2.2, { requires: ['sladoled'], also: ['icecream'], near: { p: [-45.5, BANK + 0.6, 13.2], r: 3 }, view: { from: [-49.5, BANK + 2.4, 10.6], to: [-49.0, BANK + 2.2, 11.1], look: [-46.2, BANK + 1.12, 14.2] } });
 
   // ---------- the mosque courtyard: a paved path from the gate to the door ----------
   const YARD = { tag: 'yard', col: '#ece6d8', bleed: '#cdc8bc', pat: PAT.cobble, ps: 1.4, orb: 'dvoriste' };
@@ -775,8 +831,8 @@ export function buildWorld(scene) {
     for (const dz of [-1.3, 1.3]) box(0.5, 0.03, 0.12, -3, 0.31, -34 + dz, { tag: 'kayak', col: '#b8452c', solid: false, ink: false });
   });
   tag('kayak').hullWidth = 1.4;
-  orb('kajak', [-3, 0.4, -34], 3, ['kayak'], 'close', 0.5, { near: { p: [-3, 0.4, -34], r: 3.4 }, at: new Vector3(-3, 1.7, -32.2) });
-  orb('veslati', [-3, 0.9, -34], 2.6, ['row'], 'close', 1.7, { requires: ['kajak'], near: { p: [-3, 0.4, -34], r: 3.4 } });
+  orb('kajak', [-3, 0.4, -34], 3, ['kayak'], 'close', 0.5, { also: ['river'], near: { p: [-3, 0.4, -34], r: 3.4 }, at: new Vector3(-3, 1.7, -32.2), view: { from: [1.6, 2.4, -30.4], to: [1.9, 2.3, -30.9], look: [-3, 0.25, -34] } });      // (near, from its side: how long and slim it is, the round seat)
+  orb('veslati', [-3, 0.9, -34], 2.6, ['row'], 'close', 1.7, { requires: ['kajak'], also: ['kayak', 'river'], near: { p: [-3, 0.4, -34], r: 3.4 } });
 
 
   // ---------- a café on the west square: two tables, chairs, Bosnian coffee ----------
@@ -802,7 +858,7 @@ export function buildWorld(scene) {
     A(CYL12, -57.46, y + 0.006, 8.13, { ...K, col: '#ead9a6', bleed: '#bfa566' }, 0, 0, 0, [0.21, 0.012, 0.21]);    // the brass tray
   });
   orb('piti', [-58.1, G0 + 0.9, 8.2], 2.2, ['drink', 'coffee'], 'close', G0 + 1.6, { near: { p: [-58.5, BANK + 0.6, 6.7], r: 1.9 }, view: { from: [-55.98, G0 + 1.5, 11.5], to: [-55.6, G0 + 1.52, 11.28], look: [-58.05, G0 + 1.0, 8.2] } });      // (from the side where his hand does not hide the cup)
-  orb('stolice', [-56.75, G0 + 0.5, 8.2], 1.5, ['chair'], 'close', G0 + 1, { near: { p: [-56.3, BANK + 0.6, 8.9], r: 1.7 }, at: new Vector3(-56.75, G0 + 1.9, 8.2) });
+  orb('stolice', [-56.75, G0 + 0.5, 8.2], 1.5, ['chair'], 'close', G0 + 1, { near: { p: [-56.3, BANK + 0.6, 8.9], r: 1.7 }, at: new Vector3(-56.75, G0 + 1.9, 8.2), view: { from: [-54, BANK + 2, 5], to: [-54.3, BANK + 1.9, 5.3], look: [-57.3, BANK + 0.65, 9.4] } });      // (near: the empty chair in front, the other three behind it)
 
   orb('svadjanje', [-57.6, G0 + 0.8, 12.2], 2.2, ['argue'], 'close', G0 + 1.7, { near: { p: [-57.6, BANK + 0.6, 13.8], r: 2.2 } });
 
@@ -814,7 +870,7 @@ export function buildWorld(scene) {
   const wheel = (o, x, y, z, r = 0.34) => A(CYL12, x, y, z, { ...o, col: '#3a3632', bleed: '#22201e', edge: 40 }, 0, 0, Math.PI / 2, [r, 0.2, r]);
   b.push(mat4(84.5, BANK + 0.14, -30, 0));
   b.object(() => {
-    const Cr = { tag: 'car', orb: 'auto' }, N = { tag: 'car', solid: false };
+    const Cr = { tag: 'car', orb: 'auto' }, N = { tag: 'car', solid: false }; later.car = { M: b.M, cur: b.cur };
     box(1.7, 0.6, 4, 0, 0.62, 0, { ...Cr, col: '#d2402f', bleed: '#a82f24', pool: 1 }); box(1.5, 0.55, 2.1, 0, 1.18, -0.2, { ...Cr, col: '#d2402f', bleed: '#a82f24' });
     for (const sx of [-1, 1]) box(0.04, 0.36, 1.7, sx * 0.76, 1.2, -0.2, { ...N, col: '#7fb0c9', bleed: '#4f86a3', ink: false });
     box(1.3, 0.36, 0.04, 0, 1.2, 0.86, { ...N, col: '#7fb0c9', bleed: '#4f86a3', ink: false }); box(1.3, 0.36, 0.04, 0, 1.2, -1.26, { ...N, col: '#7fb0c9', bleed: '#4f86a3', ink: false });
@@ -825,14 +881,14 @@ export function buildWorld(scene) {
   orb('auto', [84.5, BANK + 0.9, -30], 3.2, ['car'], 'close', BANK + 1.6, { front: 0.4 });
   b.push(mat4(87.7, BANK + 0.14, 12.5, 0));
   b.object(() => {
-    const Bs = { tag: 'bus', orb: 'autobus' }, N = { tag: 'bus', solid: false };
+    const Bs = { tag: 'bus', orb: 'autobus' }, N = { tag: 'bus', solid: false }; later.bus = { M: b.M, cur: b.cur };
     box(2.4, 2.4, 8.4, 0, 1.6, 0, { ...Bs, col: '#f2c230', bleed: '#d9a625', pool: 1 }); box(2.44, 0.35, 8.44, 0, 0.95, 0, { ...N, col: '#3f6f9a', bleed: '#2f5578', ink: false });
     for (const sx of [-1, 1]) for (let i = 0; i < (sx < 0 ? 4 : 5); i++) box(0.04, 0.8, 1.2, sx * 1.21, 2.1, -3.1 + i * 1.5, { ...N, col: '#7fb0c9', bleed: '#4f86a3' });
     box(2, 0.9, 0.04, 0, 2.05, 4.21, { ...N, col: '#7fb0c9', bleed: '#4f86a3' }); box(0.04, 1.7, 0.9, -1.21, 1.35, 3.3, { ...N, col: '#34495a' });
     for (const sx of [-1.15, 1.15]) for (const sz of [-2.7, 2.8]) wheel({ tag: 'bus' }, sx, 0.45, sz, 0.45);
   });
   b.pop();
-  orb('autobus', [87.7, BANK + 1.7, 12.5], 5.2, ['bus'], 'close', BANK + 2.9, { front: -Math.PI / 4 });
+  orb('autobus', [87.7, BANK + 1.7, 12.5], 5.2, ['bus'], 'close', BANK + 2.9, { front: -Math.PI / 4, view: { from: [94.9, BANK + 4, 22.4], to: [94, BANK + 3.8, 23], look: [87.7, BANK + 1.5, 12.4] } });      // (from the road ahead of it: its windscreen, a row of windows, two wheels. From above and straight ahead it was a yellow box)
   b.object(() => {     // the shelter of the bus stop
     const St = { tag: 'stop', col: '#5d7b8a', bleed: '#456070', orb: 'stanica' };
     for (const dz of [-1.6, 1.6]) box(0.1, 2.3, 0.1, 81.9, BANK + 1.3, 12.5 + dz, St);
@@ -913,6 +969,16 @@ export function buildWorld(scene) {
 
   // the coffee in the pot is hot (of blue-grey: white steam is not to be seen on white paper)
   A(STEAM, -57.46, G0 + 1.19, 8.1, { tag: 'coffee', col: '#c3d3df', bleed: '#7f97ab', hatch: 0, ink: false, solid: false, shadow: false, sway: 0.03 }, 0.7, 0, 0, [0.17, 0.36, 0.13]);
+
+  // added to things built long before, as pieces of theirs (they colour with them and at the same moment), but last of all, so that every piece before keeps its number
+  const add2 = (at, geo, m, o) => { const M = b.M, cur = b.cur; b.M = at.M; b.cur = at.cur; b.add(geo, m, o); b.M = M; b.cur = cur; };
+  for (const dr of doors) add2(dr, DOOR_TRIM, mat4(dr.dx, 0, dr.z), { tag: 'door', wall: true, edge: 50, hull: false, jitter: 0.012 });      // every door: its frame, hinges and knob
+  add2(later.bus, BUS_LAMPS, mat4(0, 0, 0), { tag: 'bus', solid: false, ink: false, hatch: 0 });
+  for (const w of panes) add2(w, w.big ? PANES.big : PANES.small, mat4(0, 0, 0), { tag: 'window', solid: false, ink: false });      // every shut window: its frame and bars
+  for (const f of flues) add2(f, BOX, mat4(f.cx, f.cy + 2.035, f.cz, 0, 0, 0, [f.cw - 0.22, 0.05, f.cw - 0.22]), { tag: 'chimney', orb: f.orb, col: '#3a322c', bleed: '#231d19', hatch: 0 });      // every chimney: the dark mouth of its flue (the bird stands on it as on the stone round it)
+  for (const l of lamps) add2(l, LAMP_TRIM, mat4(l.x, BANK, l.z), { tag: 'lamp', wall: true, edge: 50, hull: false, jitter: 0.012 });      // every street lamp: the frame of its lantern, its cup, its crossbar
+  add2(later.car, CAR_SLOPES, mat4(0, 0, 0), { tag: 'car', orb: 'auto', wall: true });
+  add2(later.car, CAR_MORE, mat4(0, 0, 0), { tag: 'car', solid: false, edge: 50, hull: false, jitter: 0.012 });
 
   // where each tag's colour starts from: the orb that paints it
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();

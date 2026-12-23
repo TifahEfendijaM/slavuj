@@ -30,36 +30,49 @@ const way = (pts) => new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE
 const tube = (pts, r, n = 7, seg = 0) => new THREE.TubeGeometry(way(pts), seg || pts.length * 4, r, n, false);
 // a band along a line drawn from the side: from `lo` under it to `hi` over it
 const band = (line, lo, hi) => (s) => { line.forEach(([z, y], i) => (i ? s.lineTo(z, y + hi) : s.moveTo(z, y + hi))); for (let i = line.length - 1; i >= 0; i--) s.lineTo(line[i][0], line[i][1] + lo); };
-// a rope: a tube along the points, twisted of a light and a dark strand
-export function rope(pts, r = 0.04, col = '#d2ab66', low = '#96703a', n = 6) {
-  const g = new THREE.TubeGeometry(way(pts), Math.max(8, Math.round(way(pts).getLength() / (r * 1.5))), r, n, false).toNonIndexed(), count = g.attributes.position.count, a = new THREE.Color(col), b = new THREE.Color(low), tint = new Float32Array(count * 3), dark = new Float32Array(count * 3);
-  for (let i = 0; i < count; i++) { const q = Math.floor(i / 6), twist = (Math.floor(q / n) + (q % n)) % 3 === 0; tint.set(twist ? [b.r, b.g, b.b] : [a.r, a.g, a.b], i * 3); dark.set([b.r * 0.8, b.g * 0.8, b.b * 0.8], i * 3); }
-  g.deleteAttribute('uv'); g.setAttribute('tint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.BufferAttribute(dark, 3)); return g;
+// A rope laid of three strands: a tube along the points whose three ribs wind round it (once in `lay` metres), each rib light on one flank and dark on the
+// other. So the lines of its twist run on unbroken however coarse the tube is (two colours laid on a round tube came out as a chequered snake). First drawn for Konjic
+export function rope(pts, r = 0.04, col = '#d2ab66', low = '#96703a', step = r * 1.1, lay = r * 8.4) {
+  const line = way(pts), N = Math.ceil(line.getLength() / step), fr = line.computeFrenetFrames(N, false), P = [], pos = [], tint = [], dark = [], A = new THREE.Color(col), B = new THREE.Color(low);
+  for (let i = 0; i <= N; i++) {
+    const c = line.getPointAt(i / N), ring = [];
+    for (let j = 0; j < 6; j++) { const t = (j / 6 + i * step / lay) * Math.PI * 2, q = (j % 2 ? 0.66 : 1) * r; ring.push(c.clone().addScaledVector(fr.normals[i], Math.cos(t) * q).addScaledVector(fr.binormals[i], Math.sin(t) * q)); }
+    P.push(ring);
+  }
+  const face = (u, v, w, c) => { for (const q of [u, v, w]) { pos.push(q.x, q.y, q.z); tint.push(c.r, c.g, c.b); dark.push(B.r * 0.8, B.g * 0.8, B.b * 0.8); } };
+  for (let i = 0; i < N; i++) for (let j = 0; j < 6; j++) { const k = (j + 1) % 6, c = j % 2 ? B : A; face(P[i][j], P[i][k], P[i + 1][k], c); face(P[i][j], P[i + 1][k], P[i + 1][j], c); }
+  for (const [i, e] of [[0, -1], [N, 1]]) { const m = line.getPointAt(i / N); for (let j = 0; j < 6; j++) { const k = (j + 1) % 6; if (e > 0) face(m, P[i][j], P[i][k], A); else face(m, P[i][k], P[i][j], A); } }      // its two cut ends
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.Float32BufferAttribute(dark, 3)); g.computeVertexNormals();
+  return g;
 }
 
 // ---- on the water ----
 // A pedal boat, 4.4 long: two floats with swept-up bows, a deck, two seats side by side with the pedals before them and the paddle wheel's hood between, and behind
-// the seats the slide with its ladder, running out over the stern
-export const PEDALO = (() => {
+// the seats the slide with its ladder, running out over the stern. Its small parts (pedals, rungs, the stick) are a piece of their own, PEDALO_BITS, to be added
+// without ink: every part with its own pen line, the boat was a black blot from across the bay
+const [PEDALO_BIG, PEDALO_SMALL] = (() => {
   const Y = ['#f4c430', '#c08c16'], W = ['#fbf7ee', '#cdc5b3'], B = ['#2b86c8', '#1b5a8e'], R = ['#e4503c', '#a43024'], K = ['#3c434c', '#20252c'], S = ['#d5dce2', '#939da8'];
   const float = side((s) => { s.moveTo(-1.72, 0.14); s.lineTo(-1.58, 0); s.lineTo(0.9, 0); s.quadraticCurveTo(1.6, 0.02, 1.9, 0.58); s.lineTo(1.2, 0.48); s.lineTo(-1.72, 0.48); }, 0.54);
   const run = [[-1.0, 1.6], [-1.22, 1.6], [-1.48, 1.38], [-1.8, 0.98], [-2.08, 0.68], [-2.3, 0.54], [-2.48, 0.5]];
-  const parts = [
+  const big = [
     ...[-0.74, 0.74].map((x) => [put(float, x), ...Y]),
     [box(0, 0.5, -0.38, 1.6, 0.08, 2.54), ...W],
     [new THREE.CylinderGeometry(0.33, 0.33, 0.42, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0.54, 0.62), ...Y],
+    [side(band(run, -0.05, 0), 0.56), ...B], ...[-0.3, 0.3].map((x) => [put(side(band(run, -0.05, 0.14), 0.045), x), ...B]),
+    ...[-0.32, 0.32].map((x) => [rod(x, 1.3, -1.0, 0.028, 1.52), ...S]),
+  ], small = [
     [rod(0, 0.74, 0.62, 0.022, 1.36, 0, 0, Math.PI / 2), ...K],
     [rod(0, 0.8, -0.3, 0.02, 0.52, 0, 0.3), ...K], [ball(0, 1.05, -0.22, 0.05), ...R],
-    [side(band(run, -0.05, 0), 0.56), ...B], ...[-0.3, 0.3].map((x) => [put(side(band(run, -0.05, 0.14), 0.045), x), ...B]),
-    ...[-0.32, 0.32].flatMap((x) => [[rod(x, 1.3, -1.0, 0.028, 1.52), ...S], [rod(x * 0.94, 0.75, -1.8, 0.025, 0.42), ...S]]),
+    ...[-0.32, 0.32].map((x) => [rod(x * 0.94, 0.75, -1.8, 0.025, 0.42), ...S]),
     ...[0.84, 1.1, 1.36].map((y) => [rod(0, y, -1.0, 0.022, 0.64, 0, 0, Math.PI / 2), ...S]),
   ];
   for (const x of [-0.44, 0.44]) {
-    parts.push([box(x, 0.62, -0.3, 0.58, 0.12, 0.5), ...R], [box(x, 0.98, -0.62, 0.58, 0.66, 0.1, 0, -0.2), ...R]);
-    for (const [dx, a] of [[-0.16, 0.9], [0.16, 0.9 + Math.PI]]) parts.push([box(x + dx, 0.74 + Math.cos(a) * 0.085, 0.62 + Math.sin(a) * 0.085, 0.03, 0.17, 0.045, 0, a), ...K], [box(x + dx, 0.74 + Math.cos(a) * 0.17, 0.62 + Math.sin(a) * 0.17, 0.2, 0.035, 0.1), ...K]);
+    big.push([box(x, 0.62, -0.3, 0.58, 0.12, 0.5), ...R], [box(x, 0.98, -0.62, 0.58, 0.66, 0.1, 0, -0.2), ...R]);
+    for (const [dx, a] of [[-0.16, 0.9], [0.16, 0.9 + Math.PI]]) small.push([box(x + dx, 0.74 + Math.cos(a) * 0.085, 0.62 + Math.sin(a) * 0.085, 0.03, 0.17, 0.045, 0, a), ...K], [box(x + dx, 0.74 + Math.cos(a) * 0.17, 0.62 + Math.sin(a) * 0.17, 0.2, 0.035, 0.1), ...K]);
   }
-  return tinted(parts);
+  return [tinted(big), tinted(small)];
 })();
+export const PEDALO = PEDALO_BIG, PEDALO_BITS = PEDALO_SMALL;
 
 // An air mattress, 0.85 x 1.95: five ribs in two colours and a pillow across its head (+z)
 export const LILO = (() => {
@@ -187,8 +200,8 @@ export const FIGHALF = (() => {
 })();
 export const FIGLEAF = (() => {
   const R = [[0.025, -0.5], [0.03, -0.27], [0.3, -0.37], [0.45, -0.2], [0.2, -0.07], [0.47, 0.02], [0.5, 0.21], [0.18, 0.16], [0.13, 0.4], [0, 0.5]];
-  return tinted([[lying((s) => { R.forEach(([x, z], i) => (i ? s.lineTo(x, z) : s.moveTo(x, z))); for (let i = R.length - 2; i >= 0; i--) s.lineTo(-R[i][0], R[i][1]); }, 0.02), '#4f9a42', '#2c6426'],
-    [box(0, 0.013, 0.05, 0.022, 0.008, 0.8), '#b4d788', '#7fa857'], ...[-1, 1].flatMap((s) => [[box(s * 0.17, 0.013, -0.02, 0.016, 0.008, 0.4, s * 1.05), '#b4d788', '#7fa857'], [box(s * 0.14, 0.013, -0.2, 0.016, 0.008, 0.32, s * 2.0), '#b4d788', '#7fa857']])]);
+  return tinted([[lying((s) => { R.forEach(([x, z], i) => (i ? s.lineTo(x, z) : s.moveTo(x, z))); for (let i = R.length - 2; i >= 0; i--) s.lineTo(-R[i][0], R[i][1]); }, 0.02), '#74b552', '#3f7f33'],      // (lighter than a crown: it is added without ink)
+    [box(0, 0.013, 0.05, 0.03, 0.008, 0.8), '#d3eaa6', '#8fb860'], ...[-1, 1].flatMap((s) => [[box(s * 0.17, 0.013, -0.02, 0.022, 0.008, 0.4, s * 1.05), '#d3eaa6', '#8fb860'], [box(s * 0.14, 0.013, -0.2, 0.022, 0.008, 0.32, s * 2.0), '#d3eaa6', '#8fb860']])]);
 })();
 // A bush of lavender, 1.6 across and 0.95 high: a grey-green mound and its thin stalks, each with a spike of flowers
 export const LAVENDER = (() => {
@@ -200,11 +213,24 @@ export const LAVENDER = (() => {
   }
   return tinted(parts);
 })();
-// A beach towel, 1.15 x 2.05, lying flat: broad stripes of its colour and of white along its length, a fringe at both ends
+// A beach towel, 1.15 x 2.05, lying flat: broad stripes of its colour and of white along its length, a fringe at both ends. The stripes are bands of colour
+// in one flat top, not strips laid on it: so the pen draws its outline and its fringe only, and from across a beach it is still a striped towel, not a dark patch of lines
 export function towel(col, low) {
-  const W = ['#fbf7ee', '#d8d0bd'], parts = [[box(0, 0.02, 0, 1.15, 0.04, 2.05), col, low], ...[-0.4, -0.13, 0.13, 0.4].map((x) => [box(x, 0.023, 0, 0.1, 0.04, 2.056), ...W])];
-  for (const s of [-1, 1]) for (let i = 0; i < 12; i++) parts.push([box(-0.528 + i * 0.096, 0.012, s * 1.075, 0.034, 0.02, 0.11), ...W]);
-  return tinted(parts);
+  const C = new THREE.Color(col), Cd = low ? new THREE.Color(low) : C.clone().multiplyScalar(0.74), W = new THREE.Color('#fbf7ee'), Wd = new THREE.Color('#d8d0bd'), w = 0.575, L = 1.025, H = 0.04;
+  const X = [-1, -0.78, -0.61, -0.31, -0.14, 0.14, 0.31, 0.61, 0.78, 1].map((x) => x * w), pos = [], tint = [], dark = [], u = new THREE.Vector3(), v = new THREE.Vector3();
+  const face = (pts, out, c, d) => {      // (a flat face of any number of corners, turned to look the way `out` points)
+    u.set(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]); v.set(pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]); const flip = u.cross(v).dot(v.set(out[0], out[1], out[2])) < 0;
+    for (let i = 1; i < pts.length - 1; i++) for (const q of flip ? [pts[0], pts[i + 1], pts[i]] : [pts[0], pts[i], pts[i + 1]]) { pos.push(q[0], q[1], q[2]); tint.push(c.r, c.g, c.b); dark.push(d.r, d.g, d.b); }
+  };
+  for (let i = 0; i < 9; i++) {
+    const a = X[i], b = X[i + 1], [c, d] = i % 2 ? [W, Wd] : [C, Cd];
+    face([[a, H, -L], [b, H, -L], [b, H, L], [a, H, L]], [0, 1, 0], c, d);
+    for (const e of [-1, 1]) face([[a, 0, e * L], [b, 0, e * L], [b, H, e * L], [a, H, e * L]], [0, 0, e], c, d);
+  }
+  for (const e of [-1, 1]) face([[e * w, 0, -L], [e * w, 0, L], [e * w, H, L], [e * w, H, -L]], [e, 0, 0], C, Cd);
+  for (const e of [-1, 1]) for (let k = 0; k < 12; k++) face([[-w + k * w / 6, 0.012, e * L], [-w + (k + 1) * w / 6, 0.012, e * L], [-w + (k + 0.5) * w / 6, 0.012, e * (L + 0.1)]], [0, 1, 0], W, Wd);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.Float32BufferAttribute(dark, 3)); g.computeVertexNormals();
+  return g;
 }
 // What stands on a motor yacht's deck (y = 0 is the deck, the bow to +z): the cabin with its raked windscreen and its side windows, the flying bridge with its arch,
 // and a sun pad on the foredeck
@@ -221,3 +247,70 @@ export const YACHT_TOP = (() => {
 })();
 // A sailing boat's low cabin (y = 0 is its deck): its roof and a dark strip of windows
 export const SAIL_CABIN = tinted([[side((s) => { s.moveTo(-0.9, 0); s.lineTo(1.0, 0); s.lineTo(0.72, 0.34); s.lineTo(-0.82, 0.34); }, 1.1), '#fbf9f3', '#cfcabd'], ...[-1, 1].map((s) => [box(s * 0.552, 0.19, 0, 0.02, 0.12, 1.3), '#27425f', '#152a40'])]);
+
+// ---- more of the beach ----
+// each face in the colour that paint(middle of the face) names: stripes and panels on a shape that has none of its own
+const faces = (geo, paint) => {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone(), p = g.attributes.position, n = p.count, tint = new Float32Array(n * 3), dark = new Float32Array(n * 3), m = new THREE.Vector3(), c = new THREE.Color();
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+  for (let i = 0; i < n; i += 3) { m.set(0, 0, 0); for (let j = 0; j < 3; j++) { m.x += p.getX(i + j) / 3; m.y += p.getY(i + j) / 3; m.z += p.getZ(i + j) / 3; } const [col, low] = paint(m); for (let j = 0; j < 3; j++) { c.set(col); tint.set([c.r, c.g, c.b], (i + j) * 3); if (low) c.set(low); else c.multiplyScalar(0.72); dark.set([c.r, c.g, c.b], (i + j) * 3); } }
+  g.setAttribute('tint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.BufferAttribute(dark, 3)); return g;
+};
+// A swim ring lying flat, 1 in radius to the middle of its tube (as THREE.TorusGeometry(1, 0.28) turned flat): eight panels, its colour and white by turns
+export const swimring = (col, low) => {
+  const g = new THREE.TorusGeometry(1, 0.28, 8, 24).rotateX(Math.PI / 2).toNonIndexed(), n = g.attributes.position.count, tint = new Float32Array(n * 3), dark = new Float32Array(n * 3), a = new THREE.Color(col), b = new THREE.Color(low || col), w = new THREE.Color('#fdf9ee'), v = new THREE.Color('#d8d0bd');
+  for (let i = 0; i < n; i++) { const white = Math.floor((Math.floor(i / 6) % 24) / 3) % 2; tint.set(white ? [w.r, w.g, w.b] : [a.r, a.g, a.b], i * 3); dark.set(white ? [v.r, v.g, v.b] : [b.r, b.g, b.b], i * 3); }      // (six corners to each of the 24 x 8 patches, three patches to a panel)
+  g.deleteAttribute('uv'); g.setAttribute('tint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.BufferAttribute(dark, 3)); return g;
+};
+// A beach umbrella's canopy in the box of THREE.ConeGeometry(1, 1, 8): eight panels, its colour and white by turns
+export const canopy = (col, low) => faces(new THREE.ConeGeometry(1, 1, 8), (m) => (m.y < -0.49 || Math.floor((Math.atan2(m.z, m.x) + Math.PI) / (Math.PI / 4)) % 2 ? [col, low] : ['#fdf9ee', '#d8d0bd']));
+// A marker buoy of a swimming zone, 0.8 high, y = 0 at the water: a float with a band round it and the ring for its line on top (band: the other way round)
+export const buoy = (band) => { const R = ['#e03e30', '#a82a1e'], W = ['#fbf7ee', '#cfc7b4'], [a, b] = band ? [W, R] : [R, W]; return tinted([
+  [turn([[0, -0.3], [0.2, -0.28], [0.36, -0.12], [0.4, 0.02]], 12), ...a], [turn([[0.4, 0.02], [0.385, 0.12], [0.35, 0.2]], 12), ...b], [turn([[0.35, 0.2], [0.2, 0.34], [0.1, 0.4], [0.1, 0.46], [0, 0.46]], 12), ...a],
+  [new THREE.TorusGeometry(0.075, 0.02, 6, 12).translate(0, 0.52, 0), '#5a6068', '#33383e'],
+]); };
+// A diving mask and its snorkel, 0.34 across, standing on its lower rim, the glass to +z: the frame with its nose pocket, the two panes, the strap behind, and
+// the snorkel from the mouthpiece round the left cheek and up
+export const MASK = (() => {
+  const B = ['#2482c4', '#185c8c'], G = ['#d2f0fa', '#8fc8de'], Y = ['#f2b82a', '#bf8a14'], K = ['#27384a', '#141e2a'];
+  const frame = (w, h, d, notch) => slab((s) => { const r = h * 0.42; s.moveTo(-w + r, h); s.lineTo(w - r, h); s.quadraticCurveTo(w, h, w, h - r); s.lineTo(w, r); s.quadraticCurveTo(w, 0, w - r, 0); s.lineTo(notch, 0); s.lineTo(notch * 0.5, notch * 1.1); s.lineTo(-notch * 0.5, notch * 1.1); s.lineTo(-notch, 0); s.lineTo(-w + r, 0); s.quadraticCurveTo(-w, 0, -w, r); s.lineTo(-w, h - r); s.quadraticCurveTo(-w, h, -w + r, h); }, d);
+  const pane = slab((s) => { s.moveTo(0.022, 0.03); s.lineTo(0.115, 0.03); s.quadraticCurveTo(0.14, 0.03, 0.14, 0.055); s.lineTo(0.14, 0.125); s.quadraticCurveTo(0.14, 0.15, 0.115, 0.15); s.lineTo(0.022, 0.15); s.lineTo(0.022, 0.03); }, 0.012);
+  return tinted([
+    [frame(0.17, 0.18, 0.085, 0.045).translate(0, 0, 0.01), ...B], [put(pane, 0, 0, 0.056), ...G], [put(pane, 0, 0, 0.056, 1, Math.PI).translate(0, 0, 0.112), ...G],
+    [ball(0, 0.02, 0.06, 0.045, 0.05, 0.05), ...B],
+    [new THREE.TorusGeometry(0.168, 0.014, 5, 14, Math.PI).rotateX(Math.PI / 2).rotateY(Math.PI).scale(1, 2.2, 0.75).translate(0, 0.09, -0.03), ...K],
+    [tube([[0.02, -0.02, 0.09], [0.1, -0.03, 0.08], [0.18, 0.0, 0.03], [0.21, 0.1, -0.02], [0.215, 0.3, -0.05], [0.215, 0.5, -0.06]], 0.019, 7, 22), ...Y],
+    [ball(0.02, -0.02, 0.09, 0.03, 0.022, 0.022), ...K], [rod(0.215, 0.5, -0.06, 0.023, 0.06), '#ee6a2a', '#b3441a'],
+  ]);
+})();
+// A beach shower, 2.75 high, on its board of slats, the water to +z: the pipe with its tap, the neck bent over and the rose; and, as a piece of its own
+// (added without ink), the water falling from it in drops
+export const SHOWER = (() => {
+  const Wd = ['#b98d58', '#86602f'], M = ['#b9c5cd', '#7f8d98'], parts = [];
+  for (let i = 0; i < 6; i++) parts.push([box(0, 0.085, -0.56 + i * 0.225, 1.35, 0.05, 0.19), ...Wd]);
+  for (const x of [-0.5, 0.5]) parts.push([box(x, 0.03, 0, 0.1, 0.06, 1.35), ...Wd]);
+  parts.push([rod(0, 1.3, -0.45, 0.05, 2.4), ...M], [tube([[0, 2.45, -0.45], [0, 2.66, -0.38], [0, 2.74, -0.16], [0, 2.66, 0.06], [0, 2.52, 0.12]], 0.042, 7, 14), ...M],
+    [turn([[0.04, 0.1], [0.19, 0], [0.19, -0.03], [0, -0.03]], 12).translate(0, 2.44, 0.12), '#8c9aa4', '#5a6772'], [box(0.09, 1.15, -0.45, 0.16, 0.04, 0.04), ...M], [ball(0.19, 1.15, -0.45, 0.045), '#e04a3a', '#a02a20']);
+  return tinted(parts);
+})();
+export const SHOWER_WATER = (() => {
+  const A = ['#8fd6f2', '#3f9fcc'], parts = [];
+  for (let i = 0; i < 8; i++) { const a = i * 2.39996, r = i ? 0.07 + (i % 3) * 0.035 : 0, x = Math.cos(a) * r, z = Math.sin(a) * r; for (let k = 0; k < 6; k++) { const y = 2.3 - k * 0.37 - (i % 3) * 0.11, f = 1 + (2.4 - y) * 0.28; parts.push([bead(x * f, y, 0.12 + z * f, 0.016, 0.085, 0.016), ...A]); } }
+  for (let i = 0; i < 6; i++) { const a = i * 1.05; parts.push([bead(Math.cos(a) * 0.28, 0.15 + (i % 3) * 0.05, 0.12 + Math.sin(a) * 0.28, 0.028, 0.04, 0.028), ...A]); }
+  return tinted(parts);
+})();
+// A sandcastle, 2.2 across and 1.9 high: a wall with battlements and a gate, a bucket tower at each corner, the keep in the middle with a little flag. Its
+// battlements and windows are a piece of their own, SANDCASTLE_BITS, to be added without ink (with a pen line round each it was a dark knot from across the beach)
+const [CASTLE_BIG, CASTLE_SMALL] = (() => {
+  const S = ['#e6c779', '#b9954a'], D = ['#d9b566', '#a9853c'], K = ['#7a5a2c', '#4f3818'], T = ['#cfa958', '#9c7a34'], big = [[ball(0, 0.02, 0, 1.28, 0.16, 1.28), ...D]], small = [];
+  const tower = (x, z, r, h) => { big.push([put(turn([[0, 0], [r, 0], [r * 0.8, h], [0, h]], 10), x, 0.08, z), ...S]); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + 0.3; small.push([box(x + Math.cos(a) * r * 0.66, 0.08 + h + 0.06, z + Math.sin(a) * r * 0.66, r * 0.3, 0.12, r * 0.3, -a), ...T]); } small.push([box(x, 0.08 + h * 0.6, z + r * 0.86, r * 0.22, r * 0.5, 0.04), ...K]); };
+  for (const [x, z, ry] of [[0, 0.8, 0], [0, -0.8, 0], [0.8, 0, Math.PI / 2], [-0.8, 0, Math.PI / 2]]) { big.push([box(x, 0.36, z, 1.6, 0.56, 0.22, ry), ...S]); for (let i = -2; i <= 2; i++) small.push([box(x + (ry ? 0 : i * 0.3), 0.7, z + (ry ? i * 0.3 : 0), 0.16, 0.13, 0.22, ry), ...T]); }
+  big.push([slab((s) => { s.moveTo(-0.17, 0); s.lineTo(0.17, 0); s.lineTo(0.17, 0.26); s.absarc(0, 0.26, 0.17, 0, Math.PI, false); s.lineTo(-0.17, 0); }, 0.04).translate(0, 0.08, 0.915), ...K]);
+  for (const x of [-0.8, 0.8]) for (const z of [-0.8, 0.8]) tower(x, z, 0.33, 0.95);
+  tower(0, 0, 0.5, 1.3);
+  big.push([rod(0, 1.75, 0, 0.014, 0.5), ...K], [slab((s) => { s.moveTo(0, 0); s.lineTo(0.3, 0.09); s.lineTo(0, 0.18); }, 0.012).translate(0.012, 1.8, 0), '#e04a3a', '#a02a20']);
+  return [tinted(big), tinted(small)];
+})();
+export const SANDCASTLE = CASTLE_BIG, SANDCASTLE_BITS = CASTLE_SMALL;
+// A cypress in the box of THREE.ConeGeometry(1, 1, 8): slender, widest low down, drawn in to a point
+export const CYPRESS = turn([[0, 0], [0.42, 0.02], [0.74, 0.12], [0.84, 0.3], [0.74, 0.55], [0.5, 0.78], [0.2, 0.94], [0, 1]], 9).translate(0, -0.5, 0);
