@@ -3,7 +3,7 @@ import S from './settings.js';
 import { shared, setResolution, tags, tag, SUN_DIR, paintGeo, washMat, addHull } from './paper.js';
 import { BANK } from './world.js';
 import M from './maps/current.js';
-import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, unlocked, begun, progress, answered } from './maps/index.js';
+import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, unlocked, progress, answered } from './maps/index.js';
 import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
@@ -118,7 +118,7 @@ const stored = () => (fresh ? {} : progress(M.id)), allLearned = () => tidy([...
 function store(tell = true, alone = false) {
   const had = alone ? {} : stored(), alike = !had.restarted === !save.restarted && !had.skipped === !save.skipped, there = tidy(answered(had));
   const more = alike ? had.done || [] : save.restarted ? there.filter((id) => !save.learned.includes(id)) : there;
-  const kept = keep(KEY, JSON.stringify({ ...save, done: tidy([...more, ...save.done]), learned: allLearned(), finale: save.finale || (alike && !!had.finale) })); if (tell) platform.push(); return kept;
+  const kept = keep(KEY, JSON.stringify({ ...save, over: had.over, done: tidy([...more, ...save.done]), learned: allLearned(), finale: save.finale || (alike && !!had.finale) })); if (tell) platform.push(); return kept;
 }
 if (save.finale) markFinished(M.id);      // (a map finished before this mark existed)
 const painting = new Set();
@@ -267,10 +267,11 @@ function begin() {
 $('start').addEventListener('click', (e) => { const b = e.target.closest('a, button'); if (!b || b.classList.contains('go')) begin(); });
 function reload() { if (!fresh) return location.reload(); params.delete('fresh'); const q = params.toString(); location.href = location.pathname + (q ? '?' + q : ''); }
 // starting over: the town is empty again. What was learned here by answering stays noted beside it, or a signed-in player's
-// account would fill it in again at once (src/platform.js), and so does that it was begun: such a town never locks again
+// account would fill it in again at once (src/platform.js), and so does that it was begun: such a town never locks again.
+// over: the account has not been heard since
 function restartLevel() {
-  const known = allLearned(), wasBegun = save.done.length || begun(M.id); try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
-  if (wasBegun) keep(KEY, JSON.stringify({ done: [], finale: false, learned: known, restarted: true })); platform.startedOver(M.id); reload();
+  const known = allLearned(); try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
+  save = { done: [], finale: false, learned: known, restarted: true, over: true }; keep(KEY, JSON.stringify(save)); reload();      // (what is still learned here until the new page comes goes into the empty town)
 }
 // skip to the finale (for players too): every word collected and coloured, only the fleur-de-lis and the finale left
 function skipToFinale() {

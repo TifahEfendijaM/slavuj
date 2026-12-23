@@ -79,7 +79,7 @@ export const finished = (id) => { try { if (localStorage.getItem(wonKey(id))) re
 // finished maps (not wip/soon) are all open for now so players can fly straight to any ready town;
 // wip maps stay behind the previous town locally (?unlock opens them too) and are marked soon in builds
 // with a plan: a town opens at its level, and a town the player has already started stays open (begun anew too)
-export const begun = (id) => finished(id) || (progress(id).done || []).length > 0 || !!progress(id).restarted;
+const begun = (id) => finished(id) || (progress(id).done || []).length > 0 || !!progress(id).restarted;
 export const unlocked = (i) => PLAN ? !MAPS[i].soon && (PLAN.open.has(MAPS[i].level) || begun(MAPS[i].id))
   : (!MAPS[i].wip && !MAPS[i].soon) || params.has('unlock') || (i > 0 && finished(MAPS[i - 1].id));
 const asked = MAPS.findIndex((m) => m.id === params.get('map'));

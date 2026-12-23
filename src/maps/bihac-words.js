@@ -78,7 +78,7 @@ export const WORDS = {
   stepeniste:  { word: 'stepenište',   en: 'stone staircase',              q: 'The winding flight of stone steps climbing up to the hilltop tower of Sokolac. Which word is it?', choices: ['stepenište', 'cesta', 'brvno'] },
   devet:       { word: 'devet',        en: 'nine',                         q: 'How many stone battlements crown the upper rampart of Sokolac watchtower?', choices: ['šest', 'devet', 'pet'] },
   horizont:    { word: 'horizont',     en: 'horizon',                      q: 'The far bright line where the green Krajina hills meet the spring sky. Which word is it?', choices: ['horizont', 'obala', 'trg'] },
-  sokol:       { word: 'sokol',        en: 'falcon',                       q: 'The swift keen-eyed bird that gave Stari Grad Sokolac its name. Which word is it?', choices: ['sokol', 'labud', 'pijetao'] },
+  sokol:       { word: 'sokol',        en: 'falcon',                       q: 'This swift, keen-eyed bird of prey gave the old fort on the hill its name. Which word is it?', choices: ['sokol', 'labud', 'pijetao'] },
   osmatracnica:{ word: 'osmatračnica', en: 'watchtower, lookout tower',    q: 'The tall medieval stone keep of Stari Grad Sokolac watching over the entire Una valley. Which word is it?', choices: ['osmatračnica', 'pekara', 'sjenica'] },
 
   // Finale
