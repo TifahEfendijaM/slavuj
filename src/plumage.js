@@ -2,6 +2,12 @@
 // one for its feathers (three draw calls for the whole bird). The skin is a smooth trunk and head, and feathers: thin
 // leaves, each on a bone of its own where it moves by itself (wings, tail), laid in rows over the back where it does not.
 // src/bird.js moves the bones.
+// It is built like the real bird (Luscinia megarhynchos): a small round head without a crest, a large dark eye in a thin
+// pale ring, a fine beak, a pale throat over a warmer breast, long thin legs, wings that are plain but for a fine bar, and a
+// longish rounded tail whose outer feathers are the bright ones. Only its colours are its own: blue where the real one is
+// brown, yellow where it is buff, gold where it is rust red.
+// From beak to tail it has to stay inside the ellipse with which src/flight.js feels for walls (wallPush: 0.64 to the front and
+// to the back, 0.26 to each side): whoever makes its tail or its beak longer has to widen that first.
 // Sizes are in units of S.bird.scale; it looks along +z, +x is its left, 0,0,0 is where flight.js has the bird.
 import * as THREE from 'three';
 import S from './settings.js';
@@ -12,20 +18,23 @@ const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 // the trunk, from the root of the tail to the breast: [z, half its width, its back, its belly, the height of its widest line]
-const TRUNK = [[-0.445, 0, 0.063, 0.063, 0.063], [-0.43, 0.028, 0.082, 0.045, 0.064], [-0.38, 0.058, 0.097, 0.012, 0.058], [-0.32, 0.096, 0.118, -0.043, 0.046], [-0.25, 0.138, 0.143, -0.112, 0.034], [-0.17, 0.178, 0.17, -0.175, 0.02],
-  [-0.08, 0.209, 0.193, -0.224, 0.008], [0.01, 0.228, 0.212, -0.252, 0], [0.1, 0.234, 0.235, -0.262, -0.008], [0.173, 0.223, 0.262, -0.249, -0.006], [0.238, 0.189, 0.258, -0.212, 0], [0.29, 0.138, 0.2, -0.154, 0.01], [0.3235, 0.072, 0.13, -0.08, 0.025], [0.335, 0, 0.04, 0.04, 0.04]];
-const PAD = [[-0.46, 0.056, 0.1, 0.03, 0.07], [-0.38, 0.084, 0.114, 0, 0.058], [-0.32, 0.112, 0.128, -0.05, 0.046], [-0.25, 0.146, 0.147, -0.112, 0.034], ...TRUNK.slice(5)];      // (where the folded wings lie: over the trunk, and on past the root of the tail)
+// (a nightingale is a slim bird: longer than it is deep, its belly well clear of the ground on long legs, its breast round under a small head)
+const TRUNK = [[-0.445, 0, 0.063, 0.063, 0.063], [-0.43, 0.026, 0.08, 0.046, 0.064], [-0.38, 0.052, 0.094, 0.018, 0.058], [-0.32, 0.084, 0.112, -0.028, 0.046], [-0.25, 0.12, 0.134, -0.085, 0.034], [-0.17, 0.154, 0.157, -0.14, 0.022],
+  [-0.08, 0.176, 0.178, -0.18, 0.01], [0.01, 0.188, 0.196, -0.202, 0.004], [0.1, 0.188, 0.214, -0.206, 0], [0.173, 0.182, 0.23, -0.19, 0.004], [0.238, 0.158, 0.236, -0.152, 0.012], [0.29, 0.116, 0.214, -0.098, 0.03], [0.33, 0.078, 0.2, -0.04, 0.07], [0.36, 0.045, 0.17, 0.03, 0.1], [0.372, 0, 0.11, 0.11, 0.11]];      // (it ends inside the head, well behind the chin)
+const PAD = [[-0.46, 0.05, 0.096, 0.034, 0.07], [-0.38, 0.074, 0.108, 0.008, 0.058], [-0.32, 0.098, 0.12, -0.036, 0.046], [-0.25, 0.128, 0.138, -0.085, 0.034], ...TRUNK.slice(5)];      // (where the folded wings lie: over the trunk, and on past the root of the tail)
 const row = (z, T = TRUNK) => {      // (a smooth curve through the rows)
   let i = 0; while (i < T.length - 2 && z > T[i + 1][0]) i++; const a = T[i], b = T[i + 1], u = clamp((z - a[0]) / (b[0] - a[0]), 0, 1), o = T[Math.max(0, i - 1)], e = T[Math.min(T.length - 1, i + 2)], d = b[0] - a[0], u2 = u * u, u3 = u2 * u;
   return a.map((v, j) => (j ? (2 * u3 - 3 * u2 + 1) * v + (u3 - 2 * u2 + u) * d * (b[j] - o[j]) / (b[0] - o[0]) + (3 * u2 - 2 * u3) * b[j] + (u3 - u2) * d * (e[j] - v) / (e[0] - a[0]) : z));
 };
 // a point of its surface: how far along it, and the angle round it (0 on the back, 180 under the belly, + to its left)
 const trunkAt = (z, deg, T = TRUNK) => { const [, w, top, low, mid] = row(z, T), a = deg * RAD, c = Math.cos(a); return V(w * Math.sin(a), mid + (c > 0 ? top - mid : mid - low) * c, z); };
-const trunkN = (z, deg, T = TRUNK) => { const q = clamp(z, T[0][0] + 0.03, 0.31), u = trunkAt(q + 0.022, deg, T).sub(trunkAt(q - 0.022, deg, T)), v = trunkAt(q, deg + 5, T).sub(trunkAt(q, deg - 5, T)), n = u.cross(v).normalize(); return n.dot(V(Math.sin(deg * RAD), Math.cos(deg * RAD), 0)) < 0 ? n.negate() : n; };
+const trunkN = (z, deg, T = TRUNK) => { const q = clamp(z, T[0][0] + 0.03, 0.345), u = trunkAt(q + 0.022, deg, T).sub(trunkAt(q - 0.022, deg, T)), v = trunkAt(q, deg + 5, T).sub(trunkAt(q, deg - 5, T)), n = u.cross(v).normalize(); return n.dot(V(Math.sin(deg * RAD), Math.cos(deg * RAD), 0)) < 0 ? n.negate() : n; };
 const SIDE = (z) => 103 - 16 * smooth((z - 0.12) / 0.17) - 32 * smooth((z - 0.23) / 0.09) - 55 * smooth((z - 0.29) / 0.03) + 14 * smooth((-0.2 - z) / 0.2);      // where the blue of the back meets the gold of the belly (degrees round the trunk)
 
-// the head: a round skull a little longer than wide
-const HEAD = V(0, 0.17, 0.3), SKULL = [0.186, 0.18, 0.17, 0.19, 0.178];      // half width, up, down, front, back
+// the head: small beside the body, a flat crown, a forehead that runs down to a fine beak
+const HEAD = V(0, 0.2, 0.3), SKULL = [0.142, 0.132, 0.128, 0.158, 0.142];      // half width, up, down, front, back
+export const BEAK = { from: SKULL[3] - 0.035, long: 0.155 };      // where it leaves the skull (ahead of the middle of the head), and how long it is
+export const TAIL = { y: 0.062, z: -0.34, long: 0.35 };      // its root on the rump, and the length of its longest feathers
 const dirOf = (az, el) => V(Math.sin(az * RAD) * Math.cos(el * RAD), Math.sin(el * RAD), Math.cos(az * RAD) * Math.cos(el * RAD));      // (az 0 is straight ahead, + to its left)
 const radii = (d) => [SKULL[0], d.y > 0 ? SKULL[1] : SKULL[2], d.z > 0 ? SKULL[3] : SKULL[4]];
 const skullAt = (d) => { const [x, y, z] = radii(d); return d.clone().multiplyScalar(1 / Math.hypot(d.x / x, d.y / y, d.z / z)); };
@@ -110,8 +119,9 @@ export function createPlumage(body) {
 
   // the bird's own blue and yellow, and some steps lighter and darker
   const mix = (a, b, k) => new THREE.Color(a).convertLinearToSRGB().lerp(new THREE.Color(b).convertLinearToSRGB(), k).convertSRGBToLinear(), is = (c) => new THREE.Color(c);
-  const blue = is(B.blue), dark = is(B.blueDark), deep = mix(B.blueDark, '#0a1d5c', 0.5), night = mix(B.blueDark, '#0a1a4c', 0.8), sky = mix(B.blue, '#ffffff', 0.3), pale = mix(B.blue, '#ffffff', 0.66);
+  const blue = is(B.blue), dark = is(B.blueDark), deep = mix(B.blueDark, '#0a1d5c', 0.5), night = mix(B.blueDark, '#0a1a4c', 0.8), sky = mix(B.blue, '#ffffff', 0.3);
   const gold = is(B.yellow), amber = mix(B.yellow, '#e06a10', 0.42), cream = mix(B.yellow, '#ffffff', 0.75), black = is('#15110f'), white = is('#ffffff'), mouth = is('#b8392e');
+  const butter = mix(B.yellow, '#fff6d8', 0.62), horn = mix(B.blueDark, '#1b1a24', 0.72), flesh = mix(B.yellow, '#e58f6c', 0.6), bright = mix(B.blue, '#2f8dff', 0.55);      // the pale throat and belly, the upper beak, the legs, the rump
 
   // ---- the two drawings: the paint, and the ink a little behind it that shows round the edges ----
   const paint = {}, ink = {}, rims = {}, add = (T, k, ...v) => (T[k] ||= []).push(...v), count = (T) => T.position.length / 3;
@@ -161,10 +171,12 @@ export function createPlumage(body) {
   // ---- trunk: blue above, gold below ----
   const chest = bone(body, V(0, 0, 0)), rump = bone(body, V(0, 0.03, -0.1)), neck = bone(body, HEAD), I = (b) => b.userData.i;
   const trunkOn = (p) => (p.z < -0.02 ? [I(rump), smooth((-0.02 - p.z) / 0.2), I(chest)] : [I(neck), smooth((p.z - 0.09) / 0.13) * smooth((p.y + 0.02) / 0.2), I(chest)]);
-  const back = (z) => blue.clone().lerp(sky, 0.6 * smooth((-0.24 - z) / 0.1));
-  const RINGS = [-0.445, -0.43, -0.4, -0.36, -0.31, -0.25, -0.18, -0.1, -0.02, 0.06, 0.13, 0.185, 0.23, 0.267, 0.295, 0.317, 0.33, 0.335];
+  const back = (z) => blue.clone().lerp(bright, 0.8 * smooth((-0.12 - z) / 0.14)).lerp(sky, 0.35 * smooth((-0.27 - z) / 0.1));      // (the rump is the brightest of its blues)
+  // below: a pale throat, a warm wash across the breast, the middle of the belly pale again, warmer under the tail (k: 0 along the flank, 1 under the middle)
+  const under = (z, k) => gold.clone().lerp(butter, Math.max(0.85 * smooth((z - 0.2) / 0.11), 0.7 * smooth((k - 0.3) / 0.6) * smooth((0.17 - z) / 0.2))).lerp(cream, 0.75 * smooth((z - 0.285) / 0.05)).lerp(amber, 0.22 * k * smooth((z - 0.02) / 0.12) * (1 - smooth((z - 0.2) / 0.08)) + 0.3 * smooth((-0.24 - z) / 0.12));
+  const RINGS = [-0.445, -0.43, -0.4, -0.36, -0.31, -0.25, -0.18, -0.1, -0.02, 0.06, 0.13, 0.185, 0.23, 0.267, 0.3, 0.33, 0.352, 0.366, 0.372];
   for (const s of [1, -1]) for (const [n, f, belly] of [[9, (z, k) => SIDE(z) * k, 0], [8, (z, k) => SIDE(z) + (180 - SIDE(z)) * k, 1]]) {
-    shell(RINGS.length, n, (i, j) => { const z = RINGS[i], k = j / (n - 1), deg = f(z, k), p = trunkAt(z, s * deg); return { p, n: trunkN(z, s * deg), col: belly ? gold.clone().lerp(amber, 0.3 * k) : back(z), bleed: belly ? amber : dark, on: trunkOn(p), place: [s * (belly ? 180 - deg : deg) * RAD * 0.2, 0, z], rim: belly ? undefined : [(1 - k) * SIDE(z) * RAD * Math.max(0.03, row(z)[1]), 1, 0.8, 0] }; }, {});
+    shell(RINGS.length, n, (i, j) => { const z = RINGS[i], k = j / (n - 1), deg = f(z, k), p = trunkAt(z, s * deg); return { p, n: trunkN(z, s * deg), col: belly ? under(z, k) : back(z), bleed: belly ? amber : dark, on: trunkOn(p), place: [s * (belly ? 180 - deg : deg) * RAD * 0.2, 0, z], rim: belly ? undefined : [(1 - k) * SIDE(z) * RAD * Math.max(0.03, row(z)[1]), 1, 0.8, 0] }; }, {});
   }
   // the feathers of the back: a few rows from the nape down, each lying over the roots of the next; only their tips are drawn
   const scale = (z0, deg, L, w, from, to, o = {}) => leaf({ L, w, ts: SHORT, from, to, tc: 0.45, root: 0.75, lift: 0.045, shake: 0.004, weight: 0.5, push: 0.02, dim: 0, open: 0.4, edge: 0.6, pool: 0.5, ...o,
@@ -173,43 +185,40 @@ export function createPlumage(body) {
   for (const d of [0, 32, -32]) scale(0.2, d, 0.15, 0.075, blue, blue, { h: 0.006 });
 
   // ---- head ----
-  const head = bone(body, HEAD), jaw = bone(head, HEAD.clone().add(V(0, -0.022, 0.14))), throat = bone(head, HEAD.clone().add(V(0, -0.1, 0.06)));
+  const head = bone(body, HEAD), jaw = bone(head, HEAD.clone().add(V(0, -0.016, BEAK.from - 0.012))), throat = bone(head, HEAD.clone().add(V(0, -0.075, 0.05)));
   const onHead = (d, up = 0) => skullAt(d).addScaledVector(skullN(d), up).add(HEAD);
-  // the skull, the bib of gold under the beak (it swells as it sings), and behind that the blue again, down to the nape
-  for (const [part, m, n, g0, g1] of [[0, 13, 18, -128, 128], [1, 7, 8, 128, 232], [2, 7, 8, 128, 232]]) shell(m, n, (i, j) => {
+  // the skull, the pale throat under the beak (it swells as it sings), and behind that the blue again, down to the nape
+  for (const [part, m, n, g0, g1] of [[0, 13, 18, -122, 122], [1, 7, 8, 122, 238], [2, 7, 8, 122, 238]]) shell(m, n, (i, j) => {
     const k = j / (n - 1), brim = 3.5 + 5 * Math.abs(k - 0.5), at = part === 1 ? lerp(brim, 12, i / 6) : part ? brim * i / 6 : i, f = (at / 12) * Math.PI, g = lerp(g0, g1, k) * RAD, d = V(Math.sin(f) * Math.sin(g), Math.sin(f) * Math.cos(g), -Math.cos(f)), w = part ? smooth(1.6 - Math.abs(k - 0.5) * 3.2) * Math.sin(f) : 0;
-    return { p: onHead(d), n: skullN(d), col: part === 1 ? gold : blue.clone().lerp(dark, 0.4 * smooth(d.y * 1.4 - 0.3)), bleed: part === 1 ? amber : dark, on: w ? [I(throat), w, I(head)] : [I(head)], place: [d.x * 0.2, 0, (d.z + d.y) * 0.2], rim: part === 1 ? undefined : part ? [(brim - at) * 0.047, 1, 0.8, 0] : [Math.min(k, 1 - k) * 256 * RAD * 0.18 * Math.sin(f), 1, i > 5 ? 0.8 : 0, 0] };
+    return { p: onHead(d), n: skullN(d), col: part === 1 ? cream.clone().lerp(butter, 0.7 * (1 - smooth(i / 3))) : blue.clone().lerp(dark, 0.4 * smooth(d.y * 1.4 - 0.3)), bleed: part === 1 ? amber : dark, on: w ? [I(throat), w, I(head)] : [I(head)], place: [d.x * 0.2, 0, (d.z + d.y) * 0.2], rim: part === 1 ? undefined : part ? [(brim - at) * 0.262 * SKULL[0], 1, 0.8, 0] : [Math.min(k, 1 - k) * 244 * RAD * SKULL[0] * Math.sin(f), 1, i > 5 ? 0.6 : 0, 0] };
   }, {});
   const eyes = [1, -1].map((s) => {
     // the cheek: a paler bloom that runs out into the blue
-    shell(3, 13, (i, j) => { const q = i / 2, g = (j / 12) * Math.PI * 2, d = dirOf(s * 74 + Math.cos(g) * q * 25, -15 + Math.sin(g) * q * 19); return { p: onHead(d, 0.004), n: skullN(d), col: sky.clone().lerp(blue, q ** 1.5), on: [I(head)] }; });
-    const d = dirOf(s * 54, 9), n = skullN(d), u = V(0, 1, 0).cross(n).normalize(), v = n.clone().cross(u), R = 0.047, o0 = onHead(d), lie = (x, y, h) => o0.clone().addScaledVector(u, x).addScaledVector(v, y).addScaledVector(n, h - (x * x + y * y) / 0.37);
+    shell(3, 13, (i, j) => { const q = i / 2, g = (j / 12) * Math.PI * 2, d = dirOf(s * 76 + Math.cos(g) * q * 24, -17 + Math.sin(g) * q * 17); return { p: onHead(d, 0.004), n: skullN(d), col: sky.clone().lerp(blue, q ** 1.5), on: [I(head)] }; });
+    // the eye: large and dark, as of a bird that sings at night, in a thin pale ring, with one small light in it
+    const d = dirOf(s * 57, 7), n = skullN(d), u = V(0, 1, 0).cross(n).normalize(), v = n.clone().cross(u), R = 0.036, o0 = onHead(d), lie = (x, y, h) => o0.clone().addScaledVector(u, x).addScaledVector(v, y).addScaledVector(n, h - (x * x + y * y) / (2 * SKULL[0]));
     const disc = (R0, R1, h0, h1, col, x = 0, y = 0, m = 14, e) => shell(3, m + 1, (i, j) => { const q = lerp(R0, R1, i / 2), g = (j / m) * Math.PI * 2; return { p: lie(x + Math.cos(g) * q, y + Math.sin(g) * q, lerp(h0, h1, (i / 2) ** 2)), n, col, on: [I(head)], rim: e && [(1 - i / 2) * (R1 - R0), 1, e, 0] }; });
-    disc(R * 0.9, R * 1.24, 0.006, 0.003, cream, 0, 0, 16, 0.7); disc(0, R, 0.01, 0.004, black, 0, 0, 16);
-    disc(0, R * 0.32, 0.0125, 0.0107, white, -s * R * 0.28, R * 0.34, 9); disc(0, R * 0.14, 0.0125, 0.0112, white, s * R * 0.3, -R * 0.38, 7);
+    disc(R * 0.94, R * 1.15, 0.006, 0.003, cream, 0, 0, 16, 0.5); disc(0, R, 0.01, 0.004, black, 0, 0, 16);
+    disc(0, R * 0.27, 0.0125, 0.0107, white, -s * R * 0.3, R * 0.36, 9);
     // the lower lid rises over the eye: flat against its lower edge until then
     const lid = bone(head, lie(0, -R * 1.08, 0), true), m = new THREE.Matrix4().makeBasis(u, v, n); lid.quaternion.setFromRotationMatrix(m);
     const nl = V(0, 0, 1), RL = R * 1.12; shell(5, 9, (i, j) => { const x = (j / 4 - 1) * RL * 0.985, h = Math.sqrt(Math.max(0, RL * RL - x * x)), q = i / 4; return { p: V(x, RL * 0.98 - h + 2 * h * q, i ? 0.0225 - 0.012 * (x / RL) ** 2 - 0.004 * (2 * q - 1) ** 2 : 0), n: nl, col: sky, bleed: blue, on: [I(lid)], rim: [(1 - q) * 2 * h, 1, 1, 0] }; });
     return lid;
   });
-  // the beak: an upper half on the head, a lower one hinged at the jaw, red inside
-  const beak = (L, w, up, low, y0, hook, on, col) => shell(5, 9, (i, j) => { const t = [0, 0.35, 0.65, 0.88, 1][i], k = 1 - t ** 1.35, g = (j / 8) * Math.PI * 2, s = Math.sin(g); return { p: V(Math.cos(g) * w * k, y0 + s * (s > 0 ? up : low) * k - hook * t * t, 0.15 + t * L).add(HEAD), n: V(Math.cos(g), s, 0.35).normalize(), col: col.clone().lerp(amber, 0.5 * t), bleed: amber, on, place: [g * 0.05, 0, t * 0.2] }; }, { weight: 0.85 });
-  beak(0.155, 0.05, 0.036, 0.006, -0.012, 0.014, [I(head)], gold); beak(0.13, 0.042, 0.004, 0.024, -0.02, 0.004, [I(jaw)], gold.clone().lerp(amber, 0.4));
-  for (const [on, y, up] of [[I(jaw), -0.0145, 1], [I(head), -0.0195, -1]]) leaf({ L: 0.1, w: 0.032, ts: SHORT, from: mouth, to: mouth, dim: 0, edge: 0, weight: 0, on: () => [on], at: (x, t) => ({ p: V(x, y, 0.15 + t * 0.1).add(HEAD), n: V(0, up, 0) }) });
-  // the crest: three golden feathers, like the lily on its cousin's head: a tall one, and one curling out on either side of it (slim petals, not flat: they are seen from every side)
-  const crest = [0, 1, -1].map((s) => {
-    const L = s ? 0.115 : 0.155, w = s ? 0.027 : 0.033, tc = s ? 0.5 : 0.35, T = [0, 0.2, 0.42, 0.64, 0.82, 0.94, 1], b = bone(head, onHead(dirOf(180 - s * 60, 76), -0.012), true);
-    shell(7, 9, (i, j) => {
-      const t = T[i], g = (j / 8) * Math.PI * 2, x = Math.cos(g), y = Math.sin(g), k = w * (0.5 + 0.5 * smooth(t / 0.45)) * (t > tc ? Math.sqrt(1 - ((t - tc) / (1 - tc)) ** 2) : 1);
-      return { p: V(x * k + s * 0.05 * t ** 3, y * k * 0.45 - 0.18 * t * t * L, -t * L), n: i > 5 ? V(0, 0, -1) : V(x, y / 0.45, i > 4 ? -1 : 0).normalize(), col: amber.clone().lerp(gold, t), bleed: amber, on: [I(b)], place: [x * k, 0, t * L], rim: [1, x, 0, s ? 0 : 0.5 * (1 - smooth((t - 0.6) / 0.25))] };
-    }, { weight: 0.85 });
-    return b;
-  });
+  // the beak of a bird that eats insects: fine and pointed, dark above, yellow below. An upper half on the head, a lower one hinged at the jaw, red inside
+  const beak = (L, w, up, low, y0, hook, on, col, tip) => shell(5, 9, (i, j) => { const t = [0, 0.35, 0.65, 0.88, 1][i], k = 1 - t ** 1.5, g = (j / 8) * Math.PI * 2, s = Math.sin(g); return { p: V(Math.cos(g) * w * k, y0 + s * (s > 0 ? up : low) * k - hook * t * t, BEAK.from + t * L).add(HEAD), n: V(Math.cos(g), s, 0.35).normalize(), col: col.clone().lerp(tip, 0.6 * t), bleed: tip, on, place: [g * 0.05, 0, t * 0.2] }; }, { weight: 0.7 });
+  beak(BEAK.long, 0.032, 0.027, 0.004, -0.008, 0.013, [I(head)], horn.clone().lerp(amber, 0.25), horn); beak(BEAK.long - 0.022, 0.027, 0.003, 0.017, -0.014, 0.005, [I(jaw)], gold, amber);
+  for (const [on, y, up] of [[I(jaw), -0.0105, 1], [I(head), -0.0125, -1]]) leaf({ L: 0.085, w: 0.019, ts: SHORT, from: mouth, to: mouth, dim: 0, edge: 0, weight: 0, on: () => [on], at: (x, t) => ({ p: V(x, y, BEAK.from + t * 0.085).add(HEAD), n: V(0, up, 0) }) });
+  // the feathers of the crown and the nape: no crest, only short tips lying back over the skull, which lift a little when it ruffles itself or sings
+  const plume = (f0, g, L, w) => leaf({ L, w, ts: SHORT, from: blue.clone().lerp(dark, 0.4 * smooth(Math.sin(f0 * RAD) * Math.cos(g * RAD) * 1.4 - 0.3)), to: blue, tc: 0.45, root: 0.75, lift: 0.022, shake: 0.003, weight: 0.3, push: 0.014, dim: 0, open: 0.4, edge: 0.4, pool: 0.5, on: () => [I(head)],
+    at: (x, t) => { const f = (f0 - (t * L / SKULL[4]) / RAD) * RAD, q = g * RAD + x / (SKULL[0] * Math.max(0.3, Math.sin(f))), d = V(Math.sin(f) * Math.sin(q), Math.sin(f) * Math.cos(q), -Math.cos(f)); return { p: onHead(d, -0.003 + 0.007 * t), n: skullN(d) }; } });
+  for (const g of [0, 42, -42, 84, -84]) plume(60, g, 0.095, 0.056);
 
-  // ---- tail: seven feathers that fan out from under the rump ----
-  const tail = group(rump, V(0, 0.062, -0.36)), tailFeathers = [0, 1, -1, 2, -2, 3, -3].map((j) => {
-    const n = Math.abs(j), L = 0.325 - n * 0.008, b = bone(tail, at0.get(tail).clone().add(V(j * 0.008, 0.012 - n * 0.006, 0)), true);
-    leaf({ L, w: 0.042, slim: -0.1, tc: 0.8, root: 0.5, from: dark, to: n ? night : deep, band: n > 1 && { t: 0.84, col: n > 2 ? gold : pale }, bleed: night, shaft: 0.5, shake: 0.006, on: () => [I(b)], at: flat(L, 0.042, 0, 0.04, 0.16) });
+  // ---- tail: seven feathers that fan out from under the rump, the outer ones shorter, so that its end is round. The real bird's
+  // tail is the one bright thing about it (rust red beside the brown): here the outer feathers are golden, under blue ones in the middle ----
+  const tail = group(rump, V(0, TAIL.y, TAIL.z)), tailFeathers = [0, 1, -1, 2, -2, 3, -3].map((j) => {
+    const n = Math.abs(j), L = TAIL.long - n * n * 0.006, w = 0.047, side = n > 1, b = bone(tail, at0.get(tail).clone().add(V(j * 0.008, 0.012 - n * 0.006, 0)), true);
+    leaf({ L, w, slim: -0.1, tc: 0.8, root: 0.5, from: side ? amber : bright, to: side ? gold : n ? deep : dark, bleed: side ? amber : night, shaft: 0.5, shake: 0.006, on: () => [I(b)], at: flat(L, w, 0, 0.04, 0.16) });
     return { b, j };
   });
 
@@ -237,22 +246,22 @@ export function createPlumage(body) {
       const low = n - 1 - i, y = low * 0.004, main = bone(chest, flip(SHOULDER), true), prim = kind === 'p', pivot = V(0, 0, -L * 0.42), tip = prim ? bone(main, at0.get(main).clone().add(pivot), true, pivot) : null, fold = shut(s, way, w, 0.017);
       const vanes = prim ? (s > 0 ? [1.1, 0.66] : [0.66, 1.1]) : [1, 1];
       leaf({ L, w, slim: prim ? 0.22 : 0, tc: prim ? 0.72 : 0.78, root: 0.6, vanes, from: prim ? dark : dark.clone().lerp(blue, 0.3), to: prim ? night : deep, bleed: night, shaft: prim ? 0.6 : 0.3, shake: prim ? 0.01 : 0.004, on: tip ? (t) => [I(main), 1 - smooth((t - 0.3) / 0.6), I(tip)] : () => [I(main)], at: flat(L, w, 0, prim ? 0.03 : 0.07, 0.2), fold });
-      // its covert: over its root, lighter, a golden tip on the inner ones (the bar across the wing)
+      // its covert: over its root, lighter, and on the inner ones a fine golden tip: the faint bar across the wing that a young nightingale wears
       const cl = prim ? 0.15 - (i - 6) * 0.006 : 0.15, cw = w * (prim ? 0.86 : 1.04), over = prim ? [way[0] + 0.03, way[1] - 2, way[0] - 0.075, way[1] - 3] : [way[0] + 0.03, way[1] - 1, -0.088 + i * 0.012, way[1] - 3];
-      leaf({ L: cl, w: cw, ts: SHORT, vanes: prim ? vanes : [1, 1], from: prim ? dark : blue, to: prim ? blue : sky, band: !prim && { t: 0.72, col: gold, bleed: amber }, tc: 0.6, root: 0.7, bleed: prim ? deep : blue, lift: 0.012, push: 0.03, on: () => [I(main)], at: flat(cl, cw, 0.016, 0.1, 0.2, 0, 0.012), fold: shut(s, over, cw, prim ? 0.021 : 0.024, prim ? 0.023 : 0.028, 0.005) });
+      leaf({ L: cl, w: cw, ts: SHORT, vanes: prim ? vanes : [1, 1], from: prim ? dark : blue, to: prim ? blue : sky, band: !prim && { t: 0.86, col: gold, bleed: amber }, tc: 0.6, root: 0.7, bleed: prim ? deep : blue, lift: 0.012, push: 0.03, on: () => [I(main)], at: flat(cl, cw, 0.016, 0.1, 0.2, 0, 0.012), fold: shut(s, over, cw, prim ? 0.021 : 0.024, prim ? 0.023 : 0.028, 0.005) });
       return { b: main, tip, kind, L, x, z, y, a: a * RAD, flex: b * RAD, u: i / (n - 1), fold: pose(fold) };
     });
     const scap = bone(chest, flip(SHOULDER), true), over = [[0.05, 0, 0.26, 0.15, 44], [0.01, 0.006, 0.14, 0.17, 34], [-0.03, 0.012, 0.02, 0.18, 24]]; for (const [i, [x, y, turn, L, d]] of over.entries()) leaf({ L, w: 0.055, ts: SHORT, from: blue, to: blue, tc: 0.45, root: 0.75, open: 0.35, edge: 0.7, weight: 0.5, lift: 0.03, on: () => [I(scap)], at: flat(L, 0.055, y, 0.08, 0.2, s * x, 0.03, -s * turn), fold: shut(s, [0.185, d, 0.185 - L * 1.05, d - 2], 0.055, -0.006, 0.042 + i * 0.005, -0.003, 3) });
     return { s, arm, scap, feathers, foldArm, foldScap: pose(shut(s, [0.185, 35, 0.01, 33], 0.055, 0, 0.045)), tip: feathers[9].tip, tipAt: V(0, 0, -0.405 * 0.58) };
   });
 
-  // ---- legs: little golden trousers, a shin that stretches to the ground, three toes forward and one back ----
+  // ---- legs: long and thin, as of a bird that hops about on the ground: a small feathered thigh, a shin that stretches to the ground, three toes forward and one back ----
   const legs = [1, -1].map((s) => {
     const at = V(s * 0.085, -0.17, -0.02), hip = group(body, at), shin = bone(hip, at, true), foot = bone(hip, at, true), toes = bone(foot, at, true), heel = bone(foot, at, true);
-    shell(6, 11, (i, j) => { const f = (i / 5) * Math.PI, g = (j / 10) * Math.PI * 2, n = V(Math.sin(f) * Math.cos(g), -Math.cos(f), Math.sin(f) * Math.sin(g)); return { p: V(n.x * 0.05, n.y * 0.066, n.z * 0.062).add(at).add(V(0, -0.012, 0.01)), n, col: gold.clone().lerp(amber, 0.35), bleed: amber, on: [I(chest)] }; }, {});
-    shell(2, 7, (i, j) => { const g = (j / 6) * Math.PI * 2, n = V(Math.cos(g), 0, Math.sin(g)); return { p: V(n.x * 0.016, -i, n.z * 0.016), n, col: amber, on: [I(shin)] }; }, { push: 0.012, weight: 0.8 });
-    const toe = (bn, turn, L) => { const R = [0.0125, 0.013, 0.011, 0.004]; shell(4, 7, (i, j) => { const t = i / 3, g = (j / 6) * Math.PI * 2, n = V(Math.cos(g), Math.sin(g), i > 2 ? 1 : 0); return { p: V(n.x * R[i] * 1.15, n.y * R[i] - (i > 2 ? 0.007 : 0), -0.012 + t * L).applyAxisAngle(UP, turn), n: n.applyAxisAngle(UP, turn).normalize(), col: i > 2 ? black : i > 1 ? amber : gold, on: [I(bn)] }; }, { push: 0.012, weight: 0.8 }); };
-    for (const a of [-0.42, 0, 0.42]) toe(toes, a, a ? 0.108 : 0.12); toe(heel, Math.PI, 0.075);
+    shell(6, 11, (i, j) => { const f = (i / 5) * Math.PI, g = (j / 10) * Math.PI * 2, n = V(Math.sin(f) * Math.cos(g), -Math.cos(f), Math.sin(f) * Math.sin(g)); return { p: V(n.x * 0.036, n.y * 0.048, n.z * 0.044).add(at).add(V(0, -0.006, 0.006)), n, col: gold.clone().lerp(butter, 0.45), bleed: amber, on: [I(chest)] }; }, {});
+    shell(2, 7, (i, j) => { const g = (j / 6) * Math.PI * 2, n = V(Math.cos(g), 0, Math.sin(g)); return { p: V(n.x * 0.0115, -i, n.z * 0.0115), n, col: flesh, on: [I(shin)] }; }, { push: 0.012, weight: 0.7 });
+    const toe = (bn, turn, L) => { const R = [0.0095, 0.0098, 0.0085, 0.003]; shell(4, 7, (i, j) => { const t = i / 3, g = (j / 6) * Math.PI * 2, n = V(Math.cos(g), Math.sin(g), i > 2 ? 1 : 0); return { p: V(n.x * R[i] * 1.15, n.y * R[i] - (i > 2 ? 0.006 : 0), -0.01 + t * L).applyAxisAngle(UP, turn), n: n.applyAxisAngle(UP, turn).normalize(), col: i > 2 ? black : i > 1 ? flesh.clone().lerp(amber, 0.5) : flesh, on: [I(bn)] }; }, { push: 0.012, weight: 0.7 }); };
+    for (const a of [-0.44, 0, 0.44]) toe(toes, a, a ? 0.118 : 0.138); toe(heel, Math.PI, 0.085);
     return { hip, shin, foot, toes, heel, s, len: 0.1 };
   });
 
@@ -262,5 +271,5 @@ export function createPlumage(body) {
     const g = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(T)) if (k !== 'index') g.setAttribute(k, k === 'skinIndex' ? new THREE.Uint16BufferAttribute(v, 4) : new THREE.Float32BufferAttribute(v, size[k] || 3)); g.setIndex(T.index);
     const m = new THREE.SkinnedMesh(g, mat); m.frustumCulled = false; m.bind(skeleton, new THREE.Matrix4()); return m;
   };
-  return { drawn: [mesh(paint, skinMat(own)), mesh(ink, inkMat(own, THREE.BackSide, 0.1)), mesh(rims, inkMat(own, THREE.DoubleSide, 0.5))], fluff: own.uFluff, shake: own.uShake, fold: own.uFold.value, chest, rump, neck, head, jaw, throat, eyes, crest, tail, tailFeathers, wings, legs, HEAD };
+  return { drawn: [mesh(paint, skinMat(own)), mesh(ink, inkMat(own, THREE.BackSide, 0.1)), mesh(rims, inkMat(own, THREE.DoubleSide, 0.5))], fluff: own.uFluff, shake: own.uShake, fold: own.uFold.value, chest, rump, neck, head, jaw, throat, eyes, tail, tailFeathers, wings, legs, HEAD };
 }

@@ -3,19 +3,22 @@
 // moves and turns, so it stays smooth on a slow phone whatever else the page is doing. Its shadow runs along the ground below.
 import { reduced } from './sketch.js';
 
-const INK = '#3b352f', BLUE = '#2466e8', DARK = '#1a4fc0', GOLD = '#ffc61a', line = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"`;
-// drawn facing right, in a box of 96 x 96 with its feet at 48,80 (one unit is one unit of the map's pins)
+const INK = '#3b352f', BLUE = '#2466e8', DARK = '#1a4fc0', GOLD = '#ffc61a', PALE = '#fff0b8', HORN = '#5a4347', LEG = '#ee9a3a', line = `stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"`;
+// drawn facing right, in a box of 96 x 96 with its feet at 48,80 (one unit is one unit of the map's pins).
+// The same bird as in the towns (src/plumage.js): a small head with no crest, a fine beak dark above and yellow below, a pale throat,
+// long thin legs, the wings held a little low and the tail up, golden feathers at its sides
 const svg = (cls, inner) => `<svg class="${cls}" viewBox="0 0 96 96" aria-hidden="true">${inner}</svg>`;
-const BODY = (paint) => { const f = (c) => (paint ? c : '#fffaf0'), s = paint ? line : 'stroke="#8f8574" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"'; return `
-  <g class="legs" fill="none" stroke="${paint ? '#d99a12' : '#8f8574'}" stroke-width="2.4" stroke-linecap="round"><path d="M46 70 L45 79 M54 70 L54.5 79"/><path d="M40.5 80 H49 M50.5 80 H60"/></g>
-  <path d="M33 60 Q22 66 12.5 76 Q16 80 21.5 79.5 Q30 76 38 68 Z" fill="${f(DARK)}" ${s}/>
-  <path d="M29 58 C31 44 43 36 55 38 C68 40 72 52 66 62 C60 72 44 75 35 69 C30.5 66 28.5 62 29 58 Z" fill="${f(BLUE)}" ${s}/>
-  <path d="M42 70.5 C52 73.5 62 69 66.5 60 C69 54 68.5 48 65.5 44.5 C62 52 55 58 47 60.5 C43 62 40.5 66 42 70.5 Z" fill="${f(GOLD)}"/>
-  <g class="head"><circle cx="61.5" cy="33" r="13.4" fill="${f(BLUE)}" ${s}/>
-  <path d="M56 21.5 Q56.5 15.5 51.5 13.5 M59 20.5 Q61 14.5 57.5 11" fill="none" ${s}/>
-  <path d="M73.2 29.6 L84.5 34.2 L72.6 38.4 Q70.8 34 73.2 29.6 Z" fill="${f(GOLD)}" ${s}/>
-  <circle cx="66.4" cy="30.6" r="2.9" fill="${paint ? INK : '#8f8574'}"/>${paint ? '<circle cx="67.5" cy="29.5" r="1.05" fill="#fff"/>' : ''}</g>`; };
-const FOLDED = '<path d="M50 44 C39 43 28 51 22.5 65 C33 67.5 46 65 52 57 C55 52.5 54.5 46.5 50 44 Z"';
+const BODY = (paint) => { const f = (c) => (paint ? c : '#fffaf0'), s = paint ? line : 'stroke="#8f8574" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"', thin = s.replace(/stroke-width="[\d.]+"/, `stroke-width="${paint ? 1.5 : 1.3}"`); return `
+  <g class="legs" fill="none" stroke="${paint ? LEG : '#8f8574'}" stroke-width="2" stroke-linecap="round"><path d="M46.6 67 L45.6 79.2 M54 67 L54.6 79.2"/><path d="M40.5 80 H49.6 M50.4 80 H60.4"/></g>
+  <path d="M34.6 63.8 Q22 62.8 10.4 59.6 Q8.6 58.2 8.4 56.2 Q21 59 34 60 Z" fill="${f(GOLD)}" ${thin}/>
+  <path d="M35 55.4 Q21 54 9 50.4 Q6.4 53.4 8.4 56.8 Q21 59.6 34.4 61 Z" fill="${f(DARK)}" ${s}/>
+  <path d="M30 56 C31 45 42 38.5 53.5 39.5 C65 40.5 69.5 50 65.5 58.5 C61 67.5 46 70.5 37 65.5 C32.4 63 29.7 60 30 56 Z" fill="${f(BLUE)}" ${s}/>
+  <path d="M41.4 66.6 C50.5 69.2 60.6 65.4 64.6 57.8 C67.2 52 66.6 46.6 63.8 43 C60.8 50 54.4 55.4 46.6 57.8 C42.8 59.2 40.2 62.6 41.4 66.6 Z" fill="${f(GOLD)}"/>
+  <g class="head"><circle cx="61" cy="33.5" r="12" fill="${f(BLUE)}" ${s}/>
+  <path d="M71.5 36.6 A11 11 0 0 1 60.2 44.5 C63.6 42.6 66.6 39.8 68.4 35.8 Z" fill="${f(PALE)}"/>
+  <path d="M72.4 30.4 L86 34.7 L72.2 37.8 Q71.5 34 72.4 30.4 Z" fill="${f(GOLD)}" ${thin}/><path d="M72.4 30.4 L86 34.7 L72.1 35 Q72 32.6 72.4 30.4 Z" fill="${f(HORN)}"/>
+  ${paint ? '<circle cx="66.4" cy="31.2" r="3.9" fill="' + PALE + '"/>' : ''}<circle cx="66.4" cy="31.2" r="2.9" fill="${paint ? INK : '#8f8574'}"/>${paint ? '<circle cx="67.4" cy="30.2" r="1" fill="#fff"/>' : ''}</g>`; };
+const FOLDED = '<path d="M50 44 C39.5 43 29.5 50.5 25 63.5 C34.5 66 46 64 51.6 56.6 C54.6 52 54.2 46.4 50 44 Z"';
 // an open wing, its shoulder at 50,50: raised as drawn, turned over for the stroke down
 const WING = (c) => `<path d="M43 52 C35 38 27 24 27 8 C36 9 41 12 45 16.5 C51 20 57 30 58.5 42 C59 49 55 53 50 53 Z" fill="${c}" ${line}/><path d="M36.5 14 Q40 27 46 38 M45 17.5 Q48 28 51.5 37" fill="none" stroke="${INK}" stroke-width="1.4" stroke-linecap="round" opacity=".55"/>`;
 
