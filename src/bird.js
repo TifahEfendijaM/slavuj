@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import S from './settings.js';
 import { tag } from './paper.js';
-import { createPlumage, SHOULDER, WRIST, ARM } from './plumage.js';
+import { createPlumage, SHOULDER, WRIST, ARM, BEAK, TAIL } from './plumage.js';
 
 const k = (rate, dt) => 1 - Math.exp(-rate * dt), TAU = Math.PI * 2;
 const clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp, smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -28,6 +28,8 @@ for (const [d, o, trill] of [[0.14, 0.4], [0.14, 0.55], [0.14, 0.7], [0.32, 0.8]
 // a wing closes from its hand inwards: how far a part of it is closed that lies u of the way out (0 at the body, 1 at the hand)
 const shutting = (F, u) => smooth(F * 1.25 - 0.25 * (1 - u));
 const DOWN = 0.54;      // how much of a beat is the downstroke
+const REACH = BEAK.from + BEAK.long;      // how far the tip of the beak is ahead of the middle of the head
+const STAND = -0.38, COCK = 0.54;      // a nightingale stands upright (its lean, nose up), and carries its tail above the line of its back (how far)
 const ACTS = { back: 2.8, preen: 2.7, ruffle: 1.15, tilt: 1.8, doze: 9 };      // what it may do while it stands, and for how long
 
 export function createBird() {
@@ -45,8 +47,8 @@ export function createBird() {
   let ph = 0, amp = 0, freq = 4.8, beats = 0, burst = 4, rest = 0, sail = false, gust = 0, gustTo = 0;
   // what it is about, and what it does with its head
   let sing = 0, singT = 0, walkPh = 0, stride = 0, gait = 0, rowPh = 0, rowing = 0, tailAt = 0, breath = 0, heat = 0, rear = 0, puff = 0, fluff = 0, blinkIn = 2, blinkT = 9, flickIn = 4, hold = 1, lookY = 0, lookX = 0, lookZ = 0, act = '', actT = 0, actW = 0, side = 1, calm = 0, wait = 2;
-  const nose = spring(-0.3, 11, 0.95), arc = spring(0, 4.5, 0.9), long = spring(0, 24, 0.45), flat = spring(0, 24, 0.5), wob = spring(0, 9, 0.6), slope = spring(0, 10, 0.95);
-  const hy = spring(0, 30, 0.85), hx = spring(0, 26, 0.85), hz = spring(0, 24, 0.8), hup = spring(0, 14, 0.9), tx = spring(0.05, 17, 0.5), tz = spring(0, 9, 0.8), fan = spring(0, 13, 0.7), crest = spring(1.3, 14, 0.5);
+  const nose = spring(STAND, 11, 0.95), arc = spring(0, 4.5, 0.9), long = spring(0, 24, 0.45), flat = spring(0, 24, 0.5), wob = spring(0, 9, 0.6), slope = spring(0, 10, 0.95);
+  const hy = spring(0, 30, 0.85), hx = spring(0, 26, 0.85), hz = spring(0, 24, 0.8), hup = spring(0, 14, 0.9), tx = spring(COCK, 17, 0.5), tz = spring(0, 9, 0.8), fan = spring(0, 13, 0.7);
   const e = new THREE.Euler(), qw = new THREE.Quaternion(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), q = new THREE.Quaternion(), qb = new THREE.Quaternion(), qi = new THREE.Quaternion(), one = new THREE.Quaternion();
   const v = new THREE.Vector3(), n = new THREE.Vector3(), fw = new THREE.Vector3(), sx = new THREE.Vector3(), nl = new THREE.Vector3(), gp = new THREE.Vector3(), basis = new THREE.Matrix4();
 
@@ -148,7 +150,7 @@ export function createBird() {
         else { gy = side * 0.25; gx = 0.3; gz = 0; up = -0.045; want = 0.75; }      // nodding off
       }
       if ((blinkIn -= dt) <= 0) { blinkT = 0; blinkIn = Math.random() < 0.2 ? 0.3 : rand(1.7, 5.2); } blinkT += dt;
-      if (!feet) flickIn = Math.max(flickIn, 2); else if (landT > 1 && (flickIn -= dt) <= 0) { flickIn = Math.random() < 0.4 ? 0.28 : rand(2.6, 7); tx.v -= rand(4, 7); }
+      if (!feet) flickIn = Math.max(flickIn, 2); else if (landT > 1 && (flickIn -= dt) <= 0) { flickIn = Math.random() < 0.4 ? 0.28 : rand(2.6, 7); tx.v += rand(4, 7); }      // (it flicks its tail up)
       puff *= Math.exp(-3.5 * dt); fluff += ((perched ? Math.max(want * actW, puff * 0.7, sing * 0.2) : 0) - fluff) * k(perched ? 11 : 25, dt); p.fluff.value = fluff;
       p.shake.value = perched ? shake * 0.6 : smooth((st.speed - 17) / 15) * (0.6 + 0.4 * Math.sin(t * 9.7));
 
@@ -167,15 +169,15 @@ export function createBird() {
       // touchdown: a short give in the legs, quick down and gentle back up, as deep as the landing was hard (on a steep roof there is no room for it)
       const gu = landT / 0.2, give = perched && !swim && gu < 1 ? -clamp(0.02 + (st.landHit || 0) * 0.012, 0.02, 0.05) * (gu < 0.3 ? Math.sin((gu / 0.3) * Math.PI / 2) : 0.5 + 0.5 * Math.cos(((gu - 0.3) / 0.7) * Math.PI)) * Math.max(0, 1 - 2 * steep) : 0;
       const step = Math.sin(walkPh) * gait, hush = Math.sin(t * TAU * 13.5) * shake;
-      tilt.position.y = (arc.x * near + beat * 0.036 + give + (swim ? Math.sin(t * 2.4) * 0.02 : 0) + Math.abs(step) * 0.018 + (perched ? note * 0.012 : 0)) * SC;
+      tilt.position.y = (arc.x * near + beat * 0.036 + give + (swim ? Math.sin(t * 2.4) * 0.02 - 0.03 : 0) + Math.abs(step) * 0.018 + (perched ? note * 0.012 : 0)) * SC;
       // on a slope it stands along with it, half upright
       const came = landT < 0.3 ? 30 : 0; slope.to(feet ? clamp(Math.atan2(-nl.z, nl.y), -clamp(fall, 0, 0.75), 0.75) : 0, dt, came || 10);
-      nose.to(perched ? (swim ? -0.2 : -0.3 - (slope.x > 0 ? 0.8 : 0.3) * slope.x) - 0.08 * sing + 0.12 * wk : -0.1 - (0.72 * fl + 0.25 * slow) * lerp(0.6, 1, near), dt, came || 11);
+      nose.to(perched ? (swim ? -0.2 : STAND - (slope.x > 0 ? 0.8 : 0.3) * slope.x) - 0.08 * sing + 0.12 * wk : -0.1 - (0.72 * fl + 0.25 * slow) * lerp(0.6, 1, near), dt, came || 11);
       const sink = Math.max(0, -pitch); dip += (0.45 * sink - dip) * k(6, dt);      // going down, it tips over a moment later than its path does, and not as far: whoever follows it sees its back, not its underside
       let X = nose.x + Math.min(0.55 * sink, dip) - sink - Math.sin(swing) * flap * 0.055 + Math.sin(walkPh * 2) * 0.03 * gait, more = 0;
       if (feet) {      // facing up a steep roof, it rears up as far as its breast and its beak need to be clear of it (facing down, it bows for its rump)
         const D = (tilt.position.y / SC - gp.y) * nl.y - gp.z * nl.z - 0.03, c = Math.cos(root.rotation.x), s = Math.sin(root.rotation.x);
-        more = Math.min(0, clearing(X, -0.2, 0.26, D + 0.02, nl.y, nl.z), clearing(X, 0.17, 0.3, D + (0.305 * s - 0.012 * c) * nl.y + (0.305 * c + 0.012 * s) * nl.z, nl.y, nl.z)) || Math.max(0, clearing(X, -0.19, -0.17, D + 0.02, nl.y, nl.z));
+        more = Math.min(0, clearing(X, -0.18, 0.24, D + 0.02, nl.y, nl.z), clearing(X, p.HEAD.y, p.HEAD.z, D + (REACH * s - 0.017 * c) * nl.y + (REACH * c + 0.017 * s) * nl.z, nl.y, nl.z)) || Math.max(0, clearing(X, -0.16, -0.17, D + 0.02, nl.y, nl.z));
       }
       rear += (clamp(more, -0.8, 0.5) - rear) * k(35, dt); X += rear;
       tilt.rotation.set(X, turnBy + step * 0.06, wob.x * 0.05 - step * 0.07 + hush * 0.1);
@@ -209,12 +211,12 @@ export function createBird() {
       let must = -9;      // (the least it has to be raised: how far up the ground goes behind it)
       if (back && !gone) { nl.copy(back.n); if (nl.y < 0.3) nl.copy(UP); nl.applyQuaternion(qi); gp.copy(back.p).sub(root.position).applyQuaternion(qi).divideScalar(SC); }      // (from here on: the ground under its tail)
       if (low) {
-        const cx = Math.cos(X), si = Math.sin(X), h = -gp.x * nl.x + (0.062 * cx + 0.36 * si + tilt.position.y / SC - gp.y) * nl.y + (0.062 * si - 0.36 * cx - gp.z) * nl.z - Math.abs(nl.x) * 0.12;      // how high the root of the tail is over the ground
-        must = Math.atan2(nl.z, nl.y) + Math.asin(clamp((0.06 - h) / (0.335 * Math.hypot(nl.y, nl.z)), -1, 1));
+        const cx = Math.cos(X), si = Math.sin(X), h = -gp.x * nl.x + (TAIL.y * cx - TAIL.z * si + tilt.position.y / SC - gp.y) * nl.y + (TAIL.y * si + TAIL.z * cx - gp.z) * nl.z - Math.abs(nl.x) * 0.12;      // how high the root of the tail is over the ground
+        must = Math.atan2(nl.z, nl.y) + Math.asin(clamp((0.06 - h) / ((TAIL.long + 0.01) * Math.hypot(nl.y, nl.z)), -1, 1));
       }
       cocked = !!feet && must > (cocked ? 0.04 : 0.14);      // facing down a roof it holds it right up, like a wren
       fan.to(swim ? 0.25 : perched ? 0.5 * (1 - smooth(landT / 0.5)) + 0.013 * Math.abs(tx.v) + 0.1 * sing + (cocked ? 0.08 : 0) : dive ? 0 : clamp(Math.max(fl, Math.abs(turn) * 0.85, slow * 0.5, st.power ? 0.3 : sailing ? 0.3 : 0.12), 0, 1), dt);
-      tx.to(perched ? (swim ? 0.12 : cocked ? 1.1 - X : -0.05 + 0.1 * wk) - 0.12 * note : (dive ? 0.02 : -0.2) + fl * lerp(0.75, -0.25, near) + Math.sin(swing) * flap * 0.08, dt);
+      tx.to(perched ? (swim ? 0.12 : cocked ? 1.1 - X : COCK + 0.1 * wk - 0.16 * sing) - 0.12 * note : (dive ? 0.02 : -0.2) + fl * lerp(0.75, -0.25, near) + Math.sin(swing) * flap * 0.08, dt);
       tz.to(perched ? step * 0.12 : -turn * 0.5 - wob.x * 0.2, dt);
       const raised = Math.max(tx.x, must - X), tail = tailAt = perched ? tailAt + clamp(raised - tailAt, -7 * dt, 7 * dt) : raised;      // (over a ledge the ground behind it changes at once, its tail does not)
       p.tail.rotation.set(tail, perched ? 0 : turn * 0.12, tz.x + hush * 0.2);
@@ -225,13 +227,10 @@ export function createBird() {
       hy.to(gy, dt, 30 * pace); hx.to(gx, dt, 26 * pace); hz.to(gz, dt, 24 * pace); hup.to(up, dt);
       const Y = hy.x + hush * 0.22, sy = Math.sin(Y);
       p.head.quaternion.setFromEuler(e.set(root.rotation.x, 0, root.rotation.z, 'YXZ')).multiply(tilt.quaternion).invert().multiply(q2.setFromEuler(e.set(hx.x + 0.05 * nod, Y, hz.x + hush * 0.12, 'YXZ')));
-      const over = lifted * actW * 0.05; p.head.position.set(-0.045 * sy + over * 1.6, p.HEAD.y + hup.x - beat * 0.03 - give * 0.5 - 0.012 * fluff + 0.012 * note, p.HEAD.z - 0.035 * Math.abs(sy) - (dive ? 0.02 : 0) + 0.03 * nod - Math.abs(over)); p.neck.position.copy(p.head.position);      // (turned aside, it draws its beak in a little)
+      const over = lifted * actW * 0.05; p.head.position.set(-0.036 * sy + over * 1.6, p.HEAD.y + hup.x - beat * 0.03 - give * 0.5 - 0.012 * fluff + 0.012 * note, p.HEAD.z - 0.028 * Math.abs(sy) - (dive ? 0.02 : 0) + 0.03 * nod - Math.abs(over)); p.neck.position.copy(p.head.position);      // (turned aside, it draws its beak in a little)
       p.jaw.rotation.x = sing * (0.08 + 0.66 * note) + jaw * actW; p.throat.scale.setScalar(1 + sing * (0.1 + 0.22 * note));
       const blink = blinkT < 0.07 ? blinkT / 0.07 : blinkT < 0.1 ? 1 : Math.max(0, 1 - (blinkT - 0.1) / 0.1), lid = Math.max(blink, 0.56 * sing, act === 'ruffle' ? 0.8 * actW * shake : act === 'doze' ? smooth(actT / 1.6) * actW : act === 'preen' ? 0.35 * actW : 0);
       for (let i = 0; i < 2; i++) p.eyes[i].scale.set(1, Math.max(0.02, lid), Math.min(1, lid * 5 + 0.05));
-      crest.to(perched ? 1.18 + 0.25 * sing + 0.3 * fluff + (landT < 0.5 ? 0.25 : 0) : dive ? 0.14 : 1.15 - 0.55 * clamp((st.speed - 14) / 14, 0, 1) + 0.2 * fl, dt);
-      const laid = clamp((1.1 - crest.x) / 0.8, 0, 1);      // (laid back by the wind, its side feathers close up against the tall one, along the skull)
-      for (let i = 0; i < 3; i++) { const s = i === 1 ? 1 : i ? -1 : 0; p.crest[i].rotation.set(crest.x + (perched ? 0 : 0.04 * Math.sin(t * 23 + i * 2) * clamp(st.speed / 14, 0, 1.4)) - (i ? 0.08 : 0), -s * (0.42 - 0.5 * laid), s * (0.3 - 0.75 * laid)); }
 
       // ---- the feet: when standing, each leg reaches from its hip to the spot on the ground under it and the
       // toes lie flat on that surface, whatever its slope ----

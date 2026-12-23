@@ -191,7 +191,7 @@ export class Flight {
     }
   }
 
-  // is there room above this spot for the bird's body and its crest? (not under an overhanging roof or a ledge)
+  // is there room above this spot for the bird's body and its head? (not under an overhanging roof or a ledge)
   roomAt(point) { _o.copy(point); _o.y += 0.03; return !this.cast(_o, UP, 0.56 * S.bird.scale + this.perchH); }
   land(hit) {
     if (!this.roomAt(hit.point) || this.wallPush(hit.point) === false) return false;          // no room (above it, or for its body beside a wall): it does not land here
