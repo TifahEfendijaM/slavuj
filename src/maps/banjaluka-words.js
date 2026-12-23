@@ -30,7 +30,7 @@ export const WORDS = {
   reflektor:   { word: 'reflektor',   en: 'spotlight',              prompt: 'Bright stage lamps shine down from the wooden truss over the musicians. Which word is it?', choices: ['prozor', 'reflektor', 'semafor'] },
 
   // Zone 3: Ferhadija, Banski Dvor & Trg Krajine (13)
-  dvor:        { word: 'dvor',        en: 'palace / court',         prompt: 'Grand cream-and-ochre Banski dvor is Banja Luka\'s cultural palace. Which word is it?',     choices: ['koliba', 'vikendica', 'dvor'] },
+  dvor:        { word: 'dvor',        en: 'palace / court',         prompt: 'This grand cream-and-ochre building is Banja Luka\'s cultural centre. Which word is it?',   choices: ['koliba', 'vikendica', 'dvor'] },
   stub:        { word: 'stub',        en: 'column / pillar',        prompt: 'Tall fluted white stone shafts hold up the grand palace facade. Which word is it?',         choices: ['stub', 'dimnjak', 'grana'] },
   arkada:      { word: 'arkada',      en: 'arcade / arched gallery', prompt: 'A neat row of rounded stone arches frames the civic courtyard. Which word is it?',         choices: ['prolaz', 'arkada', 'krov'] },
   fontana:     { word: 'fontana',     en: 'fountain',               prompt: 'Sparkling jets of water dance in this sculpted stone basin on the square. Which word is it?', choices: ['bazen', 'bunar', 'fontana'] },
@@ -84,7 +84,7 @@ export const WORDS = {
   kos:         { word: 'koš',         en: 'basketball hoop',        prompt: 'A white backboard with an orange rim and net waits above the court. Which word is it?',     choices: ['gol', 'mreža', 'koš'] },
   klackalica:  { word: 'klackalica',  en: 'seesaw',                 prompt: 'A balanced wooden plank tips up and down on the park playground. Which word is it?',        choices: ['klackalica', 'ljuljačka', 'tobogan'] },
   pjescanik:   { word: 'pješčanik',   en: 'sandbox',                prompt: 'A square timber frame full of soft sand lets little children dig and build. Which word is it?', choices: ['bazen', 'pješčanik', 'vrt'] },
-  kolica:      { word: 'kolica',      en: 'stroller / buggy',       prompt: 'A parent pushes a wheeled baby carriage peacefully along the shady avenue. Which word is it?', choices: ['auto', 'camac', 'kolica'] },
+  kolica:      { word: 'kolica',      en: 'stroller / buggy',       prompt: 'A parent pushes a wheeled baby carriage peacefully along the shady avenue. Which word is it?', choices: ['auto', 'čamac', 'kolica'] },
   fotograf:    { word: 'fotograf',    en: 'photographer',           prompt: 'Who holds up a camera to capture Kastel and the emerald Vrbas?',                            choices: ['fotograf', 'vozač', 'mlinar'] },
   crtati:      { word: 'crtati',      en: 'to draw / sketch',       prompt: 'What is the young artist doing with a pencil and sketchbook in the park?',                  choices: ['čitati', 'crtati', 'pjevati'] },
   sedam:       { word: 'sedam',       en: 'seven',                  prompt: 'How many tall shady chestnut trees stand in a neat row along the grand avenue?',            choices: ['pet', 'šest', 'sedam'] },

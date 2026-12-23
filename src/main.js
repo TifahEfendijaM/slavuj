@@ -3,7 +3,7 @@ import S from './settings.js';
 import { shared, setResolution, tags, tag, SUN_DIR, paintGeo, washMat, addHull } from './paper.js';
 import { BANK } from './world.js';
 import M from './maps/current.js';
-import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, progress } from './maps/index.js';
+import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, progress, answered } from './maps/index.js';
 import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
@@ -105,21 +105,24 @@ const RENAMED = { asikovanje: 'ljubav' };      // words renamed since a save was
 const validOrbIds = new Set(world.orbs.map((o) => o.id));
 const tidy = (list) => [...new Set((list || []).map((id) => RENAMED[id] || id).filter((id) => validOrbIds.has(id)))];
 save.done = tidy(save.done);
-// the words learned by answering (a save from before this list: all of its words, unless it was skipped to the finale);
-// only these earn XP on the platform (src/platform.js)
-save.learned = tidy(save.learned ?? (save.skipped ? [] : save.done));
-// tell: the player's account hears of it too. The town may be open a second time, in another tab, with more learned there since
-// this one was opened: that is kept as well (unless only one of the two was started over, or skipped to the finale)
-function store(tell = true, alone = fresh) {
-  const had = alone ? {} : progress(M.id), both = !had.restarted === !save.restarted && !had.skipped === !save.skipped, all = (k) => tidy([...(had[k] || []), ...save[k]]);
-  const kept = keep(KEY, JSON.stringify(both ? { ...save, done: all('done'), learned: all('learned'), finale: save.finale || !!had.finale } : save)); return kept;      // (the account is told on easybosnian only: that build and its src/platform.js are on `dev`)
+// the words learned by answering: only these earn XP on the platform (src/platform.js)
+save.learned = tidy(answered(save));
+// the town may be open a second time, in another tab, with more learned there since this one was opened: that is never lost
+const stored = () => (fresh ? {} : progress(M.id)), allLearned = () => tidy([...answered(stored()), ...save.learned]);
+// tell: the player's account hears of it too. What the other tab has comes in as well: all of it, or, if only one of the two was
+// started over or skipped to the finale, the words learned there by answering (into a town that was started over here only those it
+// did not know by then). alone: they are only noted as learned
+function store(tell = true, alone = false) {
+  const had = alone ? {} : stored(), alike = !had.restarted === !save.restarted && !had.skipped === !save.skipped, there = tidy(answered(had));
+  const more = alike ? had.done || [] : save.restarted ? there.filter((id) => !save.learned.includes(id)) : there;
+  const kept = keep(KEY, JSON.stringify({ ...save, over: had.over, done: tidy([...more, ...save.done]), learned: allLearned(), finale: save.finale || (alike && !!had.finale) })); return kept;      // (the account is told on easybosnian only: that build and its src/platform.js are on `dev`)
 }
 if (save.finale) markFinished(M.id);      // (a map finished before this mark existed)
 const painting = new Set();
 // journal photos: one frame grabbed from each word's own colouring scene, stored beside the save
 const PICS = picsKey(M.id);
-// photos from a full play-through that ship with the game: shown for any word whose scene the player
-// skipped or never saw (skip to the finale). The player's own photo always wins.
+// the photos that ship with the game (taken with photos() in src/devcheck.js): shown for any word whose scene the player
+// skipped or never saw (skip to the finale). The player's own photo wins, but not for the finale's word (picOf, below).
 const BUNDLED = (() => {
   const root = import.meta.glob('../assets/photos/*.jpg', { eager: true, query: '?url', import: 'default' });
   const sub = import.meta.glob('../assets/photos/*/*.jpg', { eager: true, query: '?url', import: 'default' });
@@ -149,6 +152,8 @@ const paint = (name, instant) => { const t = tag(name); t.painted = true; if (in
 // (how they look, and the golden lily, the landing ring, the bird's shadow and all the drops and feathers: src/fx.js)
 const effects = createEffects({ scene, camera, flight, bird, orbHere });
 const orbs = world.orbs.map((def) => ({ def, id: def.id, w: WORDS[def.id], vis: effects.orb(def), alive: false, done: save.done.includes(def.id), struck: new Set(), grow: 0 }));
+// the answers stand in a new order at every visit (in many of the word lists the right one comes first)
+for (const { w: { choices: c } } of orbs) for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
 const byId = Object.fromEntries(orbs.map((o) => [o.id, o])); effects.orbs = orbs;
 // people and animals face somewhere: their scenes are filmed from in front of them (the way they face, averaged for a group)
 for (const o of orbs) if (o.def.front === undefined) {
@@ -259,12 +264,13 @@ function begin() {
 $('start').addEventListener('click', (e) => { const b = e.target.closest('a, button'); if (!b || b.classList.contains('go')) begin(); });
 function reload() { if (!fresh) return location.reload(); params.delete('fresh'); const q = params.toString(); location.href = location.pathname + (q ? '?' + q : ''); }
 // starting over: the town is empty again. What was learned here by answering stays noted beside it, or a signed-in player's
-// account would fill it in again at once (src/platform.js)
+// account would fill it in again at once (src/platform.js), and so does that it was begun: such a town never locks again.
+// over: the account has not been heard since
 function restartLevel() {
-  try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
-  if (save.learned.length) keep(KEY, JSON.stringify({ done: [], finale: false, learned: save.learned, restarted: true })); reload();
+  const known = allLearned(); try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
+  save = { done: [], finale: false, learned: known, restarted: true, over: true }; keep(KEY, JSON.stringify(save)); reload();      // (what is still learned here until the new page comes goes into the empty town)
 }
-// skip to the finale (for players too): everything coloured and every word collected, only the fleur-de-lis and the finale left
+// skip to the finale (for players too): every word collected and coloured, only the fleur-de-lis and the finale left
 function skipToFinale() {
   save = { done: orbs.map((o) => o.id), finale: false, skipped: true, learned: save.learned }; if (store(true, true)) return reload();
   // (a browser that keeps nothing has nothing to load again: the town is coloured as it stands)

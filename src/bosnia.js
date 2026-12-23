@@ -100,7 +100,8 @@ export function showBosnia() {
   const last = towns.find((t) => t.m.id === mem.last && t.open), todo = (list) => list.find((t) => t.open && !t.done);
   const begun = [...towns].reverse().find((t) => t.open && !t.done && t.words > 0), next = last ? (last.done ? todo([...towns.slice(last.i + 1), ...towns]) : last) : begun || todo(towns);
   // under the title: what the game is about, and later what the player has made of it
-  const sum = towns.reduce((s, t) => s + t.words, 0), ended = towns.filter((t) => t.done).length, said = ended === towns.length ? 'The whole map is painted. Bravo!' : ended ? `${sum} words · ${ended} of ${towns.length} towns finished` : sum ? `${sum} ${sum === 1 ? 'word' : 'words'} learned, and the map takes colour` : 'Learn a word, paint a piece of the map.';
+  const sum = towns.reduce((s, t) => s + t.words, 0), ended = towns.filter((t) => t.done).length, got = `${sum} ${sum === 1 ? 'word' : 'words'}`;
+  const said = ended === towns.length ? 'The whole map is painted. Bravo!' : ended ? `${got} · ${ended} of ${towns.length} towns finished` : sum ? `${got} learned, and the map takes colour` : 'Learn a word, paint a piece of the map.';
   let now = next || last || towns.find((t) => t.open) || towns[0], cam = null, ground = null, dots = [], going = false, live = true;
   // straight back from a town: the bird comes home to it, and what was learned there is painted before the player's eyes
   const home = out && last, was = home ? mem.seen?.[last.m.id] ?? 0 : 0; let grown = home && last.part > was + 0.002 ? last : null;
@@ -177,7 +178,10 @@ export function showBosnia() {
     let [, , w, h] = sheet, pad = short ? 8 : 30, u = Math.min((w - 2 * pad - (tall || short ? 0 : 26)) / bw, (h - 2 * pad) / bh);
     const pan = short || u * PIN < 0.47; if (pan) u = short ? 0.66 : 0.6;      // (a pin is never smaller than a fingertip, 44 px: where the whole country does not fit, the map is dragged)
     const room = [0, short ? c.left - 8 : w];
-    if (pan) { const ww = Math.max(w, (bw + 70) * u + (w - room[1])), hh = Math.max(h, (bh + 60) * u); cam = { u, w: ww, h: hh, x: box.x0 - 30, y: box.y0 - 30, bleed: true, pan }; if (hh === h) cam.y -= (h / u - bh - 60) / 2; if (ww === w) cam.x -= (w / u - bw - 60) / 2; }
+    if (pan) {
+      const ww = Math.max(w, (bw + 70) * u + (w - room[1])), hh = Math.max(h, (bh + 60) * u), gap = room[1] - (bw + 60) * u; cam = { u, w: ww, h: hh, x: box.x0 - 30, y: box.y0 - 30, bleed: true, pan }; if (hh === h) cam.y -= (h / u - bh - 60) / 2;
+      if (ww === w) cam.x -= Math.max(gap / 2, short ? Math.min(gap * 0.9, head.right + 8 - 30 * u) : 0) / u;      // (in the middle of what the card leaves free, or nearer to the card, out from under the title)
+    }
     else { const sx = w / u - bw, sy = h / u - bh; cam = { u, w, h, x: box.x0 - sx * (tall ? 0.5 : 0.62), y: box.y0 - sy / 2, bleed: false, pan: false }; }
     cam.k = Math.min(u, 1.06) * PIN * (u > 0.8 && PIN === 1 ? 0.9 : 1); cam.mid = [(room[0] + room[1]) / 2, h / 2 + 14]; cam.px = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(7e6 / (cam.w * cam.h)));
     el.classList.toggle('pan', pan); view.style.cssText = `left:${sheet[0]}px;top:${sheet[1]}px;width:${w}px;height:${h}px`; world.style.cssText = `width:${cam.w}px;height:${cam.h}px;--u:${u};--k:${cam.k}`;
@@ -234,8 +238,12 @@ export function showBosnia() {
   }
 
   // ---------- hands ----------
+  let first = { at: -1e6 };      // (the press that chose a town)
   pins.forEach((b, i) => { const t = towns[i];
-    on(b, 'click', () => { if (t === now) leave(); else choose(t, false); });
+    on(b, 'click', (e) => {      // (the second press of a double one is meant for the same town, though the map may have moved another one under the hand by then)
+      const twice = e.timeStamp - first.at < 450 && e.clientX > 0 && Math.hypot(e.clientX - first.x, e.clientY - first.y) < 20;
+      if (t === now || twice) leave(); else { first = { at: e.timeStamp, x: e.clientX, y: e.clientY }; choose(t, false); }
+    });
     on(b, 'pointerenter', (e) => { if (e.pointerType === 'mouse') bird.look(px(t)[0]); }); });
   for (const [b, d] of [['.bprev', -1], ['.bnext', 1]]) on(q(b), 'click', (e) => { walk(d); if (e.detail) fly.focus({ preventScroll: true }); });      // (clicked with the mouse: Enter then flies there, as the big button says)
   on(fly, 'click', leave);
@@ -250,9 +258,12 @@ export function showBosnia() {
   // where the map is larger than its window a mouse can drag it too (a finger does that by itself)
   let drag = null;
   on(view, 'pointerdown', (e) => { if (cam.pan && e.pointerType === 'mouse' && e.button === 0) drag = { x: e.clientX, y: e.clientY, l: view.scrollLeft, t: view.scrollTop, far: false }; });
-  on(window, 'pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.far && Math.hypot(dx, dy) < 6) return; drag.far = true; el.classList.add('drag'); view.scrollLeft = drag.l - dx; view.scrollTop = drag.t - dy; });
+  on(window, 'pointermove', (e) => {
+    if (!drag || drag.off || e.pointerType !== 'mouse') return; if (e.buttons === 0) { drag.off = true; el.classList.remove('drag'); return; }      // (let go where the page could not hear it, as over the browser's own menu)
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.far && Math.hypot(dx, dy) < 6) return; drag.far = true; el.classList.add('drag'); view.scrollLeft = drag.l - dx; view.scrollTop = drag.t - dy;
+  });
   on(window, 'pointerup', () => { el.classList.remove('drag'); if (drag?.far) setTimeout(() => { drag = null; }); else drag = null; });
-  on(view, 'click', (e) => { if (drag?.far) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
+  on(view, 'click', (e) => { if (drag?.far && (e.detail || !drag.off)) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });      // (no detail: a key was pressed, long after a drag that was let go unheard)
   // back from a town with the browser's back button: the page is as it was left, so it is made anew (more words may be learned by now)
   on(window, 'pagehide', () => { q('.bwipe').classList.remove('on'); });
   on(window, 'pageshow', (e) => { if (!e.persisted) return; live = false; bird.gone(); for (const id of [start, later, rt]) clearTimeout(id); off.abort(); el.remove(); showBosnia(); });

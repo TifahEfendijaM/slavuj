@@ -64,7 +64,8 @@
 #bosnia .land .bturn { animation: bland .4s var(--out); } @keyframes bland { from { translate: 0 0; } 30% { translate: 0 3px; scale: 1.05 .93; } }
 
 /* ---- the title ---- */
-#bosnia .bside { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 0; bottom: 0; width: var(--side); display: flex; flex-direction: column; justify-content: center; gap: 26px; z-index: 6; } #bosnia .bunder { margin-top: -12px; } #bosnia.tall .bunder, #bosnia.short .bunder { margin-top: 0; }
+#bosnia .bside { position: absolute; right: max(26px, env(safe-area-inset-right)); top: 0; bottom: 0; width: var(--side); display: flex; flex-direction: column; justify-content: center; gap: 26px; z-index: 6; pointer-events: none; } #bosnia .bside > * { pointer-events: auto; }      /* (it may lie over the map, .tall: a tap or a drag beside the title and the card is meant for the map) */
+#bosnia .bunder { margin-top: -12px; } #bosnia.tall .bunder, #bosnia.short .bunder { margin-top: 0; }
 #bosnia h1 { position: relative; display: inline-block; font-family: 'Caveat', cursive; font-size: clamp(66px, 7vw, 112px); line-height: .82; color: var(--blue); } #bosnia h1 > span { position: relative; display: block; }
 #bosnia .bsketch { position: absolute; width: .6em; height: .6em; right: -.24em; top: -.225em; overflow: visible; }      /* (the bird is the dot of the j) */
 #bosnia .bsub { font-size: clamp(17px, 1.45vw, 22px); line-height: 1.2; margin-top: 10px; opacity: .85; } #bosnia .bhead { padding-left: clamp(24px, 3vw, 44px); }

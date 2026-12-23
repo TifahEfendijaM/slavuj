@@ -33,6 +33,8 @@ export const saveKey = (id) => `slavuj-${id}-${SAVE_VER[id] || 1}` + slot;      
 export const MAP_ID = MAPS.some((m) => m.id === params.get('map') && !m.soon) ? params.get('map') : null;
 
 export function progress(id) { try { return JSON.parse(localStorage.getItem(saveKey(id)) || '{}') || {}; } catch (e) { return {}; } }
+// the words of a save that were learned by answering (a save from before this list: all of its words, unless it was skipped to the finale)
+export const answered = (p) => p.learned ?? (p.skipped ? [] : p.done || []);
 // Everything the game keeps goes through here. A browser gives a whole site about five million characters, and the player's own
 // journal photos take over a million in every town. A word that was learned must never be lost because of them, and the site
 // around the game needs room too: all photos together may take so much, then those of the other towns go (every word has a

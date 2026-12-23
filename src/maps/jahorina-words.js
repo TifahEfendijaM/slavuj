@@ -83,7 +83,7 @@ export const WORDS = {
   vrana:     { word: 'vrana',      en: 'crow',                  prompt: 'This glossy black bird perches on the snowy wooden fence. Which word is it?',  choices: ['slavuj', 'vrana', 'golub'] },
 
   // Zone 7: Ogorjelica Summit, Rajska dolina & Finale (7 + zima)
-  dolina:    { word: 'dolina',     en: 'valley',                prompt: 'Rajska dolina opens wide below the snowy mountain slopes. Which word is it?',  choices: ['brdo', 'planina', 'dolina'] },
+  dolina:    { word: 'dolina',     en: 'valley',                prompt: 'It opens wide below the snowy mountain slopes. Which word is it?',             choices: ['brdo', 'planina', 'dolina'] },
   greben:    { word: 'greben',     en: 'mountain ridge',        prompt: 'This long rocky snow-crest runs along the top of Jahorina. Which word is it?', choices: ['greben', 'obala', 'trg'] },
   magla:     { word: 'magla',      en: 'fog / mist',            prompt: 'A pale soft cloud layer drifts low across the valley floor. Which word is it?', choices: ['dim', 'magla', 'kiša'] },
   vjetar:    { word: 'vjetar',     en: 'wind',                  prompt: 'What makes the orange windsock and ridge banners stream straight out?',        choices: ['sunce', 'mraz', 'vjetar'] },
