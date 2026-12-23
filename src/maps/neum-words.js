@@ -25,7 +25,7 @@ export const WORDS = {
   peskir:      { word: 'peškir',      en: 'beach towel',             prompt: 'Colourful striped cloth mats are spread neatly across the sunny shore. Which word is it?', choices: ['šešir', 'kofer', 'peškir'] },
   lezaljka:    { word: 'ležaljka',    en: 'sun lounger',             prompt: 'Wooden reclining deckchairs face the sparkling water on the beach. Which word is it?', choices: ['ležaljka', 'klupa', 'stolica'] },
   dvorac:      { word: 'dvorac',      en: 'sandcastle / castle',     prompt: 'Children sculpted tiny towers and walls out of damp sand by the tide. Which word is it?', choices: ['koliba', 'dvorac', 'mlin'] },
-  lopatica:    { word: 'lopatica',    en: 'beach spade',             prompt: 'A bright little plastic shovel stands beside a yellow bucket near the sandcastle. Which word is it?',  choices: ['kašika', 'sjekira', 'lopatica'] },
+  lopatica:    { word: 'lopatica',    en: 'beach spade',             prompt: 'A bright little plastic shovel stands in the sand beside a bucket, near the sandcastle. Which word is it?',  choices: ['kašika', 'sjekira', 'lopatica'] },
   dusek:       { word: 'dušek',       en: 'air mattress / float',    prompt: 'An inflatable striped pad bobs lazily on the turquoise shallows. Which word is it?',   choices: ['dušek', 'šešir', 'kišobran'] },
   kolut:       { word: 'kolut',       en: 'swim ring',               prompt: 'This bright round inflatable hoop helps young swimmers float safely. Which word is it?', choices: ['točak', 'kolut', 'lopta'] },
   papuce:      { word: 'papuče',      en: 'flip-flops / sandals',    prompt: 'Light open beach footwear waits neatly beside the striped towel. Which word is it?',   choices: ['čizme', 'klizaljke', 'papuče'] },
