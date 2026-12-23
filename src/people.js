@@ -219,7 +219,10 @@ export function createPeople(scene, world, R) {
     const head = grp(torso, 0, 0.85, 0.01); P(G.head, skin, head, 0, 0, 0);
     if (sc < 1) head.scale.setScalar(1.25);                       // children: a bigger head
     const useScarf = o.scarfChoice !== undefined ? o.scarfChoice === 'yes' : (o.woman && (o.scarf || R() < 0.5) && o.kind !== 'girl' && sc >= 1);
-    if (o.fes) painter('fes', pos, undefined, false, o.fesAt)(G.fes, '#b3312c', head, 0, 0.15, 0, '#8f2420'); else if (o.robe) P(G.cap, '#f3efe6', head, 0, 0.02, 0);
+    if (o.fes) {      // (a fes is known by its black tassel: from the middle of its top over the edge and down the side, where the one who looks at his face sees it)
+      const FP = painter('fes', pos, undefined, false, o.fesAt); FP(G.fes, '#b3312c', head, 0, 0.15, 0, '#8f2420');
+      FP.weld(head, part(G.ball, '#26211e', 0, 0.227, 0, 0.013), bar([0, 0.221, 0], [0.066, 0.221, 0.066], 0.0045, '#26211e'), bar([0.066, 0.221, 0.066], [0.086, 0.158, 0.086], 0.0045, '#26211e'), part(G.cone, '#26211e', 0.086, 0.1275, 0.086, 0.38));
+    } else if (o.robe) P(G.cap, '#f3efe6', head, 0, 0.02, 0);
     else if (o.helmetTag) {
       const HP = painter(o.helmetTag, pos, undefined, false, o.helmetAt);
       const hm = HP(G.cap, o.helmetCol || '#2b5ea8', head, 0, 0.025, -0.005, o.helmetBleed || '#1d4078'); hm.scale.set(1.16, 1.15, 1.16);
@@ -381,6 +384,12 @@ export function createPeople(scene, world, R) {
       const KP = painter('kukuruz', pos);
       const corn = KP(G.ball, '#f0be2d', arms[0].el, 0, -0.34, 0.03, '#d49a1a'); corn.scale.set(0.042, 0.025, 0.042);
     }
+    if (o.kind === 'sarFeed') {      // what she feeds them with: a cup of corn in one hand, a few kernels on the palm of the other (the corn is coloured by its own word, as the seller's is)
+      const KP = painter('kukuruz', pos, undefined, true);
+      P.weld(arms[1].el, part(G.fes, '#f2ece0', 0, -0.35, 0.05, [0.62, 0.85, 0.62], [1.05 + Math.PI, 0, 0], '#cfc6b0'));
+      KP.weld(arms[1].el, part(G.ball, '#f4c634', 0, -0.325, 0.096, [0.05, 0.026, 0.05], [1.05, 0, 0], '#c8900f'));
+      KP.weld(arms[0].el, [[0, 0], [0.03, 0.02], [-0.03, 0.015], [0.005, -0.03]].map(([x, y]) => part(G.bloom, '#f4c634', x, -0.345 + y, 0.045, 0.28, undefined, '#c8900f')));
+    }
     if (o.kind === 'sarSweep') {      // a broom in both hands: it swings from its upper end
       const br = p.broom = grp(root, 0, 1.3, 0.2);
       P.weld(br, bar([0, 0.05, 0], [0, -1.2, 0], 0.017, '#8c6a42', '#5d4529'), part(G.seat, '#8c4a2c', 0, -1.17, 0, [0.045, 0.07, 0.045]), part(small.BRISTLES, '#c9a252', 0, -1.3, 0, [0.42, 0.07, 0.24], [Math.PI / 2, 0, 0], '#9c7834'));
@@ -401,7 +410,9 @@ export function createPeople(scene, world, R) {
     if (o.kind === 'sarWaiter') {      // the tray on his open hand, level, the pot and a cup on it
       const tr = p.tray = grp(torso, -0.32, 0.62, 0.24);
       P.weld(tr, part(G.seat, '#c48d56', 0, 0, 0, [0.15, 0.016, 0.15], undefined, '#9a6838'), part(G.seat, '#f8f4ea', -0.07, 0.03, 0.04, [0.03, 0.045, 0.03], [Math.PI, 0, 0], '#d2cbb8'));
-      painter('dzezva', pos).weld(tr, part(G.fes, '#c97848', 0.02, 0.05, -0.01, [0.45, 0.62, 0.45], undefined, '#99522c'), bar([0.05, 0.07, -0.01], [0.18, 0.1, -0.01], 0.008, '#99522c'));
+      if (o.pot) painter('dzezva', pos)(o.pot, '#c97848', tr, 0.03, 0.008, -0.02, '#99522c').scale.setScalar(0.62);      // (the town's own drawing of the pot)
+      else painter('dzezva', pos).weld(tr, part(G.fes, '#c97848', 0.02, 0.05, -0.01, [0.45, 0.62, 0.45], undefined, '#99522c'), bar([0.05, 0.07, -0.01], [0.18, 0.1, -0.01], 0.008, '#99522c'));
+      P.weld(torso, part(G.torso, '#2b2b31', 0, 0, 0, [1.07, 0.84, 0.79], undefined, '#151518'), part(G.cone, '#f6f1e6', 0, 0.475, 0.145, [1.3, 1.35, 0.12], [0, 0, Math.PI], '#d6cfbf'), [-1, 1].map((s) => part(G.box, '#1b1b1f', s * 0.03, 0.602, 0.13, [0.055, 0.04, 0.022], [0, 0, s * 0.4], '#0c0c0e')));      // (a waiter's black waistcoat over his white shirt, and his bow tie)
       if (o.loop) p.loopPts = o.loop.map(([x, z]) => new THREE.Vector3(x, o.y, z));
     }
     if (o.kind === 'sarChestnutSell') {
@@ -415,31 +426,38 @@ export function createPeople(scene, world, R) {
       const cn = P(G.cone, '#d9c8a6', arms[1].el, 0, -0.32, 0.02, '#b8a580'); cn.scale.setScalar(0.85); cn.rotation.x = Math.PI;
       const KP = painter('kesteni', pos);
       const nuts = KP(G.ball, '#5c3422', arms[1].el, 0, -0.37, 0.02, '#3d2014'); nuts.scale.set(0.04, 0.028, 0.04);
-      const coin = P(G.disc, '#e0b84a', arms[0].el, 0, -0.31, 0.03, '#b58d28'); coin.scale.set(0.022, 0.022, 0.006);
+      const coin = P(G.disc, '#e0b84a', arms[0].el, 0, -0.31, 0.03, '#b58d28'); coin.scale.set(0.034, 0.034, 0.008);
     }
     if (o.kind === 'sarUmbrellaWait') {
       // closed umbrella hanging cleanly from her bent right hand/wrist; coloured ONLY by 'kisobran'
       const UP = painter('kisobran', pos);
       const ug = p.umb = grp(arms[0].el, 0, -0.3, 0.01); ug.rotation.set(1.55, 0, 0);
-      rod(UP, ug, [0, 0.02, 0], [0, -0.78, 0], 0.013, '#4a382c');
-      const furled = UP(G.cone, '#2f5878', ug, 0, -0.44, 0, '#1f3e58'); furled.scale.set(0.95, 3.6, 0.95); furled.rotation.x = Math.PI;
-      const hook = UP(G.box, '#4a382c', ug, 0, 0.04, -0.03, '#33261d'); hook.scale.set(0.022, 0.055, 0.075);
+      if (o.umbrella) UP(o.umbrella, '#2f5878', ug, 0, 0, 0, '#1f3e58');      // (the town's own drawing of one: its crook, its folds, its strap)
+      else {
+        rod(UP, ug, [0, 0.02, 0], [0, -0.78, 0], 0.013, '#4a382c');
+        const furled = UP(G.cone, '#2f5878', ug, 0, -0.44, 0, '#1f3e58'); furled.scale.set(0.95, 3.6, 0.95); furled.rotation.x = Math.PI;
+        const hook = UP(G.box, '#4a382c', ug, 0, 0.04, -0.03, '#33261d'); hook.scale.set(0.022, 0.055, 0.075);
+      }
     }
     if (o.kind === 'sarReadBench') {
       const NP = painter('novine', pos);
       const pg = p.paper = grp(torso, 0, 0.42, 0.43); pg.rotation.x = -0.32;
       const leftP = NP(G.box, '#f2ece0', pg, -0.11, 0, 0, '#d8d0be'); leftP.scale.set(0.22, 0.30, 0.01); leftP.rotation.y = 0.14;
       const rightP = NP(G.box, '#f2ece0', pg, 0.11, 0, 0, '#d8d0be'); rightP.scale.set(0.22, 0.30, 0.01); rightP.rotation.y = -0.14;
+      // a grandfather: his flat cap over the grey hair, a white moustache, his glasses, and his stick leaning on the bench beside him
+      P.weld(head, part(G.cap, '#4a5360', 0, 0.036, 0.004, [1.1, 0.8, 1.13], undefined, '#2c333d'), part(G.box, '#3c444f', 0, 0.078, 0.135, [0.17, 0.022, 0.09], [0.25, 0, 0], '#252b33'), part(G.ball, '#ece8e0', 0, -0.052, 0.118, [0.056, 0.018, 0.022], undefined, '#bdb8ae'),
+        [-1, 1].map((s) => part(G.disc, '#dfeaf0', s * 0.05, 0.014, 0.121, [0.032, 0.032, 0.006], [0, s * 0.3, 0], '#5d6f7c')), part(G.box, '#2b2b30', 0, 0.02, 0.127, [0.04, 0.01, 0.008]));
+      P.weld(root, bar([-0.36, 0, 0.32], [-0.35, 0.88, 0.14], 0.016, '#7a5230', '#4a3018'), bar([-0.35, 0.87, 0.142], [-0.35, 0.94, 0.08], 0.017, '#7a5230', '#4a3018'), bar([-0.35, 0.94, 0.085], [-0.35, 0.9, 0.025], 0.017, '#7a5230', '#4a3018'));
     }
     if (o.kind === 'sarRoast') {
       const tg = grp(arms[0].el, 0, -0.3, 0);
       rod(P, tg, [0, 0, -0.02], [0, 0, 0.28], 0.01, '#585c62');
       const PP = painter('paprike', pos);
-      const pep = PP(G.catBody, '#c93828', tg, 0, 0, 0.30, '#962218'); pep.scale.set(0.04, 0.035, 0.09);
+      const pep = PP(o.pepper || G.catBody, '#c93828', tg, 0, 0, 0.30, '#962218'); if (o.pepper) pep.rotation.y = Math.PI / 2; else pep.scale.set(0.04, 0.035, 0.09);      // (the town's own drawing of a pepper lies across the tongs)
     }
     if (o.kind === 'sarPick') {
       const AP = painter('jabuka', pos);
-      const ap = AP(G.ball, '#cf3e2e', arms[0].el, 0, -0.33, 0.01, '#a02b1f'); ap.scale.setScalar(0.045);
+      const ap = AP(o.apple || G.ball, '#cf3e2e', arms[0].el, 0, -0.33, 0.01, '#a02b1f'); ap.scale.setScalar(o.apple ? 0.13 : 0.045); if (o.apple) ap.rotation.x = Math.PI;      // (the town's own drawing of an apple, its stalk upwards in her raised hand)
     }
     if (o.kind === 'sarNana') {
       hips.position.y = 0.74; torso.rotation.x = 0.14;
@@ -447,10 +465,14 @@ export function createPeople(scene, world, R) {
       for (const ch of hips.children) if (ch !== torso && !legs.some((l) => l.hip === ch)) ch.visible = false;
     }
     if (o.kind === 'sarPaint') {
-      const br = grp(arms[0].el, 0, -0.3, 0);
+      const br = grp(arms[0].el, 0, -0.3, 0); if (o.atEasel) br.rotation.x = 1.35;      // (atEasel, Sarajevo's painter: the brush goes on from her hand to the canvas that stands before her)
       rod(P, br, [0, 0, -0.02], [0, 0, 0.22], 0.008, '#7a5432');
       const tip = P(G.cone, '#d97832', br, 0, 0, 0.24, '#a64d1e'); tip.scale.set(0.25, 0.28, 0.25); tip.rotation.x = Math.PI / 2;
-      const pal = P(G.disc, '#c99f6b', arms[1].el, 0, -0.3, 0.02, '#a37b4b'); pal.scale.set(0.11, 0.085, 0.014); pal.rotation.x = Math.PI / 2;
+      const pal = P(G.disc, '#c99f6b', arms[1].el, 0, -0.3, 0.02, '#a37b4b');
+      if (o.atEasel) {      // (and the palette lies on her hand, its dabs of paint upwards)
+        pal.scale.set(0.14, 0.105, 0.012);
+        P.weld(arms[1].el, [['#d8382c', -0.085, -0.3], ['#f2c230', -0.05, -0.36], ['#3f86c8', 0.01, -0.375], ['#4f9a42', 0.065, -0.35], ['#fbf7ee', 0.09, -0.29]].map(([c, x, y]) => part(G.ball, c, x, y, 0.03, [0.024, 0.024, 0.011])));
+      } else { pal.scale.set(0.11, 0.085, 0.014); pal.rotation.x = Math.PI / 2; }
     }
     if (o.kind === 'sarDriver') {
       p.isTramDriver = true;
@@ -458,16 +480,20 @@ export function createPeople(scene, world, R) {
     // ---- Jajce spring activities ----
     if (o.kind === 'jajBinoc') {      // the glasses at her eyes, a hand on either side
       p.glasses = grp(head, 0, 0.02, 0.135);
-      painter('dvogled', pos).weld(p.glasses, [-0.045, 0.045].flatMap((x) => [part(G.seat, '#33363b', x, 0, 0.05, [0.03, 0.1, 0.03], [Math.PI / 2, 0, 0], '#222428'), part(G.seat, '#3f434a', x * 1.1, 0, 0.125, [0.04, 0.07, 0.04], [Math.PI / 2, 0, 0], '#222428')]), part(G.box, '#4a4e54', 0, 0, 0.06, [0.07, 0.028, 0.045], undefined, '#2f3236'));
+      if (o.glass) painter('dvogled', pos).weld(p.glasses, { geo: o.glass, col: '#ffffff' });      // (the town's own drawing of field glasses)
+      else painter('dvogled', pos).weld(p.glasses, [-0.045, 0.045].flatMap((x) => [part(G.seat, '#33363b', x, 0, 0.05, [0.03, 0.1, 0.03], [Math.PI / 2, 0, 0], '#222428'), part(G.seat, '#3f434a', x * 1.1, 0, 0.125, [0.04, 0.07, 0.04], [Math.PI / 2, 0, 0], '#222428')]), part(G.box, '#4a4e54', 0, 0, 0.06, [0.07, 0.028, 0.045], undefined, '#2f3236'));
     }
     if (o.kind === 'jajHiker') {
       const RP = painter('ruksak', pos);
-      const pack = RP(G.box, '#c95b32', torso, 0, 0.30, -0.22, '#994020');
-      pack.scale.set(0.32, 0.44, 0.20);
-      const flap = RP(G.box, '#e07a42', torso, 0, 0.49, -0.22, '#b05526');
-      flap.scale.set(0.34, 0.10, 0.22);
-      const pocket = RP(G.box, '#a84422', torso, 0, 0.20, -0.33, '#7d2f16');
-      pocket.scale.set(0.22, 0.18, 0.06);
+      if (o.pack) RP.weld(torso, { geo: o.pack, col: '#ffffff' });      // (the town's own drawing of a rucksack)
+      else {
+        const pack = RP(G.box, '#c95b32', torso, 0, 0.30, -0.22, '#994020');
+        pack.scale.set(0.32, 0.44, 0.20);
+        const flap = RP(G.box, '#e07a42', torso, 0, 0.49, -0.22, '#b05526');
+        flap.scale.set(0.34, 0.10, 0.22);
+        const pocket = RP(G.box, '#a84422', torso, 0, 0.20, -0.33, '#7d2f16');
+        pocket.scale.set(0.22, 0.18, 0.06);
+      }
     }
     if (o.kind === 'jajMiller') {      // a white cap and a white apron, dusty with flour, and a full sack on his shoulder, tied at the neck
       const W = '#f7f3e8', D = '#cfc6b2'; P.weld(head, part(G.cap, W, 0, 0.045, 0, [1.1, 0.95, 1.1], undefined, D), part(G.seat, W, 0, 0.165, 0, [0.155, 0.075, 0.155], undefined, D));
@@ -588,6 +614,9 @@ export function createPeople(scene, world, R) {
     if (o.kind === 'trvVizier') {
       const turb = P(G.ball, '#f5efe2', head, 0, 0.18, 0, '#d9d0be'); turb.scale.set(0.21, 0.14, 0.21);
       const crest = P(G.ball, '#d94c38', head, 0, 0.22, 0.16, '#a63322'); crest.scale.set(0.045, 0.07, 0.045);
+      // (a governor is known by his dress: a long crimson kaftan edged with gold, a golden sash, a white beard, a golden plume on the turban)
+      P.weld(torso, part(G.coat, '#8c2433', 0, 0, 0, [1.12, 1, 1.1], undefined, '#5a1420'), part(G.neckScarf, '#e6b93e', 0, 0.21, 0, [1.62, 0.9, 1.65], undefined, '#a87e1c'), bar([0, 0.6, 0.246], [0, 0.3, 0.202], 0.013, '#e6b93e', '#a87e1c'), bar([0, 0.13, 0.196], [0, -0.2, 0.249], 0.013, '#e6b93e', '#a87e1c'), bar([0, -0.2, 0.249], [0, -0.67, 0.302], 0.013, '#e6b93e', '#a87e1c'));
+      P.weld(head, part(G.ball, '#f3efe6', 0, -0.085, 0.082, [0.078, 0.09, 0.05], undefined, '#cfc8b8'), part(G.cone, '#e6b93e', 0, 0.335, 0.15, [0.7, 0.9, 0.7], undefined, '#a87e1c'));
     }
     // ---- Neum Adriatic summer figures (all brand-new neu* kinds) ----
     if (o.kind === 'neuSunbathe') {
@@ -713,6 +742,10 @@ export function createPeople(scene, world, R) {
       rod(P, sp, [0, -0.82, 0], [0, 1.38, 0], 0.022, '#6d4c32');
       const tip = P(G.cone, '#c8d0d8', sp, 0, 1.50, 0, '#8d96a0'); tip.scale.set(0.8, 1.8, 0.4);
       const helm = P(G.cap, '#9aa4b0', head, 0, 0.08, 0, '#6d7782'); helm.scale.set(1.06, 1.04, 1.06);
+      // what tells a guard of the old tower from a man with a stick: the brim of his iron hat, the blade of a halberd under the point, and a tabard in the colours of the shield
+      P.weld(head, part(G.seat, '#9aa4b0', 0, 0.075, 0, [0.2, 0.02, 0.2], undefined, '#6d7782'));
+      P.weld(sp, part(small.AXE, '#c8d0d8', 0.07, 1.2, 0, [0.22, 0.3, 0.03], [0, Math.PI, 0], '#8d96a0'));
+      P.weld(torso, ...[0.142, -0.142].map((z) => part(G.box, '#2f63b8', 0, 0.26, z, [0.3, 0.72, 0.022], undefined, '#173466')), part(G.box, '#e6ba42', 0, 0.3, 0.157, [0.075, 0.5, 0.012], [0, 0, 0.62], '#96701a'), part(G.box, '#5a3a22', 0, 0.2, 0, [0.36, 0.06, 0.33], undefined, '#2e1c0e'));
     }
     if (o.kind === 'bihTambura') {
       const TP = painter(o.tamburaTag || 'tambura', pos);
@@ -1168,7 +1201,9 @@ export function createPeople(scene, world, R) {
           a1.sh.rotation.x = -1.7 + (alive ? Math.sin(t * 4.5) * 0.35 : 0); a1.sh.rotation.z = -0.25; a0.sh.rotation.z = -0.35; a0.sh.rotation.x = -0.2;
           p.torso.rotation.y = alive ? Math.sin(t * 0.8) * 0.3 : 0;
         } else if (o.kind === 'muezzin') {
-          a1.sh.rotation.x = -2.25; a1.sh.rotation.z = 0.75; p.root.rotation.y = (o.ry || 0) + (alive ? Math.sin(t * 0.45) * 0.7 : 0);
+          if (o.robe) { reach(a0, -0.205, 0.83, 0.06, 1.1); reach(a1, 0.205, 0.83, 0.06, 1.1); }      // (Mostar's: he calls to prayer with his hands at his ears, elbows out; the guide of Visoko keeps the raised arm)
+          else { a1.sh.rotation.x = -2.25; a1.sh.rotation.z = 0.75; }
+          p.root.rotation.y = (o.ry || 0) + (alive ? Math.sin(t * 0.45) * 0.7 : 0);
         } else if (o.kind === 'girl') {
           a0.sh.rotation.x = -0.9; a1.sh.rotation.x = -1.3; a1.sh.rotation.z = alive ? -0.3 + Math.sin(t * 5) * 0.3 : -0.3; p.head.rotation.x = 0.25; p.torso.rotation.y = alive ? Math.sin(t * 0.9) * 0.12 : 0;
         } else if (o.kind === 'boy') {
@@ -1427,7 +1462,7 @@ export function createPeople(scene, world, R) {
         } else if (o.kind === 'sarRimSit') {
           const pt = o.point ? 1 : 0;
           a0.sh.rotation.set(-0.55 - 1.1 * pt + (alive ? Math.sin(t * 1.2) * 0.18 : 0), 0, -0.15); a0.el.rotation.x = -0.65 + 0.45 * pt;
-          a1.sh.rotation.set(-0.5 + (alive ? Math.sin(t * 1.5 + 1) * 0.16 : 0), 0, 0.15); a1.el.rotation.x = -0.75;
+          if (pt) { a1.sh.rotation.set(-0.5 + (alive ? Math.sin(t * 1.5 + 1) * 0.16 : 0), 0, 0.15); a1.el.rotation.x = -0.75; } else reach(a1, 0.11, 0.95, 0.16, 0.8);      // (one points, the other shades her eyes with her hand: they look out over the town)
           p.head.rotation.y = alive ? Math.sin(t * 0.65) * 0.35 : (pt ? -0.15 : 0.2);
           p.head.rotation.x = 0.08;
         } else if (o.kind === 'sarPaint') {

@@ -55,7 +55,8 @@ function updateBlagaj(dt, time, life, ctx) {
     }
   }
   // the stamping mill's hammers rising and falling
-  if (world.hammers) for (const h of world.hammers) h.g.rotation.x = alive ? -Math.max(0, Math.sin(time * 2.4 + h.phase)) * 0.55 : 0;
+  if (world.hammers) for (const h of world.hammers) h.g.rotation.x = alive ? -Math.max(0, Math.sin(time * 2.4 + h.phase)) * 0.21 : 0;      // (0.21: their heads rise 0.36 m and stay under the roof; at 0.55 they went through it)
+  if (world.wheel) world.wheel.rotation.x = alive ? -time * 1.2 : 0;      // (the water wheel beside them: half a turn for each fall of a hammer; its studs do not reach the helves)
   // the tortoise plodding a small circle between the stones
   if (alive && world.tortoise) {
     const t = world.tortoise, a = time * 0.06;
@@ -140,7 +141,7 @@ export default {
 
   finale: {
     word: 'mir',
-    paints: ['fish', 'pletivo', 'gromade', 'riverbank', 'rijeka', 'town', 'hills', 'props', 'passerby', 'smoke', 'coffee', 'fes'],
+    paints: ['fish', 'pletivo', 'gromade', 'korito', 'riverbank', 'rijeka', 'town', 'hills', 'props', 'passerby', 'smoke', 'coffee', 'fes'],
     // the photo: the Tekija against the cliff, the cave, the pool and the boat
     photo: { from: V(-30, 14, 14), to: V(10, 10, -36) },
     // 26 s: from the fleur over Stjepan grad, out over the cliff edge, down the face to the cave, across the pool past the Tekija, down the Buna

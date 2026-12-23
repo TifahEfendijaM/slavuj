@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Builder, paintGeo, washMat, addHull, tag, PAT, shared } from '../paper.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as small from './small.js';
+import * as things from './things.js';
 
 export const RIVER_Y = 0.0;
 export const CITY_Y = 3.2;
@@ -88,6 +89,220 @@ const CUP = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.1, 0.02, 12).tra
 const note = (x) => [new THREE.SphereGeometry(1, 8, 6).scale(0.08, 0.058, 0.035).rotateZ(0.4).translate(x, 0, 0), new THREE.BoxGeometry(0.026, 0.3, 0.026).translate(x + 0.066, 0.16, 0)];
 const NOTES = [mergeGeometries([...note(0), new THREE.BoxGeometry(0.13, 0.05, 0.026).rotateZ(-0.7).translate(0.11, 0.26, 0)]), mergeGeometries([...note(-0.12), ...note(0.12), new THREE.BoxGeometry(0.266, 0.07, 0.026).translate(0.066, 0.3, 0)])];
 
+// ---- things drawn so that they are known at a glance (see things.js): each is one piece with its own colours, stands on y = 0 round x = z = 0, its front to +z ----
+const { tinted } = things, place = things.put;
+const T_CUBE = new THREE.BoxGeometry(1, 1, 1), T_ROD = new THREE.CylinderGeometry(1, 1, 1, 12), T_BALL = new THREE.SphereGeometry(1, 12, 8), T_BEAD = new THREE.SphereGeometry(1, 7, 5), T_BIT = new THREE.SphereGeometry(1, 6, 3), T_ICO = new THREE.IcosahedronGeometry(1, 1);
+const tBox = (x, y, z, w, h, d, ry = 0, rx = 0, rz = 0) => place(T_CUBE, x, y, z, [w, h, d], ry, rx, rz);
+const tRod = (x, y, z, r, h, ry = 0, rx = 0, rz = 0) => place(T_ROD, x, y, z, [r, h, r], ry, rx, rz);      // stands; rx = PI / 2 lays it along z, rz = PI / 2 along x
+const tBall = (x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) => place(T_BALL, x, y, z, [sx, sy, sz], ry, rx, rz);
+const tBead = (x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) => place(T_BEAD, x, y, z, [sx, sy, sz], ry, rx, rz);
+const turn = (profile, n = 14, from = 0, arc = Math.PI * 2) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), n, from, arc);      // turned on a wheel: [radius, y] from the foot upwards
+const slab = (draw, depth = 1, curve = 8) => { const s = new THREE.Shape(); draw(s); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: curve }).translate(0, 0, -depth / 2); };      // drawn from the front as (x, y)
+const lying = (draw, thick, curve) => slab(draw, thick, curve).rotateX(Math.PI / 2);      // drawn from above as (x, z)
+const flat = (draw, curve = 6) => { const s = new THREE.Shape(); draw(s); return new THREE.ShapeGeometry(s, curve); };      // a sheet without thickness, drawn from the front as (x, y): the pen draws its rim once
+const lyingFlat = (draw, curve) => flat(draw, curve).rotateX(-Math.PI / 2).rotateY(Math.PI);      // the same lying, drawn from above as (x, z), for shapes that are alike to the left and the right
+const tube = (pts, r, n = 6, seg = 0) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)), false, 'centripetal'), seg || pts.length * 4, r, n, false);
+// a rod from a to b, r thick at a and r2 at b
+const stick = (a, b, r, n = 6, r2 = r) => { const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length(); return new THREE.CylinderGeometry(r2, r, L, n).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize())).translate(A.x + d.x / 2, A.y + d.y / 2, A.z + d.z / 2); };
+const move = (parts, ...at) => parts.map(([g, ...c]) => [place(g, ...at), ...c]);
+const grounded = (parts) => { let lo = Infinity; for (const [g] of parts) { g.computeBoundingBox(); lo = Math.min(lo, g.boundingBox.min.y); } return parts.map(([g, ...c]) => [g.translate(0, -lo, 0), ...c]); };      // (stood on y = 0 after it was tilted)
+
+// A lepinja, 0.6 across: the round flat bun with the marks of the grill, and half of another leaning on it, its soft white inside up and to the front
+const LEPINJA = (() => {
+  const C = ['#dfa655', '#a66d27'], IN = ['#fdf1d0', '#dcc084'], G = ['#9a6226', '#6c4216'], R = 0.3;
+  const line = [[0, 0], [0.86, 0], [0.97, 0.07], [1, 0.2], [0.93, 0.4], [0.74, 0.58], [0.4, 0.68], [0, 0.71]].map(([r, y]) => [r * R, y * R]);
+  const top = (r) => { for (let i = 3; i < 7; i++) if (r >= line[i + 1][0]) { const [a, y0] = line[i], [c, y1] = line[i + 1]; return y0 + (y1 - y0) * (a - r) / (a - c); } return line[7][1]; };
+  const marks = [-0.115, 0, 0.115].map((x) => { const a = Math.sqrt((0.78 * R) ** 2 - x * x); return [tube([-1, -0.5, 0, 0.5, 1].map((u) => [x, top(Math.hypot(x, u * a)) + 0.003, u * a]), 0.011, 5, 10), ...G]; });
+  const face = (kx, ky, d) => slab((s) => { const p = line.map(([r, y]) => [r * kx, 0.105 + (y - 0.105) * ky]); p.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); for (let i = p.length - 2; i > 0; i--) s.lineTo(-p[i][0], p[i][1]); }, d);
+  const half = [[turn(line, 9, Math.PI / 2, Math.PI), ...C], [face(1, 1, 0.012), ...C], [face(0.9, 0.74, 0.03), ...IN],
+    ...[[-0.15, 0.11, 0.02], [-0.04, 0.085, 0.016], [0.08, 0.125, 0.022], [0.17, 0.09, 0.015], [0.02, 0.15, 0.012]].map(([x, y, r]) => [tBead(x, y, 0.014, r, r * 0.7, 0.004), '#ecd49c', '#c9a968'])];
+  return tinted([[place(turn(line.slice(0, 5), 18), 0, 0, 0.16), ...C], [place(turn(line.slice(4), 18), 0, 0, 0.16), '#efc987', '#c0934a'], ...move(marks, 0, 0, 0.16), ...move(half, 0, 0.215, -0.02, 1, 0, -0.85)]);
+})();
+// Flowers are each two pieces: [what the pen draws (few, clear outlines, which go once the flower is coloured: from far away so many small lines would turn it black), what is only painted]
+// A clump of violets, 0.8 across and 0.45 high: a rosette of heart-shaped leaves, and over it the flowers on their thin stalks, each with five petals round a yellow eye
+const VIOLETS = (() => {
+  const LF = [['#4f9440', '#2c6427'], ['#5ea34a', '#33702c']], P = ['#7a3fc8', '#46208c'], P2 = ['#9159dc', '#5a2ea4'], E = ['#ffd84a', '#c9941a'], ST = ['#5a9a48', '#356a2c'], DISC = new THREE.CircleGeometry(1, 7);
+  const leaf = lyingFlat((s) => { s.moveTo(0, -0.42); s.bezierCurveTo(0.52, -0.78, 0.46, 0.1, 0, 0.58); s.bezierCurveTo(-0.46, 0.1, -0.52, -0.78, 0, -0.42); }, 4);
+  const petal = (a, d, w, h, z) => place(DISC, Math.sin(a) * d, Math.cos(a) * d, z, [w, h, 1], 0, 0, -a);
+  const flower = [[petal(-0.45, 0.058, 0.04, 0.06, 0), ...P], [petal(0.45, 0.058, 0.04, 0.06, 0.002), ...P], [petal(-1.75, 0.056, 0.038, 0.056, 0.004), ...P], [petal(1.75, 0.056, 0.038, 0.056, 0.006), ...P], [petal(Math.PI, 0.058, 0.048, 0.064, 0.008), ...P2]];
+  const drawn = [], plain = [];
+  for (let k = 0; k < 7; k++) { const a = k * 0.898 + 0.2, L = 0.2 + (k % 3) * 0.03, d = 0.1 + L * 0.45; drawn.push([place(leaf, Math.sin(a) * d, 0.05 + (k % 2) * 0.03, Math.cos(a) * d, [L, 1, L], a, -0.32 - (k % 3) * 0.08), ...LF[k % 2]]); }
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.047 + 0.5 + (k % 2) * 0.25, d = 0.07 + (k % 3) * 0.075, h = 0.36 - (k % 3) * 0.07 + (k % 2) * 0.03, x = Math.sin(a) * d, z = Math.cos(a) * d, to = [x + Math.sin(a) * 0.012, h + 0.01, z + Math.cos(a) * 0.012, 1.15, a, -1.15 + (k % 3) * 0.12];      // (their faces up and a little outwards)
+    drawn.push(...move(flower, ...to)); plain.push([tube([[x * 0.2, 0.02, z * 0.2], [x * 0.7, h * 0.6, z * 0.7], [x, h, z]], 0.007, 4, 6), ...ST], ...move([[place(T_BIT, 0, 0, 0.014, [0.02, 0.02, 0.012]), ...E]], ...to));
+  }
+  return [tinted(drawn), tinted(plain)];
+})();
+// A rose on its stem, 1.25 high: a cup of petals in three rings round the bud, each with a darker lip, the sepals under it, leaves of three leaflets and thorns on the stem
+const ROSE = (() => {
+  const R1 = ['#dc2f3c', '#8f1522'], R2 = ['#c9222f', '#7c101b'], R3 = ['#b01826', '#6a0c15'], LIP = ['#8a1220', '#560a12'], GR = ['#3f7f36', '#234f20'], ST = ['#3c7834', '#245022'];
+  const wall = [[0.03, 0], [0.11, 0.03], [0.2, 0.11], [0.245, 0.22], [0.25, 0.3], [0.271, 0.342]], lip = [[0.271, 0.342], [0.28, 0.36]];
+  const petal = (k, a, arc, hs, lift, c, n = 5) => [[place(turn(wall, n, a - arc / 2, arc), 0, lift, 0, [k, hs, k]), ...c], [place(turn(lip, n, a - arc / 2, arc), 0, lift, 0, [k, hs, k]), ...LIP]];
+  const outer = [], inner = [];
+  for (let i = 0; i < 5; i++) outer.push(...petal([1, 0.92, 0.98, 0.9, 0.95][i], i * 1.2566, 1.6, [1, 0.9, 1.04, 0.94, 0.88][i], 0, R1, 4));
+  for (let i = 0; i < 4; i++) inner.push(...petal([0.72, 0.66, 0.74, 0.68][i], i * 1.5708 + 0.7, 2.0, [1.02, 0.96, 1.06, 0.98][i], 0.02, R2));
+  for (let i = 0; i < 3; i++) inner.push(...petal([0.46, 0.4, 0.43][i], i * 2.0944 + 0.3, 2.6, [1.05, 1, 1.1][i], 0.03, R3));
+  inner.push([turn([[0, 0.06], [0.05, 0.1], [0.075, 0.22], [0.06, 0.34], [0.03, 0.4], [0, 0.4]], 7), ...R3]);
+  const leaflet = lyingFlat((s) => { s.moveTo(0, -0.5); s.quadraticCurveTo(0.62, -0.1, 0, 0.5); s.quadraticCurveTo(-0.62, -0.1, 0, -0.5); }, 3);
+  const leaves = [[place(leaflet, 0, 0, 0.27, [0.1, 1, 0.17]), ...GR], [place(leaflet, 0.07, 0, 0.14, [0.085, 1, 0.14], 1.0), ...GR], [place(leaflet, -0.07, 0, 0.14, [0.085, 1, 0.14], -1.0), ...GR]];
+  const BEND = [[0, 0, 0], [0.012, 0.3, 0.008], [-0.008, 0.6, 0], [0, 0.86, 0.008]], drawn = [...[0, 1, 2].map((i) => [stick(BEND[i], BEND[i + 1], 0.02, 5), ...ST]), ...move(outer, 0, 0.84, 0, 1, 0, 0.14)], plain = [...move(inner, 0, 0.84, 0, 1, 0, 0.14)];
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566 + 0.4; plain.push([stick([0, 0.875, 0], [Math.sin(a) * 0.14, 0.8, Math.cos(a) * 0.14], 0.03, 4, 0.003), ...GR]); }
+  for (const [y, a] of [[0.2, 2.0], [0.42, 5.0], [0.62, 3.4]]) plain.push([stick([Math.sin(a) * 0.012, y, Math.cos(a) * 0.012], [Math.sin(a) * 0.065, y + 0.02, Math.cos(a) * 0.065], 0.012, 4, 0.001), ...ST]);
+  for (const [y, a, k] of [[0.3, 1.0, 1], [0.5, 4.2, 1], [0.68, 0.2, 0.75]]) { drawn.push(...move(leaves, 0, y, 0, k, a, -0.35)); plain.push(...move([[stick([0, 0, 0], [0, 0, 0.2], 0.008, 4), ...ST]], 0, y, 0, k, a, -0.35)); }
+  return [tinted(drawn), tinted(plain)];
+})();
+// A sunflower, 2.75 high, its face to +z: two rings of pointed yellow petals round the brown disc of seeds, the green cup behind, heart-shaped leaves on the thick stem
+const SUNFLOWER = (() => {
+  const Y1 = ['#f8cb22', '#c8930f'], Y2 = ['#f0b012', '#b67c08'], BR = ['#6b4421', '#2f1b0c'], BD = ['#3f2612', '#1f1108'], GR = ['#4f9a3c', '#2f6c26'], ST = ['#4c8838', '#2c5c22'], VN = ['#a4d480', '#6f9c50'], TILT = [0, 2.27, 0.02, 1, 0, -0.12];
+  const ray = flat((s) => { s.moveTo(0, 0.15); s.quadraticCurveTo(0.085, 0.27, 0, 0.45); s.quadraticCurveTo(-0.085, 0.27, 0, 0.15); }, 4), front = [], back = [];
+  for (let k = 0; k < 16; k++) { front.push([place(ray, 0, 0, 0.012, 1, 0, 0, k * 0.3927), ...Y1]); back.push([place(ray, 0, 0, -0.004, [1, 1.06, 1], 0, 0, k * 0.3927 + 0.196), ...Y2]); }
+  back.push([tBall(0, 0, 0.02, 0.2, 0.2, 0.06), ...BR], [tBall(0, 0, 0.04, 0.11, 0.11, 0.055), ...BD], [tBall(0, 0, -0.03, 0.23, 0.23, 0.05), ...GR]);
+  const leaf = lyingFlat((s) => { s.moveTo(0, -0.5); s.bezierCurveTo(0.8, -0.66, 0.6, 0.05, 0, 0.5); s.bezierCurveTo(-0.6, 0.05, -0.8, -0.66, 0, -0.5); }, 5);
+  const drawn = [[stick([0, 0, 0], [0.01, 1.2, -0.03], 0.05, 5), ...ST], [stick([0.01, 1.2, -0.03], [0, 2.2, -0.06], 0.05, 5, 0.045), ...ST], ...move(front, ...TILT)], plain = move(back, ...TILT);
+  for (const [y, a, L, droop] of [[0.5, 0.7, 0.5, 0.3], [0.95, 3.6, 0.55, 0.38], [1.38, -1.0, 0.5, 0.3], [1.75, 2.2, 0.42, 0.42]]) {
+    const to = [Math.sin(a) * 0.04, y, Math.cos(a) * 0.04, 1, a, droop];
+    drawn.push(...move([[place(leaf, 0, 0, 0.12 + L * 0.5, [L * 0.8, 1, L]), ...GR]], ...to)); plain.push(...move([[tBox(0, 0.007, 0.12 + L * 0.5, 0.014, 0.006, L * 0.86), ...VN], [stick([0, 0, 0], [0, 0, 0.14], 0.016, 5), ...ST]], ...to));
+  }
+  return [tinted(drawn), tinted(plain)];
+})();
+// A seesaw, 4.6 long, its plank along x and its right end up: the stand with the axle, a seat with a back and a handle at each end, and half a tyre in the ground under each
+const SEESAW = (() => {
+  const B = ['#2f6fae', '#1c4877'], P = ['#e05838', '#a8371f'], Y = ['#f4c531', '#be9318'], K = ['#353b42', '#16191d'], M = ['#8d97a1', '#59626c'];
+  const plank = [[tBox(0, 0, 0, 4.4, 0.1, 0.34), ...P]];
+  for (const s of [-1, 1]) plank.push([tBox(s * 1.86, 0.085, 0, 0.56, 0.07, 0.46), ...Y], [tBox(s * 2.17, 0.24, 0, 0.06, 0.38, 0.46, 0, 0, s * -0.12), ...Y],
+    [stick([s * 1.4, 0.04, 0], [s * 1.36, 0.46, 0], 0.024, 6), ...B], [stick([s * 1.36, 0.46, -0.22], [s * 1.36, 0.46, 0.22], 0.024, 6), ...B], ...[-0.22, 0.22].map((z) => [tBall(s * 1.36, 0.46, z, 0.04), ...K]));
+  const parts = [...move(plank, 0, 0.9, 0, 1, 0, 0, 0.18)];
+  for (const z of [-0.27, 0.27]) for (const s of [-1, 1]) parts.push([stick([s * 0.45, 0, z], [0, 0.9, z], 0.045, 6), ...B]);
+  parts.push([stick([0, 0.9, -0.36], [0, 0.9, 0.36], 0.05, 8), ...M], ...[-0.27, 0.27].map((z) => [tBall(0, 0.9, z, 0.085, 0.085, 0.05), ...B]));
+  for (const s of [-1, 1]) parts.push([new THREE.TorusGeometry(0.37, 0.11, 6, 12, Math.PI).translate(s * 1.95, -0.02, 0), ...K]);
+  return tinted(parts);
+})();
+// A sandbox, 4.8 square: four thick boards with a seat across each corner, the sand in it, a heap of sand and three sand pies turned out of a bucket
+const SANDBOX = (() => {
+  const W = ['#a87846', '#7e5630'], W2 = ['#c69c64', '#96703e'], S = ['#ecd28c', '#c9ac64'], S2 = ['#e0c074', '#b4924a'];
+  const pie = turn([[0, 0], [0.21, 0], [0.16, 0.2], [0.145, 0.215], [0, 0.215]], 12), heap = turn([[0, 0], [0.7, 0], [0.55, 0.07], [0.32, 0.16], [0.13, 0.2], [0, 0.205]], 14);
+  const seat = lying((s) => { s.moveTo(0, 0); s.lineTo(1.0, 0); s.lineTo(0, 1.0); }, 0.06);
+  return tinted([[tBox(0, 0.28, 2.25, 4.8, 0.56, 0.3), ...W], [tBox(0, 0.28, -2.25, 4.8, 0.56, 0.3), ...W], [tBox(2.25, 0.28, 0, 0.3, 0.56, 4.2), ...W], [tBox(-2.25, 0.28, 0, 0.3, 0.56, 4.2), ...W],
+    ...[[-1, -1, 0], [1, -1, -Math.PI / 2], [1, 1, Math.PI], [-1, 1, Math.PI / 2]].map(([x, z, ry]) => [place(seat, x * 2.4, 0.59, z * 2.4, 1, ry), ...W2]),
+    [tBox(0, 0.17, 0, 4.2, 0.34, 4.2), ...S], [place(heap, -0.75, 0.34, -0.55), ...S], [place(heap, 0.2, 0.34, -1.2, [0.6, 0.7, 0.6]), ...S],
+    ...[[0.8, 0.62], [1.3, 0.74], [1.0, 1.12]].map(([x, z]) => [place(pie, x, 0.34, z), ...S2])]);
+})();
+// A stage lamp, hanging by its yoke from y = 0.52 and shining down and to the front: the can with its ribs, the glowing lens between four barn doors, and the light that leaves it
+const LAMP = (() => {
+  const K = ['#343a41', '#15181c'], M = ['#6d7680', '#3c434b'], Y = ['#ffe45c', '#e3a51c'], a = 0.62, d = 0.13;
+  const can = [[tRod(0, 0, -0.04, 0.2, 0.48, 0, Math.PI / 2), ...K], [tBall(0, 0, -0.28, 0.17, 0.17, 0.09), ...K],
+    ...[-0.2, -0.12].map((z) => [new THREE.TorusGeometry(0.2, 0.018, 5, 14).translate(0, 0, z), ...M]), [new THREE.TorusGeometry(0.2, 0.026, 5, 14).translate(0, 0, 0.2), ...M], [tBall(0, 0, 0.19, 0.18, 0.18, 0.05), ...Y],
+    [tBox(0, 0.2 + Math.sin(a) * d, 0.21 + Math.cos(a) * d, 0.38, 0.014, 0.26, 0, -a), ...K], [tBox(0, -0.2 - Math.sin(a) * d, 0.21 + Math.cos(a) * d, 0.38, 0.014, 0.26, 0, a), ...K],
+    [tBox(0.2 + Math.sin(a) * d, 0, 0.21 + Math.cos(a) * d, 0.014, 0.38, 0.26, a), ...K], [tBox(-0.2 - Math.sin(a) * d, 0, 0.21 + Math.cos(a) * d, 0.014, 0.38, 0.26, -a), ...K]];
+  return tinted([...move(can, 0, 0, 0, 1, 0, 0.55), ...[-1, 1].flatMap((s) => [[tBox(s * 0.235, 0.17, 0, 0.02, 0.4, 0.05), ...M], [tRod(s * 0.25, 0, 0, 0.035, 0.03, 0, 0, Math.PI / 2), ...M]]),
+    [tBox(0, 0.37, 0, 0.49, 0.02, 0.05), ...M], [tRod(0, 0.43, 0, 0.02, 0.12), ...M], [tBox(0, 0.52, 0, 0.1, 0.09, 0.12), ...M]]);
+})();
+// (the light itself: strokes of yellow without a pen line, so that an unpainted lamp has none)
+const LAMP_RAYS = tinted(move(Array.from({ length: 7 }, (_, k) => { const u = k * 0.898 + 0.3, q = 0.42 + (k % 3) * 0.1; return [stick([Math.cos(u) * 0.09, Math.sin(u) * 0.09, 0.48], [Math.cos(u) * (0.09 + q * 0.45), Math.sin(u) * (0.09 + q * 0.45), 0.48 + q], 0.02, 5, 0.004), '#ffd84a', '#e6ad1e']; }), 0, 0, 0, 1, 0, 0.55));
+// A birch, 9.4 high: the slender white trunk with its black scars, a few thin boughs, and the light crown that hangs down round them
+const BIRCH = (() => {
+  const W = ['#f7f5ef', '#c6c2b6'], K = ['#2c2e32', '#131416'], G = [['#84c95c', '#4f9236'], ['#9ad56c', '#5ea040'], ['#6fb84c', '#417f2c']], R = (y) => 0.25 - 0.018 * y;
+  const parts = [[turn([[0.3, 0], [0.26, 0.25], [R(1), 1], [R(4), 4], [R(7), 7], [0.05, 8.8], [0, 8.8]], 9), ...W]];
+  for (let k = 0; k < 13; k++) { const y = 0.5 + k * 0.33 + (k % 3) * 0.07, w = 0.9 + (k % 4) * 0.35; parts.push([new THREE.CylinderGeometry(R(y) + 0.006, R(y) + 0.008, 0.05 + (k % 3) * 0.025, 6, 1, true, k * 2.4, w).translate(0, y, 0), ...K]); }
+  for (let k = 0; k < 5; k++) parts.push([new THREE.CylinderGeometry(0.262, 0.3, 0.22 + (k % 2) * 0.1, 4, 1, true, k * 1.3, 0.5).translate(0, 0.14 + (k % 2) * 0.04, 0), ...K]);
+  for (const [y, a, L, up] of [[4.3, 0.5, 1.5, 1.0], [5.0, 2.7, 1.4, 1.1], [5.6, 4.6, 1.3, 1.2], [6.3, 1.5, 1.1, 1.2], [6.9, 3.6, 0.9, 1.1]]) parts.push([stick([0, y, 0], [Math.sin(a) * L, y + up, Math.cos(a) * L], 0.06, 5, 0.025), ...W]);
+  for (const [n, y, ring, r, h] of [[6, 5.35, 1.08, 0.76, 0.95], [5, 6.5, 1.22, 0.96, 1.05], [4, 7.7, 0.92, 0.98, 1.0], [1, 8.96, 0, 1.25, 0.6]]) for (let k = 0; k < n; k++) {      // (the topmost one broad and flat, its top where the old crown's was: the word's landing ring lies there)      // (many small heaps of leaves, lighter and darker, the lowest hanging unevenly)
+    const a = k * 6.2832 / n + y; parts.push([place(T_ICO, Math.sin(a) * ring, y + (k % 3 - 1) * 0.16, Math.cos(a) * ring * 0.96, [r, h + (k % 2) * 0.1, r], k * 1.7 + y), ...G[(k + n) % 3]]);
+  }
+  return tinted(parts);
+})();
+// An oak, 9.6 high and nearly as broad: the thick trunk on its spreading roots, heavy boughs, and a wide crown of many rounded heaps of leaves
+const OAK = (() => {
+  const T = ['#5e4228', '#35230f'], G = [['#3e7c38', '#215020'], ['#4a8a40', '#2a5c26'], ['#35702f', '#1c461a']];
+  const parts = [[turn([[1.15, 0], [0.85, 0.25], [0.66, 0.8], [0.58, 1.8], [0.56, 3.2], [0.6, 4.2], [0, 4.4]], 10), ...T]];
+  for (let k = 0; k < 5; k++) { const a = k * 1.257 + 0.3; parts.push([stick([Math.sin(a) * 0.5, 0.55, Math.cos(a) * 0.5], [Math.sin(a) * 1.55, -0.05, Math.cos(a) * 1.55], 0.25, 6, 0.09), ...T]); }
+  for (const [a, L, y] of [[0.4, 3.0, 5.6], [2.2, 3.2, 5.4], [3.9, 2.8, 5.7], [5.3, 2.6, 6.0]]) parts.push([stick([0, 3.6, 0], [Math.sin(a) * L, y, Math.cos(a) * L], 0.36, 6, 0.16), ...T]);
+  for (let k = 0; k < 8; k++) { const a = k * 0.7854 + 0.2; parts.push([place(T_ICO, Math.sin(a) * 2.3, 6.0 + (k % 2) * 0.3, Math.cos(a) * 2.2, [1.9, 1.5 + (k % 3) * 0.1, 1.85], k * 1.3), ...G[k % 3]]); }
+  for (let k = 0; k < 5; k++) { const a = k * 1.2566 + 0.6; parts.push([place(T_ICO, Math.sin(a) * 1.35, 7.55, Math.cos(a) * 1.3, [1.75, 1.45, 1.7], k * 0.9), ...G[(k + 1) % 3]]); }
+  parts.push([place(T_ICO, 0, 7.95, 0, [1.9, 1.6, 1.85], 0.5), ...G[0]], [place(T_ICO, 1.8, 5.8, 1.2, [2.5, 2.1, 2.4], 1.1), '#529446', '#2f6a2a']);
+  return tinted(parts);
+})();
+// A doughnut, 0.6 across, lying flat: fried golden, with sugar on top
+const DOUGHNUT = (() => {
+  const ringOf = (a0, a1, n, lift = 0) => turn(Array.from({ length: n + 1 }, (_, i) => { const a = a0 + (a1 - a0) * i / n; return [0.19 + Math.cos(a) * 0.11, 0.1 + Math.sin(a) * 0.1 + lift]; }), 16);
+  const parts = [[ringOf(-Math.PI, Math.PI, 12), '#d8963f', '#9c6419'], [ringOf(0.5, Math.PI - 0.5, 6, 0.004), '#fdf6e8', '#d9c7a4']];
+  for (let k = 0; k < 9; k++) { const a = k * 2.39996, r = 0.19 + 0.085 * Math.cos(k * 1.7); parts.push([tBead(Math.cos(a) * r, 0.201, Math.sin(a) * r, 0.02, 0.008, 0.016, a), '#ffffff', '#e6d9bd']); }
+  return tinted(parts);
+})();
+// An awning, 6.4 wide and 2.2 deep, lying in its own slope (the wall behind it at -z): eight stripes of red and cream, a scalloped edge hanging from its front bar, the two arms that hold it out
+const AWNING = (() => {
+  const R = ['#d93e34', '#a4261e'], C = ['#faf6ec', '#d2cab8'], M = ['#5a6068', '#31363c'], parts = [];
+  const flap = slab((s) => { s.moveTo(-0.4, 0); s.lineTo(0.4, 0); s.lineTo(0.4, -0.18); s.quadraticCurveTo(0, -0.46, -0.4, -0.18); }, 0.03, 6);
+  for (let i = 0; i < 8; i++) { const x = -2.8 + i * 0.8, c = i % 2 ? C : R; parts.push([tBox(x, 0.095, 0, 0.8, 0.05, 2.2), ...c], [place(flap, x, 0.07, 1.1, 1, 0, -0.28), ...c]); }
+  parts.push([stick([-3.2, 0.05, 1.08], [3.2, 0.05, 1.08], 0.035, 6), ...M], ...[-2.95, 2.95].map((x) => [stick([x, -0.75, -0.95], [x, 0.02, 1.02], 0.03, 5), ...M]));
+  return tinted(parts);
+})();
+// A park bench, 2.4 long, its back to -z: slats painted red on two dark iron sides with armrests
+const BENCH = (() => {
+  const R = ['#d9322c', '#a21e1a'], K = ['#3b4047', '#1c1f23'], parts = [];
+  for (const z of [-0.22, -0.08, 0.06, 0.2]) parts.push([tBox(0, 0.46, z, 2.4, 0.045, 0.115), ...R]);
+  for (const [y, z] of [[0.62, -0.33], [0.78, -0.37], [0.94, -0.41]]) parts.push([tBox(0, y, z, 2.4, 0.12, 0.04, 0, -0.25), ...R]);
+  for (const x of [-1.08, 1.08]) parts.push([tBox(x, 0.225, 0.2, 0.06, 0.45, 0.06), ...K], [tBox(x, 0.5, -0.36, 0.06, 1.0, 0.06, 0, -0.25), ...K], [tBox(x, 0.42, -0.03, 0.06, 0.05, 0.52), ...K], [tBox(x, 0.68, -0.04, 0.07, 0.045, 0.56), ...K], [tBox(x, 0.56, 0.2, 0.06, 0.22, 0.06), ...K]);
+  return tinted(parts);
+})();
+// A round bush in bloom, 1.1 across: [the mound and every fourth of its blossoms, which the pen outlines; the other blossoms and their dark hearts, which are only painted]; and the stone tub it stands in
+// (all of it in reds, no leaf showing: its word is the colour red, and green and yellow are the wrong answers)
+const BLOOMS = (() => {
+  const R = [['#e02c28', '#a21818'], ['#ea4038', '#ae2020']], drawn = [[place(T_ICO, 0, 0.3, 0, [0.54, 0.46, 0.54]), '#b81e1e', '#7c1010']], plain = [];
+  for (let i = 0; i < 34; i++) {
+    const az = i * 2.39996, t = 0.12 + 1.45 * Math.sqrt((i + 0.5) / 34), d = [Math.sin(t) * Math.sin(az), Math.cos(t), Math.sin(t) * Math.cos(az)];
+    (i % 4 ? plain : drawn).push([place(i % 4 ? T_BIT : T_BEAD, d[0] * 0.525, 0.3 + d[1] * 0.445, d[2] * 0.525, [0.132, 0.03, 0.132], az, t), ...R[i % 2]]);
+    if (i % 2 === 0) plain.push([place(T_BIT, d[0] * 0.55, 0.3 + d[1] * 0.465, d[2] * 0.55, [0.03, 0.016, 0.03], az, t), '#8f1414', '#5c0a0a']);
+  }
+  return [tinted(drawn), tinted(plain)];
+})();
+const TUB = tinted([[turn([[0, 0], [0.36, 0], [0.44, 0.4], [0.47, 0.42], [0.47, 0.48], [0.4, 0.48], [0.4, 0.44], [0, 0.44]], 12), '#b8a68a', '#8e7c60']]);
+// A cake in two tiers, 0.68 across, a slice cut out of it to the front so that its layers show: sponge, jam, sponge under pink and white icing, cream piped round both edges, a cherry on top
+const CAKE = (() => {
+  const P = ['#f7c6d0', '#d4909e'], W = ['#fffaf0', '#d9cfba'], SP = ['#f3d58c', '#c9a24c'], J = ['#d9466a', '#96283f'], cut = 0.5, arc = Math.PI * 2 - cut * 2, off = (a) => Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+  const parts = [[turn([[0, 0], [0.34, 0], [0.34, 0.235], [0.33, 0.25], [0, 0.25]], 18, cut, arc), ...P], [turn([[0.24, 0.25], [0.24, 0.41], [0.23, 0.425], [0, 0.425]], 14, cut, arc), ...W]];
+  for (const sgn of [-1, 1]) for (const [x1, y0, y1, c] of [[0.335, 0.004, 0.1, SP], [0.335, 0.1, 0.13, J], [0.335, 0.13, 0.225, SP], [0.335, 0.225, 0.25, P], [0.235, 0.25, 0.31, SP], [0.235, 0.31, 0.335, W], [0.235, 0.335, 0.4, SP], [0.235, 0.4, 0.425, W]]) parts.push([place(tBox(x1 / 2, (y0 + y1) / 2, 0, x1, y1 - y0, 0.006), 0, 0, 0, 1, sgn * cut - Math.PI / 2), ...c]);
+  for (let k = 0; k < 18; k++) { const a = k * 6.2832 / 18 + 0.17; if (off(a) > cut + 0.12) parts.push([tBead(Math.sin(a) * 0.295, 0.262, Math.cos(a) * 0.295, 0.036, 0.03, 0.036), ...W], [tBead(Math.sin(a) * 0.343, 0.2 - (k % 3) * 0.02, Math.cos(a) * 0.343, 0.03, 0.06 + (k % 3) * 0.02, 0.012, a), ...W]); }
+  for (let k = 0; k < 11; k++) { const a = k * 6.2832 / 11 + 0.28; if (off(a) > cut + 0.16) parts.push([tBead(Math.sin(a) * 0.195, 0.437, Math.cos(a) * 0.195, 0.032, 0.028, 0.032), ...P]); }
+  parts.push([tBall(0, 0.475, -0.04, 0.058), '#d92a2a', '#8f1414'], [stick([0, 0.525, -0.04], [0.03, 0.61, -0.06], 0.006, 4), '#5f7f2e', '#3c5a1c']);
+  return tinted(parts);
+})();
+// A croissant, 0.4 long, lying flat with its two horns to the front: seven rolled turns, the thick one in the middle and thinner ones out to each tip, baked lighter and darker
+const CROISSANT = (() => {
+  const C = [['#e9b052', '#b0731f'], ['#dc9d3a', '#a0661c']], R = 0.2, parts = [];
+  for (let i = -3; i <= 3; i++) { const a = i * 0.48, w = 0.088 * (1 - 0.68 * Math.abs(i / 3) ** 1.5); parts.push([place(T_BEAD, Math.sin(a) * R, w * 0.82, -Math.cos(a) * R + R * 0.62, [0.074, w * 0.82, w], -a), ...C[Math.abs(i) % 2]]); }
+  return tinted(parts);
+})();
+// What a fountain throws (y = 0: the rim of its upper bowl, 1.15 from the middle; the basin's water 1.4 below): a jet that rises from the middle of the bowl and falls apart, and six streams that pour over the rim in a bow
+const JETS = (() => {
+  const W = ['#e6f7fc', '#8fd0e6'], W2 = ['#c9ecf7', '#6fbfda'], parts = [[turn([[0.09, 0.1], [0.06, 0.5], [0.035, 0.85], [0, 1.0]], 7), ...W]];
+  for (let k = 0; k < 7; k++) { const a = k * 0.898; parts.push([tube([[0, 0.98, 0], [Math.sin(a) * 0.12, 1.02, Math.cos(a) * 0.12], [Math.sin(a) * 0.26, 0.86, Math.cos(a) * 0.26], [Math.sin(a) * 0.33, 0.55, Math.cos(a) * 0.33]], 0.022, 4, 8), ...W]); }
+  for (let k = 0; k < 6; k++) { const a = k * 1.0472 + 0.3, p = (r, y) => [Math.sin(a) * r, y, Math.cos(a) * r]; parts.push([tube([p(1.08, 0.04), p(1.3, 0.06), p(1.55, -0.3), p(1.72, -0.85), p(1.8, -1.42)], 0.05, 5, 12), ...(k % 2 ? W : W2)]); }
+  return tinted(parts);
+})();
+// A wooden bowl, 0.6 across, and the kajmak that fills it: thick cream heaped up in soft folds that end in a curl
+const BOWL = tinted([[turn([[0, 0], [0.15, 0], [0.17, 0.012], [0.265, 0.1], [0.3, 0.17], [0.276, 0.172], [0.245, 0.11], [0.15, 0.04], [0, 0.035]], 16), '#a9804e', '#7a5630']]);
+const KAJMAK = (() => {
+  const W = ['#fff4d2', '#d4bb7c'], pts = [];
+  for (let i = 0; i <= 40; i++) { const t = i / 40, a = t * 4.6 * Math.PI, r = 0.165 * (1 - t) ** 0.8 + 0.004; pts.push(new THREE.Vector3(Math.cos(a) * r, 0.17 + 0.21 * t ** 0.9, Math.sin(a) * r)); }
+  const c = new THREE.CatmullRomCurve3(pts), coil = new THREE.TubeGeometry(c, 60, 0.075, 7), p = coil.attributes.position, q = new THREE.Vector3();
+  for (let n = 0; n < p.count; n++) { const t = Math.floor(n / 8) / 60, w = 1 - 0.78 * t; c.getPointAt(t, q); p.setXYZ(n, q.x + (p.getX(n) - q.x) * w, q.y + (p.getY(n) - q.y) * w * 0.8, q.z + (p.getZ(n) - q.z) * w); }
+  coil.computeVertexNormals();
+  return tinted([[turn([[0, 0.09], [0.2, 0.09], [0.262, 0.13], [0.268, 0.165], [0.22, 0.2], [0.1, 0.22], [0, 0.225]], 16), ...W], [coil, ...W]]);
+})();
+// Red onions: a whole one with its dry neck, half of one, cut across, its rings up and to the front, and three loose rings before them
+const ONIONS = (() => {
+  const S = ['#a33d80', '#672350'], N = ['#d9b077', '#a37b42'], F = ['#fbf1f6', '#d9b3cb'], L = ['#c669a8', '#8c3f74'];
+  const bulb = [[0, 0.012], [0.035, 0], [0.09, 0.02], [0.14, 0.075], [0.158, 0.14], [0.145, 0.2], [0.1, 0.255], [0.055, 0.295], [0.032, 0.33]];
+  const whole = [[turn(bulb, 12), ...S], [turn([[0.032, 0.33], [0.025, 0.37], [0.03, 0.41], [0.012, 0.435], [0, 0.435]], 8), ...N],
+    ...[0, 1, 2, 3, 4, 5].map((k) => [place(tube(bulb.slice(1).map(([r, y]) => [r * 1.01, y, 0]), 0.0045, 4, 16), 0, 0, 0, 1, k * 1.047 + 0.3), '#7a2860', '#531a42'])];
+  const cut = [[turn(bulb.slice(0, 5), 12), ...S], [tRod(0, 0.14, 0, 0.158, 0.006), ...S], [tRod(0, 0.143, 0, 0.146, 0.006), ...F],
+    ...[0.112, 0.078, 0.044].map((r) => [new THREE.TorusGeometry(r, 0.0055, 4, 18).rotateX(Math.PI / 2).translate(0, 0.147, 0), ...L]), [tRod(0, 0.146, 0, 0.014, 0.006), ...L]];
+  const ring = (r, x, y, z, rx = 0, rz = 0) => [place(new THREE.TorusGeometry(r, 0.013, 5, 16).rotateX(Math.PI / 2), x, y, z, 1, 0, rx, rz), '#f1d3e6', '#b0689a'];
+  return tinted([...move(grounded(move(whole, 0, 0, 0, 1, 0.4, 0.1, -0.12)), 0.16, 0, -0.03), ...move(grounded(move(cut, 0, 0, 0, 1, 0, 0.75)), -0.17, 0, -0.01),
+    ring(0.07, -0.01, 0.013, 0.14), ring(0.055, 0.035, 0.04, 0.155, 0.45, 0.3), ring(0.04, -0.085, 0.013, 0.17)]);
+})();
+
 export function buildBanjaLukaWorld(scene) {
   // Lush green late-spring palette & warm golden afternoon finale light
   shared.uWaterDir.value.set(1.0, 0.0);
@@ -125,9 +340,15 @@ export function buildBanjaLukaWorld(scene) {
     orb: o.orb,
     sway: o.sway,
     jitter: o.jitter,
+    inkFade: o.inkFade,
   });
+  // pieces that a redrawn thing no longer needs: every piece after it keeps its number, and with it its hair's breadth (see Builder.add)
+  const skip = (n) => { b.nAdd += n; };
   const blk = (x, y, z, sx, sy, sz, data = {}) =>
     b.block(BOX, mat4(x, y, z, data.ry || 0, data.rx || 0, data.rz || 0, [sx, sy, sz]), data);
+  // one of the things drawn above, in its own colours; where the piece it replaces was solid, a block of that piece's shape stands in its place (so that the bird lands and bumps where it did)
+  const thing = (g, t, m, o = {}) => add(g, t, '#ffffff', m, { edge: 40, jitter: 0.008, ...o, solid: false });
+  const ghost = (g, m, data) => b.block(g, m, data);
 
   const box = (t, col, x, y, z, sx, sy, sz, o = {}) => {
     const m = mat4(x, y, z, o.ry || 0, o.rx || 0, o.rz || 0, [sx, sy, sz]);
@@ -326,13 +547,13 @@ export function buildBanjaLukaWorld(scene) {
       m.position.set(x, y, z); m.scale.set(sx, sy, sz); addHull(m, 1.3); g.add(m); return m;
     };
     // Long narrow sleek wooden hull (signature Banja Luka dajak silhouette!)
-    DP(BOX, woodCol, 0, 0.24, 0, 1.05, 0.42, 6.2, '#623c20');
-    const prow = DP(CONE, woodCol, 0, 0.46, 3.85, 0.55, 1.9, 0.24, '#623c20'); prow.rotation.x = Math.PI / 2 - 0.18;
-    const stern = DP(CONE, woodCol, 0, 0.34, -3.55, 0.50, 1.3, 0.22, '#623c20'); stern.rotation.x = -Math.PI / 2 + 0.12;
+    // (a real hull: pointed and a little raised at the bow, narrow at the stern, dark inside under its benches)
+    DP(things.hull({ len: 9.0, beam: 1.1, depth: 0.6, full: 0.5, stern: 0.55, sheer: 0.35, col: woodCol, low: '#623c20', strake: '#7a4a28', deck: '#5c3a1e', inside: 0.86 }), woodCol, 0, -0.15, 0.3, 1, 1, 1, '#623c20');
+    const [prow, stern] = [[0.46, 3.85, 0.55, 1.9, 0.24, Math.PI / 2 - 0.18], [0.34, -3.55, 0.50, 1.3, 0.22, -Math.PI / 2 + 0.12]].map(([y, z, sx, sy, sz, rx]) => { const m = new THREE.Object3D(); m.position.set(0, y, z); m.scale.set(sx, sy, sz); m.rotation.x = rx; return m; });      // (the two pointed ends of the boat as it was drawn before: they still say where it is solid)
     // Wooden cross benches
-    for (const bz of [-1.4, 0.2, 1.6]) DP(BOX, '#b8864c', 0, 0.44, bz, 0.96, 0.08, 0.32, '#8a6032');
+    for (const bz of [-1.4, 0.2, 1.6]) DP(BOX, '#b8864c', 0, 0.455, bz, 0.96, 0.06, 0.32, '#8a6032');
     // Traditional painted accent trim on upturned prow
-    DP(BOX, '#d94234', 0, 0.54, 3.3, 0.28, 0.12, 0.85, '#a22a20');
+    DP(BOX, '#d94234', 0, 0.59, 3.3, 0.26, 0.05, 0.85, '#a22a20').rotation.x = -0.055;
     // solid just as drawn (hull with its two pointed ends, trim on the prow, benches), so that the bird can sit on it
     const ends = [prow, stern].map((m) => { m.updateMatrix(); return CONE.clone().applyMatrix4(m.matrix); });
     const col = b.block(mergeGeometries([...ends, ...[[0.24, 0, 1.05, 0.42, 6.2], [0.54, 3.3, 0.28, 0.12, 0.85], ...[-1.4, 0.2, 1.6].map((bz) => [0.44, bz, 0.96, 0.08, 0.32])].map(([y, z, w, h, l]) => new THREE.BoxGeometry(w, h, l).translate(0, y, z))]), mat4(cx, 0.12, cz, ry));
@@ -353,11 +574,11 @@ export function buildBanjaLukaWorld(scene) {
     add(gableRoof(2.6, 3.0, 0.9), 'banja', '#c46038', mat4(bx + 4.4, by + 2.68, bz), { bleed: '#904022', solid: true });
     // Rising translucent white steam puffs ('para')
     // (three wavy wisps, thin at both ends: even ones stood in the pool like white posts)
-    const MIST = mergeGeometries([[-0.5, 0, 1], [0.1, 0.5, 0.8], [0.5, -0.5, 0.9]].map(([x, z, h], i) => {
-      const c = new THREE.CatmullRomCurve3([0, 1, 2, 3, 4, 5].map((k) => new THREE.Vector3(x + Math.sin(k * 1.5 + i * 2) * 0.2, (k / 5) * h - 0.5, z + Math.cos(k * 1.2 + i) * 0.2)));
-      const g = new THREE.TubeGeometry(c, 14, 0.1, 5), p = g.attributes.position, q = new THREE.Vector3();
-      for (let n = 0; n < p.count; n++) { const t = Math.floor(n / 6) / 14, w = Math.sin(Math.PI * t) ** 0.8; c.getPointAt(t, q); p.setXYZ(n, q.x + (p.getX(n) - q.x) * w, q.y + (p.getY(n) - q.y) * w, q.z + (p.getZ(n) - q.z) * w); }
-      return g;
+    const MIST = mergeGeometries([[-0.5, 0, 1], [0.1, 0.5, 0.8], [0.5, -0.5, 0.9]].map(([x, z, h], i) => {      // (each a soft ribbon that sways from side to side as it rises, round where it leaves the water and thinning out above)
+      const c = new THREE.CatmullRomCurve3(Array.from({ length: 9 }, (_, k) => new THREE.Vector3(x + Math.sin(k * 1.15 + i * 2) * (0.12 + k * 0.022), (k / 8) * h - 0.5, z + Math.cos(k * 0.9 + i) * 0.16)));
+      const g = new THREE.TubeGeometry(c, 28, 0.11, 7), p = g.attributes.position, q = new THREE.Vector3();
+      for (let n = 0; n < p.count; n++) { const t = Math.floor(n / 8) / 28, w = Math.min(1, t / 0.1, (1 - t) / 0.3) ** 0.6; c.getPointAt(t, q); p.setXYZ(n, q.x + (p.getX(n) - q.x) * w, q.y + (p.getY(n) - q.y) * w, q.z + (p.getZ(n) - q.z) * w); }
+      g.computeVertexNormals(); return g;
     }));
     for (let k = 0; k < 3; k++) {      // (thin wisps that stand on the warm water)
       const h = [2.0, 2.7, 1.7, 2.3][k];
@@ -403,9 +624,9 @@ export function buildBanjaLukaWorld(scene) {
     box('koncert', '#26466e', sx, ky + 6.1, sz - 0.1, 11.8, 0.45, 5.8, { bleed: '#18304e', solid: true, wall: false, orb: 'koncert' });
     box('koncert', '#e8b630', sx, ky + 5.65, sz + 2.75, 9.6, 0.65, 0.14, { solid: false });
     // Stage spotlights ('reflektor') mounted on front truss
-    for (const rx of [-3.6, -1.2, 1.2, 3.6]) {
-      box('reflektor', '#2c3238', sx + rx, ky + 5.72, sz + 2.9, 0.45, 0.38, 0.55, { rx: 0.45, solid: false });
-      sph('reflektor', '#fff098', sx + rx, ky + 5.56, sz + 3.12, 0.22, 0.22, 0.14, { noOutline: true });
+    for (const rx of [-3.6, -1.2, 1.2, 3.6]) {      // (each hangs by its clamp from the pipe before the roof's edge: 9b)
+      thing(LAMP, 'reflektor', mat4(sx + rx, ky + 5.42, sz + 3.4, rx * 0.04, 0, 0, [1.3, 1.3, 1.3])); thing(LAMP_RAYS, 'reflektor', mat4(sx + rx, ky + 5.42, sz + 3.4, rx * 0.04, 0, 0, [1.3, 1.3, 1.3]), { ink: false, hull: false });
+      blk(sx + rx, ky + 5.4, sz + 3.55, 0.8, 1.2, 1.1, { wall: true });
     }
     // Low stone audience benches in Kastel yard (props)
     for (const bz of [kz + 3.5, kz + 6.5]) {
@@ -528,10 +749,7 @@ export function buildBanjaLukaWorld(scene) {
     cyl('fontana', '#52c4d4', fx, fy + 0.83, fz, 2.35, 0.25, { pat: PAT.water, noOutline: true });
     cyl('fontana', '#dcd4c2', fx, fy + 1.55, fz, 0.42, 1.6, { solid: true });
     cyl('fontana', '#dfd8c6', fx, fy + 2.25, fz, 1.15, 0.26);
-    for (let k = 0; k < 6; k++) {
-      const a = (k / 6) * Math.PI * 2;
-      add(MOUND, 'fontana', '#ccf0f8', mat4(fx + Math.cos(a) * 0.85, fy + 2.1 + (k % 2) * 0.4, fz + Math.sin(a) * 0.85, 0, 0, 0, [0.12, 0.32, 0.12]), { noOutline: true });
-    }
+    thing(JETS, 'fontana', mat4(fx, fy + 2.38, fz), { ink: false, hull: false }); skip(5);      // (its water: a jet from the upper bowl, six streams over the bowl's rim)
   }
   // Bronze statue of Petar Kočić ('kip') at (32, CITY_Y, -14)
   {
@@ -584,8 +802,8 @@ export function buildBanjaLukaWorld(scene) {
     for (const ix of [-28, -17, -6]) {
       box('izlog', '#b8e0f0', ix, py + 1.75, pz + 4.18, 5.8, 2.5, 0.16, { bleed: '#84b8d0', solid: false });
       box('izlog', '#523828', ix, py + 3.05, pz + 4.22, 6.1, 0.22, 0.24, { solid: false });
-      box('tenda', '#d93e34', ix, py + 3.45, pz + 5.2, 6.4, 0.24, 2.2, { rx: 0.28, bleed: '#a4261e', solid: true, wall: false, orb: 'tenda' });
-      box('tenda', '#faf6ec', ix, py + 3.48, pz + 5.2, 2.2, 0.24, 2.22, { rx: 0.28, noOutline: true, wall: false, orb: 'tenda' });
+      thing(AWNING, 'tenda', mat4(ix, py + 3.45, pz + 5.2, 0, 0.28, 0), { jitter: 0.02 }); skip(1);
+      blk(ix, py + 3.45, pz + 5.2, 6.4, 0.24, 2.2, { rx: 0.28, wall: false, orb: 'tenda' }); blk(ix, py + 3.48, pz + 5.2, 2.2, 0.24, 2.22, { rx: 0.28, wall: false, orb: 'tenda' });      // (for landing on, as before)
     }
     // Sidewalk Cafe ('kafic') at (-6, py, pz)
     box('kafic', '#d8e8d4', -6, py + 4.2, pz, 9.6, 8.4, 8.2, { bleed: '#b4cab0' });
@@ -597,35 +815,29 @@ export function buildBanjaLukaWorld(scene) {
       cyl('kafic', '#faf4e6', tx, py + 0.86, tz, 0.78, 0.10, { bleed: '#d6cebe', solid: true });
     }
     const ty = py + 0.94;
-    // Banja Luka square flatbread bun ('lepinja'), clotted cream ('kajmak') & chopped red onion ('luk') at (-22, ty, -31.5)
-    sph('lepinja', '#dba75c', -22.24, ty + 0.125, -31.5, 0.36, 0.125, 0.36, { bleed: '#a8712c', solid: false });
-    for (const k of [-0.16, 0, 0.16]) { const P = (u) => { const x = k + u * 0.05, z = u * Math.sqrt(0.1296 - k * k) * 0.8; return [-22.24 + x, ty + 0.13 + 0.125 * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / 0.1296)), -31.5 + z]; }; b.ink.push(...P(-1), ...P(0), ...P(0), ...P(1)); b.press.push(60, 84, 0, 0, 84, 60, 0, 0); }      // (the marks of the grill)
-    cyl('props', '#a9804e', -21.6, ty + 0.06, -31.42, 0.3, 0.16, { bleed: '#7a5630' });      // the wooden bowl of the kajmak
-    sph('kajmak', '#fdf7e2', -21.6, ty + 0.17, -31.42, 0.265, 0.15, 0.265, { bleed: '#cdb67c' });
-    for (const [ox, oy, oz, q] of [[0.05, 0.3, 0.03, 0.15], [-0.12, 0.27, 0.08, 0.1], [0.06, 0.26, -0.13, 0.11]]) sph('kajmak', '#fffaea', -21.6 + ox, ty + oy, -31.42 + oz, q, q * 0.62, q, { bleed: '#d3bd86' });
-    sph('luk', '#a83c78', -21.9, ty + 0.11, -30.98, 0.16, 0.12, 0.16, { bleed: '#7a2454' });
-    sph('luk', '#c45492', -22.15, ty + 0.11, -31.02, 0.14, 0.10, 0.14);
-    for (const [x, z, y, r] of [[-21.9, -30.98, 0.12, 0.16], [-22.15, -31.02, 0.1, 0.14]]) {      // (the dry tip of an onion, and the lines of its skins)
-      cone('luk', '#d9a86a', x, ty + 0.11 + y + 0.05, z, 0.035, 0.15, { bleed: '#a87a40' });
-      for (let k = 0; k < 6; k++) { const a = k * 1.05 + 0.3, P = (q) => [x + Math.sin(a) * Math.sin(q) * r * 1.03, ty + 0.11 + Math.cos(q) * y * 1.03, z + Math.cos(a) * Math.sin(q) * r * 1.03]; b.ink.push(...P(0.3), ...P(0.95), ...P(0.95), ...P(1.6)); b.press.push(60, 80, 0, 0, 80, 50, 0, 0); }
-    }
+    // Banja Luka flatbread bun ('lepinja'), clotted cream ('kajmak') in its wooden bowl & red onion ('luk') at (-22, ty, -31.5); the table's top is at ty - 0.03
+    const tt = ty - 0.026;
+    thing(LEPINJA, 'lepinja', mat4(-22.27, tt, -31.6));
+    thing(BOWL, 'props', mat4(-21.6, tt, -31.42));      // the wooden bowl of the kajmak
+    thing(KAJMAK, 'kajmak', mat4(-21.6, tt, -31.42, 0.6), { ink: false, hull: true }); skip(3);
+    ghost(SPH_S, mat4(-21.6, ty + 0.17, -31.42, 0, 0, 0, [0.265, 0.15, 0.265]), { wall: true, tag: 'kajmak' });
+    for (const [ox, oy, oz, q] of [[0.05, 0.3, 0.03, 0.15], [-0.12, 0.27, 0.08, 0.1], [0.06, 0.26, -0.13, 0.11]]) ghost(SPH_S, mat4(-21.6 + ox, ty + oy, -31.42 + oz, 0, 0, 0, [q, q * 0.62, q]), { wall: true, tag: 'kajmak' });
+    thing(ONIONS, 'luk', mat4(-22.02, tt, -30.96), { ink: false, hull: true, jitter: 0.004 }); skip(3);
+    for (const [x, z, y, r] of [[-21.9, -30.98, 0.12, 0.16], [-22.15, -31.02, 0.1, 0.14]]) { ghost(SPH_S, mat4(x, ty + 0.11, z, 0, 0, 0, [r, y, r]), { wall: true, tag: 'luk' }); ghost(CONE, mat4(x, ty + 0.11 + y + 0.05, z, 0, 0, 0, [0.035, 0.15, 0.035]), { wall: true, tag: 'luk' }); }
     // Festive layered cake ('torta') at (-14, ty, -31.5)
-    cyl('torta', '#f8d8dc', -14, ty + 0.14, -31.5, 0.34, 0.26, { bleed: '#d8a4ac' });
-    cyl('torta', '#faf6ec', -14, ty + 0.32, -31.5, 0.24, 0.18, { bleed: '#dcd4c4' });
-    sph('torta', '#e03838', -14, ty + 0.45, -31.5, 0.09, 0.09, 0.09);
+    thing(CAKE, 'torta', mat4(-14, ty - 0.026, -31.5, 0.12), { ink: false, hull: true }); skip(2);
+    ghost(SPH_S, mat4(-14, ty + 0.45, -31.5, 0, 0, 0, [0.09, 0.09, 0.09]), { wall: true, tag: 'torta' });
     // Sugar-dusted doughnuts ('krofna') at (-8, ty, -31.5)
-    for (const [dx, dz] of [[-0.2, 0], [0.22, 0.08], [0, -0.22]]) {
-      add(TORUS, 'krofna', '#d89844', mat4(-8 + dx, ty + 0.08, -31.5 + dz, 0, Math.PI / 2, 0, [0.14, 0.14, 0.16]), { bleed: '#a87024', hull: true });
-    }
+    for (const [dx, dz] of [[-0.2, 0], [0.22, 0.08], [0, -0.22]]) ghost(TORUS, mat4(-8 + dx, ty + 0.08, -31.5 + dz, 0, Math.PI / 2, 0, [0.14, 0.14, 0.16]), { wall: true, tag: 'krofna' });
+    for (const [dx, y, dz, ry, rx] of [[-0.21, 0, 0.06, 0.3, 0], [0.2, 0, 0.1, 1.4, 0], [-0.01, 0.085, -0.13, 2.2, -0.42]]) thing(DOUGHNUT, 'krofna', mat4(-8 + dx, ty - 0.026 + y, -31.5 + dz, ry, rx, 0, [0.62, 0.62, 0.62]), { ink: false, hull: true });      // (two on the table, the third leaning on them)
     // Golden flaky croissants ('kroasan') at (-2, ty, -31.5)
-    for (const [dx, dy, dz, ry2, rx] of [[-0.27, 0.13, 0.1, 0.3, -1.25], [0.28, 0.13, 0.12, -0.35, -1.25], [0, 0.17, -0.18, 0.05, -0.95]]) {
-      add(ROLL, 'kroasan', '#e2a346', mat4(-2 + dx, ty + dy, -31.5 + dz, ry2, rx, 0, [0.21, 0.21, 0.24]), { bleed: '#a8691c', edge: 60, hull: true });
-    }
+    for (const [dx, dy, dz, ry2, rx] of [[-0.27, 0.13, 0.1, 0.3, -1.25], [0.28, 0.13, 0.12, -0.35, -1.25], [0, 0.17, -0.18, 0.05, -0.95]]) ghost(ROLL, mat4(-2 + dx, ty + dy, -31.5 + dz, ry2, rx, 0, [0.21, 0.21, 0.24]), { wall: true, tag: 'kroasan' });
+    for (const [dx, y, dz, ry, rx] of [[-0.27, 0, 0.16, 0.3, 0], [0.28, 0, 0.19, -0.25, 0], [0.02, 0, -0.2, 0.1, 0]]) thing(CROISSANT, 'kroasan', mat4(-2 + dx, ty - 0.026 + y, -31.5 + dz, ry, rx, 0, [1.3, 1.3, 1.3]), { ink: false, hull: true });      // (three on the table, their horns to the front)
     // Red flower planters & red accent bench ('crvena') along Gospodska at (-13.8, py, -24.5)
-    box('crvena', '#d9322c', -13.8, py + 0.52, -24.5, 2.4, 0.48, 0.72, { bleed: '#a21e1a' });
-    box('crvena', '#d9322c', -13.8, py + 0.96, -24.8, 2.4, 0.48, 0.12);
-    for (const rx of [-16, -11.6]) { cyl('props', '#b8a68a', rx, py + 0.24, -24.5, 0.44, 0.48, { bleed: '#8e7c60' }); sph('crvena', '#e02c28', rx, py + 0.78, -24.5, 0.56, 0.48, 0.56, { bleed: '#a21818' }); }
-    for (const rx of [-14.7, -12.9]) box('props', '#5a4a3c', rx, py + 0.15, -24.5, 0.14, 0.32, 0.6, { solid: false });
+    thing(BENCH, 'crvena', mat4(-13.8, py, -24.4), { jitter: 0.012 });
+    blk(-13.8, py + 0.52, -24.5, 2.4, 0.48, 0.72, { wall: true }); blk(-13.8, py + 0.96, -24.8, 2.4, 0.48, 0.12, { wall: true });      // (seat and back, where they were)
+    for (const rx of [-16, -11.6]) { thing(TUB, 'props', mat4(rx, py, -24.5)); thing(BLOOMS[0], 'crvena', mat4(rx, py + 0.48, -24.5, rx), { ink: false, hull: true }); thing(BLOOMS[1], 'crvena', mat4(rx, py + 0.48, -24.5, rx), { ink: false, hull: false }); ghost(SPH_S, mat4(rx, py + 0.78, -24.5, 0, 0, 0, [0.56, 0.48, 0.56]), { wall: true, tag: 'crvena' }); }
+    skip(1);      // (the bench stands on its own two sides now)
   }
 
   // ==================== 6. PARK PETAR KOČIĆ, GREEN AVENUE OF 7 TREES & FLORA ====================
@@ -658,38 +870,32 @@ export function buildBanjaLukaWorld(scene) {
   // Mighty oak tree ('hrast') at (66, CITY_Y, -46) & slender white birch ('breza') at (78, CITY_Y, -44)
   {
     const hx = 66, hz = -46, hy = CITY_Y;
-    cyl('hrast', '#5e4228', hx, hy + 2.4, hz, 0.58, 4.8, { bleed: '#3e2a18', solid: true });
-    sph('hrast', '#3e7c38', hx, hy + 6.4, hz, 4.2, 3.2, 4.0, { bleed: '#245422', solid: true, orb: 'hrast' });
-    sph('hrast', '#529446', hx + 1.8, hy + 5.8, hz + 1.2, 2.6, 2.2, 2.5, { noOutline: true, solid: true, orb: 'hrast' });
+    thing(OAK, 'hrast', mat4(hx, hy, hz), { jitter: 0.03 }); skip(2);
+    blk(hx, hy + 2.4, hz, 1.16, 4.8, 1.16, { wall: true });      // (trunk and crown are solid where they were)
+    ghost(SPH, mat4(hx, hy + 6.4, hz, 0, 0, 0, [4.2, 3.2, 4.0]), { orb: 'hrast', tag: 'hrast' }); ghost(SPH, mat4(hx + 1.8, hy + 5.8, hz + 1.2, 0, 0, 0, [2.6, 2.2, 2.5]), { orb: 'hrast', tag: 'hrast' });
     const bx = 78, bz = -44;
-    cyl('breza', '#f4f2ec', bx, hy + 3.0, bz, 0.22, 6.0, { bleed: '#c8c6be', solid: true });
-    for (const dy of [1.2, 2.4, 3.6, 4.8]) box('breza', '#2e3034', bx, hy + dy, bz + 0.2, 0.24, 0.08, 0.06, { solid: false });
-    sph('breza', '#7cc25a', bx, hy + 6.8, bz, 2.2, 2.6, 2.1, { bleed: '#549638', solid: true, orb: 'breza' });
+    thing(BIRCH, 'breza', mat4(bx, hy, bz), { jitter: 0.02 }); skip(5);
+    blk(bx, hy + 3.0, bz, 0.44, 6.0, 0.44, { wall: true }); ghost(SPH, mat4(bx, hy + 6.8, bz, 0, 0, 0, [2.2, 2.6, 2.1]), { orb: 'breza', tag: 'breza' });
   }
 
   // Park flora: red roses ('ruza'), tall sunflowers ('suncokret'), purple violets ('ljubicica'), trimmed shrubs ('grm')
   // Roses along sunny trellis at (60, CITY_Y, -14)
   for (let i = 0; i < 6; i++) {
     const rx = 57 + i * 1.15, rz = -14;
-    cyl('ruza', '#3c7834', rx, CITY_Y + 0.5, rz, 0.04, 1.0, { oct: true });
-    sph('ruza', '#d92e3a', rx, CITY_Y + 1.05, rz, 0.28, 0.24, 0.28, { bleed: '#9c1822' });
-    for (const [h, sd] of [[0.42, 1], [0.6, -1]]) add(FOAM, 'ruza', '#4a8c3e', mat4(rx + sd * 0.17, CITY_Y + h + 0.06, rz + 0.03, sd * 0.2, 0.5, sd * 0.5, [0.17, 1, 0.13]), { bleed: '#2c5e26', noOutline: true });
-    const P = (t, a) => [rx + Math.sin(t) * Math.sin(a) * 0.285, CITY_Y + 1.05 + Math.cos(t) * 0.246, rz + Math.sin(t) * Math.cos(a) * 0.285];      // (its petals: a snail's line on top, bows round it)
-    for (let k = 0; k < 9; k++) { b.ink.push(...P(0.12 + k * 0.1, k * 1.1 + i), ...P(0.22 + k * 0.1, k * 1.1 + 1.1 + i)); b.press.push(76, 84, 0, 0); }
-    for (let k = 0; k < 5; k++) { const a = k * 1.257 + i; b.ink.push(...P(1.05, a), ...P(1.55, a + 0.35), ...P(1.55, a + 0.35), ...P(2.0, a + 1.0)); b.press.push(84, 84, 0, 0, 84, 50, 0, 0); }
+    thing(ROSE[0], 'ruza', mat4(rx, CITY_Y, rz, i * 1.9), { jitter: 0.005, hull: false, inkFade: true }); thing(ROSE[1], 'ruza', mat4(rx, CITY_Y, rz, i * 1.9), { ink: false, hull: false }); skip(2);
+    ghost(SPH_S, mat4(rx, CITY_Y + 1.05, rz, 0, 0, 0, [0.28, 0.24, 0.28]), { wall: true, tag: 'ruza' });
   }
   // Tall sunflowers ('suncokret') at (74, CITY_Y, -14)
   for (let i = 0; i < 5; i++) {
     const sx = 72 + i * 1.15, sz = -14 + (i % 2) * 0.7;
-    cyl('suncokret', '#4c8838', sx, CITY_Y + 1.1, sz, 0.06, 2.2);
-    sph('suncokret', '#f4c824', sx, CITY_Y + 2.28, sz, 0.42, 0.42, 0.14, { bleed: '#c89a14' });
-    sph('suncokret', '#4a301e', sx, CITY_Y + 2.28, sz + 0.10, 0.20, 0.20, 0.08, { hull: false });
+    { const m = mat4(sx, CITY_Y, sz, [0.1, -0.16, 0.04, 0.18, -0.08][i]); thing(SUNFLOWER[0], 'suncokret', m, { jitter: 0.006, hull: false, inkFade: true }); thing(SUNFLOWER[1], 'suncokret', m, { ink: false, hull: false }); skip(1); }
+    ghost(SPH_S, mat4(sx, CITY_Y + 2.28, sz, 0, 0, 0, [0.42, 0.42, 0.14]), { wall: true, tag: 'suncokret' }); ghost(SPH_S, mat4(sx, CITY_Y + 2.28, sz + 0.10, 0, 0, 0, [0.20, 0.20, 0.08]), { wall: true, tag: 'suncokret' });
   }
   // Purple violets ('ljubicica') at (62, CITY_Y, -38)
   for (let i = 0; i < 9; i++) {
     const lx = 60 + (i % 3) * 0.95, lz = -38 + Math.floor(i / 3) * 0.85;
-    add(MOUND, 'ljubicica', '#4c843c', mat4(lx, CITY_Y + 0.18, lz, lx, 0, 0, [0.35, 0.16, 0.35]), { noOutline: true });
-    sph('ljubicica', '#7a44c2', lx, CITY_Y + 0.36, lz, 0.22, 0.16, 0.22, { bleed: '#542894' });
+    thing(VIOLETS[0], 'ljubicica', mat4(lx, CITY_Y + 0.02, lz, i * 2.1), { jitter: 0.004, hull: false, inkFade: true }); thing(VIOLETS[1], 'ljubicica', mat4(lx, CITY_Y + 0.02, lz, i * 2.1), { ink: false, hull: false });
+    ghost(SPH_S, mat4(lx, CITY_Y + 0.36, lz, 0, 0, 0, [0.22, 0.16, 0.22]), { wall: true, tag: 'ljubicica' });
   }
   // Trimmed rounded park shrubs ('grm') at (78, CITY_Y, -28)
   for (let i = 0; i < 5; i++) {
@@ -736,14 +942,16 @@ export function buildBanjaLukaWorld(scene) {
   // Playground wooden seesaw ('klackalica') & sandbox ('pjescanik') at (-72, CITY_Y, -34)
   {
     const kx = -72, kz = -34, ky = CITY_Y;
-    box('klackalica', '#6e4c2e', kx, ky + 0.42, kz, 0.45, 0.84, 0.65, { solid: true });
-    box('klackalica', '#e05838', kx, ky + 0.92, kz, 4.4, 0.14, 0.46, { rz: 0.18, bleed: '#aa3820', solid: true });
-    for (const dx of [-1.85, 1.85]) box('klackalica', '#f2c430', kx + dx, ky + 0.92 + dx * 0.18 + 0.18, kz, 0.48, 0.10, 0.46, { rz: 0.18, solid: false });
+    thing(SEESAW, 'klackalica', mat4(kx, ky, kz), { jitter: 0.02 }); skip(3);
+    blk(kx, ky + 0.42, kz, 0.45, 0.84, 0.65, { wall: true }); blk(kx, ky + 0.92, kz, 4.4, 0.14, 0.46, { wall: true, rz: 0.18 });      // (the stand and the plank, as they were)
+    for (const s of [-1, 1]) { blk(kx + s * 1.78, ky + 1.22 + s * 0.32, kz, 0.95, 0.5, 0.48, { wall: true, rz: 0.18 }); blk(kx + s * 1.95, ky + 0.22, kz, 0.96, 0.46, 0.24, { wall: true }); }      // (its seats with their handles, and the tyres)
     // Timber sandbox ('pjescanik') at (-72, ky, -44)
     const sx = -72, sz = -44;
-    box('pjescanik', '#a87846', sx, ky + 0.28, sz, 4.8, 0.56, 4.8, { bleed: '#7e5630', solid: true });
-    box('pjescanik', '#ebd08a', sx, ky + 0.36, sz, 4.1, 0.42, 4.1, { bleed: '#c8ab62', noOutline: true, solid: false });
-    cyl('pjescanik', '#e04838', sx + 0.8, ky + 0.75, sz + 0.6, 0.22, 0.36);
+    thing(SANDBOX, 'pjescanik', mat4(sx, ky, sz), { jitter: 0.03 });
+    blk(sx, ky + 0.28, sz, 4.8, 0.56, 4.8, { wall: true });
+    thing(things.BUCKET, 'props', mat4(sx + 1.62, ky + 0.34, sz + 0.2, 0.6, 0, 0, [1.4, 1.4, 1.4]));      // (bucket and spade stay a drawing: the word names the sandbox)
+    thing(things.TOYSPADE, 'props', mat4(sx + 0.42, ky + 0.3, sz + 1.5, 0.5, -0.1, -0.22, [1.25, 1.25, 1.25]), { ink: false, hull: true });
+    blk(sx + 1.62, ky + 0.6, sz + 0.2, 0.44, 0.5, 0.44, { wall: true }); blk(sx + 0.5, ky + 0.75, sz + 1.5, 0.3, 0.86, 0.12, { wall: true, ry: 0.5, rz: -0.22 });
   }
 
   // ==================== 8. BANJ BRDO MONUMENT ('spomenik' — STAGE 2 LAST ORB!) ====================
@@ -770,7 +978,7 @@ export function buildBanjaLukaWorld(scene) {
   // ==================== 9. PEOPLE & WILDLIFE ====================
   const people = [
     // Standing dajak boatman ('dajakas' holding 'motka') on dajak[0]
-    { kind: 'blDajak', tag: 'dajakas', x: -6.2, y: 0.42, z: vrbasCenterZ(-8) - 1.5, ry: -Math.PI / 2, top: '#faf6ec', bottom: '#265080', poleTag: 'motka' },
+    { kind: 'blDajak', tag: 'dajakas', x: -6.2, y: 0.57, z: vrbasCenterZ(-8) - 1.5, ry: -Math.PI / 2, top: '#faf6ec', bottom: '#265080', poleTag: 'motka' },
     // Stage musicians in Kastel ('violina', 'bubanj', 'truba')
     { kind: 'blViolin', tag: 'koncert', x: -39.0, y: CITY_Y + 1.12, z: -8.0, ry: 0.2, woman: true, scarfChoice: 'no', top: '#d94c44', bottom: '#263444', violinTag: 'violina' },
     { kind: 'blDrum', tag: 'koncert', x: -36.0, y: CITY_Y + 1.12, z: -8.6, ry: 0, top: '#2b6ea8', bottom: '#2c343e', drumTag: 'bubanj' },
@@ -792,7 +1000,7 @@ export function buildBanjaLukaWorld(scene) {
     { kind: 'blTennis', tag: 'tenis', x: -56, y: CITY_Y + 0.12, z: -50, ry: 0, top: '#2ca478', bottom: '#faf8f2', sport: true, racketTag: 'reket' },
     { kind: 'blBasket', tag: 'kosarka', x: -56, y: CITY_Y + 0.12, z: -72.5, ry: Math.PI, top: '#e04834', bottom: '#1e3858', sport: true, ballTag: 'kosarka' },
     { kind: 'blStroller', tag: 'passerby', x: 52, y: CITY_Y + 0.05, z: -6, ry: Math.PI, woman: true, scarfChoice: 'no', top: '#6898c8', bottom: '#384654', strollerTag: 'kolica' },
-    { kind: 'blPhoto', tag: 'fotograf', x: -12, y: CITY_Y, z: 11.2, ry: 0.3, top: '#4a5a68', bottom: '#363e46' },
+    { kind: 'blPhoto', tag: 'fotograf', x: -12, y: CITY_Y, z: 11.2, ry: 0.3, top: '#d9c08a', bottom: '#363e46' },      // (a light jacket: his dark camera shows against it)
     { kind: 'blDraw', tag: 'crtati', x: 65, y: CITY_Y + 0.05, z: -34, ry: -0.5, woman: true, scarfChoice: 'no', top: '#d87848', bottom: '#384a5e' },
     // Strollers along the green avenue & Gospodska ('passerby')
     { kind: 'walk', tag: 'passerby', x: -24, y: CITY_Y + 0.05, z: -26, to: [2, -26], speed: 1.1, woman: true, scarfChoice: 'no' },
@@ -884,6 +1092,9 @@ export function buildBanjaLukaWorld(scene) {
   // The music that reaches the listeners
   for (const [i, x, y, z, k] of [[1, -39.0, 1.95, 1.7, 1.5], [0, -37.6, 2.3, 0.7, 1.4], [1, -36.3, 1.95, 1.6, 1.5], [0, -34.9, 2.35, 0.9, 1.4]]) add(NOTES[i], 'slusati', '#3f78b8', mat4(x, CITY_Y + y, z, 0, 0, 0.14 * Math.sin(x * 9), [k, k, k]), { bleed: '#264f80', hull: true, solid: false, sway: 0.14 });
 
+  // The pipe that the stage lamps hang from, on its brackets before the edge of the roof
+  { const x = -36, y = CITY_Y + 6.1, z = -4.8, M = ['#59616a', '#30363c']; thing(tinted([[stick([x - 4.7, y, z], [x + 4.7, y, z], 0.045, 8), ...M], ...[-4.5, -2.4, 0, 2.4, 4.5].map((u) => [tBox(x + u, y, z - 0.3, 0.07, 0.07, 0.6), ...M])]), 'koncert', new THREE.Matrix4(), { jitter: 0.02 }); blk(x, y, z, 9.4, 0.1, 0.1, { wall: true }); }
+
   // ==================== 10. ALL 75 ORBS (CLEAR CAMERAS & REACHABLE LANDINGS) ====================
   const orbs = [];
   const O = (id, x, y, z, cam, look, extra = {}) => {
@@ -911,16 +1122,16 @@ export function buildBanjaLukaWorld(scene) {
 
   // Zone 1: Vrbas, Dajak & Thermal Springs (12)
   O('dajak',      -8, 3.0, vrbasCenterZ(-8) - 1.5,   [-8, 6.2, vrbasCenterZ(-8) - 13],  [-8, 0.8, vrbasCenterZ(-8) - 1.5], { stage: 0, size: 6, r: 6.0, pan: 3.5, wideView: { from: [8, 12, vrbasCenterZ(0) - 18], to: [-11, 12, vrbasCenterZ(-20) - 14], look: [-4, 1, vrbasCenterZ(-4)], lookTo: [-4, 1, vrbasCenterZ(-4)] } });
-  O('dajakas',    -6.2, 3.8, vrbasCenterZ(-8) - 1.5, [-2, 4.4, vrbasCenterZ(-8) - 8.5], [-6.2, 1.8, vrbasCenterZ(-8) - 1.5], { size: 2.5, also: ['motka'] });
+  O('dajakas',    -6.2, 3.8, vrbasCenterZ(-8) - 1.5, [-3.7, 3.4, vrbasCenterZ(-8) - 5.7], [-6.2, 1.95, vrbasCenterZ(-8) - 1.5], { size: 2.5, also: ['motka'], near: { p: [-6.2, 2.15, vrbasCenterZ(-8) - 1.5], r: 4.8 } });      // (he stands on the deck now, 15 cm higher: his place with him)
   O('motka',      -6.2, 3.2, vrbasCenterZ(-8) - 3.2, [-3.6, 3.0, vrbasCenterZ(-8) - 6], [-6.0, 1.7, vrbasCenterZ(-8) - 1.8], { size: 2.5, pan: 1.0 });
   O('pristaniste',-22, 3.4, vrbasCenterZ(-22) - 8.2, [-14, 6.2, vrbasCenterZ(-22) + 2], [-22, 1.2, vrbasCenterZ(-22) - 8.2], { size: 6 });
   O('banja',      36, 4.8, vrbasCenterZ(36) + 12.2,  [30, 8.2, vrbasCenterZ(36) + 2],   [36, 2.2, vrbasCenterZ(36) + 12.2], { size: 6, also: ['para'] });
-  O('para',       36, 5.4, vrbasCenterZ(36) + 10.6,  [32, 6.6, vrbasCenterZ(36) + 3],   [36, 3.4, vrbasCenterZ(36) + 11.8], { size: 3.5, near: { p: [36, 5, vrbasCenterZ(36) + 10.6], r: 4.8 } });
+  O('para',       36, 5.4, vrbasCenterZ(36) + 10.6,  [33, 5.9, vrbasCenterZ(36) + 6.2], [35.8, 4.5, vrbasCenterZ(36) + 12.2], { size: 3.5, pan: 1.2, also: ['banja'], near: { p: [36, 5, vrbasCenterZ(36) + 10.6], r: 4.8 } });      // (with the warm water it rises from: without it, pale wisps over a drawing)
   O('brzak',      50, 2.8, vrbasCenterZ(50),         [50, 7.2, vrbasCenterZ(50) - 12],  [50, 0.3, vrbasCenterZ(50)], { size: 7, also: ['river', 'props'] });
   O('vir',       -48, 2.8, vrbasCenterZ(-48),        [-48, 7.6, vrbasCenterZ(-48) + 10],[-48, 0.2, vrbasCenterZ(-48)], { size: 6 });
   O('kamenje',    8.8, 3.2, vrbasCenterZ(9) - 10.2,   [14, 4.4, vrbasCenterZ(14) - 5.6], [13.4, 1.2, vrbasCenterZ(14) - 11], { size: 3.5 });
   O('caplja',     32, 2.8, vrbasCenterZ(32) - 6.8,   [35.9, 2.4, vrbasCenterZ(32) - 4.6], [32, 1.0, vrbasCenterZ(32) - 6.8], { size: 2.0, pan: 0.8, near: { p: [32.9, 0.5, vrbasCenterZ(32) - 8.2], r: 4.8 } });
-  O('vidra',     -36, 2.6, vrbasCenterZ(-36) - 8.5,  [-34, 2.6, vrbasCenterZ(-36) - 3.2],[-36, 0.75, vrbasCenterZ(-36) - 8.5], { size: 1.8, pan: 1.2, near: { p: [-34.75, 0.62, vrbasCenterZ(-36) - 8.87], r: 4.8 } });      // (the bird at the end of the log, not on the otter)
+  O('vidra',     -36, 2.6, vrbasCenterZ(-36) - 8.5,  [-34.8, 1.86, vrbasCenterZ(-36) - 5.3],[-36, 0.75, vrbasCenterZ(-36) - 8.5], { size: 1.8, pan: 0.8, near: { p: [-34.75, 0.62, vrbasCenterZ(-36) - 8.87], r: 4.8 } });      // (the bird at the end of the log, not on the otter)
   O('mostic',     22, 11.0, vrbasCenterZ(22),        [42, 13.0, vrbasCenterZ(22) - 11], [22, 5.4, vrbasCenterZ(22)], { size: 12, pan: 4 });
 
   // Zone 2: Kastel Fortress & Summer Concert Stage (11)
@@ -928,13 +1139,13 @@ export function buildBanjaLukaWorld(scene) {
   O('zidine',    -34, 11.2, -14.5,   [-34, 16.5, 18],    [-34, 6.2, -12],  { size: 14, also: ['bastion'], r: 3.2, pan: 5, shot: 'wide', wideView: { from: [-10, 22, 24], to: [-54, 22, 24], look: [-34, 5, -2], lookTo: [-34, 5, -2] } });
   O('pozornica', -36, 6.8, -8.2,     [-36, 8.2, 4.5],    [-36, 4.4, -8.2], { size: 7, also: ['koncert', 'violina', 'bubanj', 'truba'] });
   O('koncert',   -36, 11.2, -8.2,    [-26, 11.5, 5.5],   [-36, 6.8, -8.2], { size: 9, also: ['pozornica', 'reflektor', 'violina', 'bubanj', 'truba'], pan: 3.5 });
-  O('violina',   -39, 6.4, -8.0,     [-39, 6.2, -3.5],   [-39, 5.4, -8.0], { size: 2.0, pan: 1.2 });
+  O('violina',   -39, 6.4, -8.0,     [-38.0, 6.4, -5.8], [-39.15, 6.0, -7.6], { size: 2.0, pan: 0.5 });      // (from near, on the side of her bow arm: body, neck and bow)
   O('bubanj',    -36, 6.2, -8.6,     [-36, 6.0, -3.8],   [-36, 5.0, -8.6], { size: 2.0, pan: 1.2 });
   O('truba',     -33, 6.4, -8.0,     [-31.2, 6.6, -5],   [-33.1, 5.9, -7.7], { size: 2.0, from: [-30.5, 7.3, -4.0], to: [-31.8, 6.6, -6.4] });
   O('plesati',   -36.3, 5.8, -1.8,   [-36.3, 6.0, 2.5],  [-36.3, 4.3, -1.8], { size: 3.0, pan: 1.5 });
   O('slusati',   -37.0, 5.6, 3.5,    [-37, 7.2, 9.6],   [-37.0, 4.87, 0.6], { size: 3.5, pan: 0.7, near: { p: [-37, 3.4, 2.1], r: 4.8 }, also: ['pozornica', 'koncert', 'violina', 'bubanj', 'truba'] });      // (over their shoulders to the band)
   O('publika',   -36.5, 5.8, 6.5,    [-28, 7.2, 10.5],   [-36.5, 4.2, 6.5], { size: 5, also: ['slusati'] });
-  O('reflektor', -36, 10.2, -5.2,    [-36, 9.8, 2.0],    [-36, 8.8, -5.2], { size: 4, pan: 2.0, near: { p: [-36, 9.6, -6.4], r: 4.8 } });
+  O('reflektor', -36, 10.2, -5.2,    [-36, 8.2, 3.4],    [-36, 8.0, -4.8], { size: 4, pan: 1.2, near: { p: [-36, 9.6, -6.4], r: 4.8 } });      // (from a little below: into their lenses, the band under them)
 
   // Zone 3: Ferhadija, Banski Dvor & Trg Krajine (13)
   O('dvor',       14, 17.5, -28,     [18, 16.5, -6],     [14, 9.2, -28],   { size: 14, also: ['stub'], pan: 4.5, shot: 'wide', wideView: { from: [32, 20, -4], to: [-4, 20, -4], look: [14, 9, -28], lookTo: [14, 9, -28] } });
@@ -956,12 +1167,12 @@ export function buildBanjaLukaWorld(scene) {
   O('knjizara',  -28, 14.5, -39,     [-31.2, 6.5, -24.1], [-28, 5.5, -35], { size: 8, from: [-32.1, 6.6, -24.4], to: [-30.3, 6.4, -23.8], also: ['izlog', 'tenda'] });      // (its books large)
   O('cvjecara',  -17, 14.2, -39,     [-20.3, 6.5, -24.1], [-17, 5.5, -35], { size: 8, from: [-21.2, 6.6, -24.4], to: [-19.4, 6.4, -23.8], also: ['buket', 'izlog', 'tenda'] });      // (its flowers large)
   O('buket',     -17, 5.8, -34.3,    [-17, 5.6, -30.2],  [-17, 4.1, -34.3], { size: 2.8, pan: 1.5, near: { p: [-17, 3.4, -32.1], r: 4.8 } });
-  O('lepinja',   -22.2, 5.4, -31.5,  [-22.3, 6.6, -29.6],[-22.2, 4.2, -31.4], { size: 1.6, pan: 0.7, near: { p: [-24, 3.4, -31.9], r: 4.8 } });      // (one lands beside a small thing, not on it; three words share this table: a side for each)
-  O('kajmak',    -21.6, 5.4, -31.4,  [-21.9, 5.3, -29.3],[-21.6, 4.33, -31.4], { size: 1.4, pan: 0.4, near: { p: [-20.4, 3.4, -30.9], r: 4.8 } });
-  O('luk',       -22.0, 5.4, -31.0,  [-22.8, 5.4, -28.2],[-22.0, 4.2, -31.0], { size: 1.4, pan: 0.9, near: { p: [-21.9, 3.4, -29.8], r: 4.8 } });
-  O('torta',     -14, 5.5, -31.5,    [-14, 5.5, -28.4],  [-14, 4.35, -31.5], { size: 1.6, pan: 1.0, near: { p: [-15.8, 3.4, -31.9], r: 4.8 } });
-  O('krofna',     -8, 5.4, -31.5,    [-8, 5.4, -28.5],   [-8, 4.2, -31.5],  { size: 1.6, pan: 1.0, near: { p: [-6.3, 3.4, -31.9], r: 4.8 } });
-  O('kroasan',    -2, 5.4, -31.5,    [-2, 5.4, -28.5],   [-2, 4.2, -31.5],  { size: 1.6, pan: 1.0, near: { p: [-0.3, 3.4, -31.9], r: 4.8 } });
+  O('lepinja',   -22.2, 5.4, -31.5,  [-23.1, 5.3, -30.3],[-22.27, 4.3, -31.5], { size: 1.6, from: [-23.3, 5.3, -30.5], to: [-22.9, 5.3, -30.15], near: { p: [-24, 3.4, -31.9], r: 4.8 } });      // (one lands beside a small thing, not on it; three words share this table: a side for each)
+  O('kajmak',    -21.6, 5.4, -31.4,  [-21.5, 5.05, -30.0],[-21.6, 4.38, -31.42], { size: 1.4, pan: 0.3, near: { p: [-20.4, 3.4, -30.9], r: 4.8 } });
+  O('luk',       -22.0, 5.4, -31.0,  [-22.2, 4.95, -29.6],[-22.02, 4.33, -30.95], { size: 1.4, pan: 0.45, near: { p: [-21.9, 3.4, -29.8], r: 4.8 } });
+  O('torta',     -14, 5.5, -31.5,    [-13.9, 5.2, -29.5], [-14, 4.38, -31.5], { size: 1.6, pan: 0.6, near: { p: [-15.8, 3.4, -31.9], r: 4.8 } });
+  O('krofna',     -8, 5.4, -31.5,    [-8, 5.2, -29.4],   [-8, 4.24, -31.5], { size: 1.6, pan: 0.7, near: { p: [-6.3, 3.4, -31.9], r: 4.8 } });
+  O('kroasan',    -2, 5.4, -31.5,    [-2, 5.2, -29.4],   [-2, 4.24, -31.5], { size: 1.6, pan: 0.7, near: { p: [-0.3, 3.4, -31.9], r: 4.8 } });
   O('kafic',      -6, 14.8, -39,     [-13.3, 6.2, -25.6], [-6.2, 4.7, -33], { size: 8, from: [-13.8, 6.3, -25.8], to: [-12.8, 6.2, -25.5], also: ['tenda', 'izlog', 'konobarica'] });      // (between the arcade and the house: the tables)
   O('konobarica',-11, 6.2, -31.5,    [-11, 5.8, -27.2],  [-11, 4.5, -31.5], { size: 2.2, pan: 1.4 });
 
@@ -971,19 +1182,19 @@ export function buildBanjaLukaWorld(scene) {
   O('paviljon',   68, 11.2, -28,     [58, 10.9, -18],    [68, 6.4, -28],   { size: 7, pan: 3 });
   O('hrast',      66, 13.2, -46,     [56, 13.0, -34],    [66, 8.6, -46],   { size: 7, pan: 3, near: { p: [66, 12.6, -46], r: 4.8 } });
   O('breza',      78, 14.0, -44,     [86, 12.2, -34],    [78, 8.4, -44],   { size: 6, pan: 2.5, near: { p: [78, 12.4, -44], r: 4.8 } });
-  O('ruza',       60, 5.6, -14,      [60, 5.6, -9.5],    [60, 4.2, -14],   { size: 3.0, pan: 1.5 });
+  O('ruza',       60, 5.6, -14,      [60, 5.1, -10.1],   [59.9, 4.1, -14], { size: 3.0, pan: 1.0 });
   O('suncokret',  74, 6.8, -14,      [74, 6.6, -8.5],    [74, 5.0, -14],   { size: 3.5, pan: 1.8 });
-  O('ljubicica',  61, 5.2, -37,      [61, 5.6, -32.8],   [61, 3.6, -37],   { size: 2.5, pan: 1.4 });
+  O('ljubicica',  61, 5.2, -37,      [61, 4.9, -34.2],   [60.95, 3.45, -37.15], { size: 2.5, pan: 0.6 });
   O('grm',        78, 5.8, -28,      [85, 6.6, -24],     [78, 4.0, -28],   { size: 4.0, pan: 2.0 });
   O('travnjak',   68, 6.6, -54,      [55, 11.5, -69],    [69, 3.4, -53],   { size: 12, pan: 2.5 });      // (from behind the lawn: the oak stands on its near side)
-  O('jez',        64, 4.8, -42,      [61, 4.8, -39],     [64, 3.4, -42],   { size: 1.5, pan: 1.2, near: { p: [65.2, 3.4, -41], r: 4.8 } });
+  O('jez',        64, 4.8, -42,      [62.35, 4.1, -40.35], [64, 3.42, -42], { size: 1.5, pan: 0.7, near: { p: [65.2, 3.4, -41], r: 4.8 } });
   O('vrabac',     62, 5.0, -24,      [60, 5.0, -20.8],   [62, 3.85, -24],  { size: 1.4, pan: 1.0, near: { p: [63.7, 3.4, -22.9], r: 4.8 } });
   O('bubamara',   60, 4.9, -18,      [58.5, 4.8, -15.6], [60, 3.7, -18],   { size: 1.4, pan: 1.0, near: { p: [61.5, 3.4, -17.2], r: 4.8 } });
   O('guska',       2, 4.2, vrbasCenterZ(2) - 10.5, [0.9, 2.8, vrbasCenterZ(2) - 7.9], [2, 1.2, vrbasCenterZ(2) - 10.5], { size: 2.0, pan: 0.5, near: { p: [3.3, 2.3, vrbasCenterZ(2) - 11.9], r: 4.8 } });
 
   // Zone 6: Park Mladen Stojanović, Sports & Banj Brdo (12)
   O('romobil',   -42, 5.4, -34,      [-37.3, 5.0, -34.8], [-42, 3.75, -34], { size: 2.2, pan: 1.0, near: { p: [-40.9, 3.4, -32], r: 4.8 } });      // (from the side: deck, wheels and bar)
-  O('frizbi',    -44, 5.8, -56,      [-41, 5.6, -51.6],  [-44, 4.6, -56],  { size: 2.5, also: ['passerby'], shot: 'wide', wideView: { from: [-38.7, 6.0, -51.6], to: [-38.0, 5.9, -52.6], look: [-43.8, 4.75, -56], lookTo: [-43.8, 4.75, -56] }, near: { p: [-42.8, 3.4, -57.1], r: 4.8 } });      // (the whole man, and the disc a little from the side: from the front it would be a ball)
+  O('frizbi',    -44, 5.8, -56,      [-41, 5.6, -51.6],  [-44, 4.6, -56],  { size: 2.5, also: ['passerby'], shot: 'wide', wideView: { from: [-40.7, 5.35, -53.2], to: [-40.3, 5.3, -53.8], look: [-43.8, 4.45, -56], lookTo: [-43.8, 4.45, -56] }, near: { p: [-42.8, 3.4, -57.1], r: 4.8 } });      // (the whole man, and the disc a little from the side: from the front it would be a ball)
   O('tenis',     -56, 7.6, -44,      [-42, 11.5, -44],   [-56, 4.0, -44],  { size: 10, pan: 4 });
   O('reket',     -56, 5.6, -38,      [-52, 5.6, -34.5],  [-56, 4.5, -38],  { size: 2.2, pan: 1.3 });
   O('kosarka',   -56, 7.6, -70,      [-51, 4.9, -66.2],  [-56, 5.4, -74.5], { size: 8, also: ['kos'], pan: 0.6 });      // (low, so that the man and the basket are large, not the ground)
@@ -991,7 +1202,7 @@ export function buildBanjaLukaWorld(scene) {
   O('klackalica',-72, 6.0, -34,      [-72, 6.4, -27.5],  [-72, 4.2, -34],  { size: 4.0, pan: 2.0 });
   O('pjescanik', -72, 5.6, -44,      [-66, 7.0, -38.5],  [-72, 3.8, -44],  { size: 4.5, pan: 2.0 });
   O('kolica',     52, 5.8, -6,       [49.7, 5.1, -11.2], [52, 4.0, -7],    { size: 2.5, pan: 0.8 });      // (from in front: the pram, and the woman behind it)
-  O('fotograf',  -12, 5.8, 11.2,     [-7.5, 5.8, 15.2],  [-12, 4.6, 11.2], { size: 2.2, pan: 1.4 });
+  O('fotograf',  -12, 5.8, 11.2,     [-10.3, 5.1, 14.35], [-12, 4.55, 11.2], { size: 2.2, pan: 0.8 });      // (from in front, nearer: the camera at his eye)
   O('crtati',     65, 5.6, -34,      [61, 5.6, -30],     [65, 4.0, -34],   { size: 2.2, from: [63.4, 5.2, -30.2], to: [66.2, 5.1, -30.9] });      // (from in front, a little from above: the sheet on her knees)
   O('sedam',      47.2, 12.2, -16.4, [35, 17.5, 21],     [47.2, 6.0, -13], { size: 14, pan: 3 });      // (along the row: all seven)
 

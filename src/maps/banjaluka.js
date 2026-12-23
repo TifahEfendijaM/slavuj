@@ -54,9 +54,9 @@ function updateCity(dt, time, life, ctx) {
         const boatman = ctx.people?.list?.find((p) => p.o.kind === 'blDajak');
         if (boatman) {
           const bx = nx - dirX * 1.9;
-          boatman.root.position.set(bx, ny + 0.30, nz);
+          boatman.root.position.set(bx, ny + 0.45, nz);      // (on the boat's deck)
           boatman.root.rotation.y = ry;
-          if (boatman.block) boatman.block.matrixWorld.setPosition(bx, ny + 1.2, nz);
+          if (boatman.block) boatman.block.matrixWorld.setPosition(bx, ny + 1.35, nz);
         }
       }
     }

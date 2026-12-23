@@ -10,6 +10,7 @@ import { Builder, PAT, tag, rng, shared, paintGeo, washMat, addHull } from '../p
 import * as small from './small.js';
 import S from '../settings.js';
 import { beast, moving, winging } from '../fauna.js';
+import * as things from './things.js';
 
 export const TOWN_Y = 1.6;      // the banks, a little above the water (y = 0)
 export const CLIFF_Y = 62;      // the top of the cliff, where Stjepan grad stands
@@ -96,6 +97,356 @@ function archBayGeo(bayW, totalH, openW, springH, apexH, depth) {
 // a shape of small.js in its place, to be merged with others of the same colour
 const put = (g, s, x, y, z, rx = 0, rz = 0, ry = 0) => (g.index ? g.toNonIndexed() : g.clone()).scale(...s).rotateX(rx).rotateZ(rz).rotateY(ry).translate(x, y, z);
 
+// ==================== THINGS OF BLAGAJ, EACH ONE PIECE IN ITS OWN COLOURS ====================
+// Made as those of things.js (`lay` is its `put`): each with the two or three parts that tell it from everything else, standing on y = 0 round x = z = 0.
+const { tinted } = things, lay = things.put;
+const ROD = new THREE.CylinderGeometry(1, 1, 1, 12), BALL = new THREE.SphereGeometry(1, 12, 8), PIP = new THREE.SphereGeometry(1, 8, 5), CURL = new THREE.SphereGeometry(1, 7, 4), SEED = new THREE.SphereGeometry(1, 5, 3), HEX = new THREE.CylinderGeometry(1, 1, 1, 6);
+const tbox = (x, y, z, w, h, d, ry = 0, rx = 0, rz = 0) => lay(BOX, x, y, z, [w, h, d], ry, rx, rz);
+const trod = (x, y, z, r, h, ry = 0, rx = 0, rz = 0) => lay(ROD, x, y, z, [r, h, r], ry, rx, rz);      // stands; rx = PI / 2 lays it along z, rz = PI / 2 along x
+const tball = (x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) => lay(BALL, x, y, z, [sx, sy, sz], ry, rx, rz);
+const tpip = (x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) => lay(PIP, x, y, z, [sx, sy, sz], ry, rx, rz);
+const lathe = (profile, n = 14) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), n);      // [radius, y] from the foot upwards
+const outline = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return s; };
+const slab = (shape, depth = 1, curve = 8) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: curve }).translate(0, 0, -depth / 2);      // drawn from the front as (x, y)
+const across = (shape, width, curve) => slab(shape, width, curve).rotateY(-Math.PI / 2);      // drawn from the side as (z, y), so wide across
+const lying = (shape, thick, curve) => slab(shape, thick, curve).rotateX(Math.PI / 2);      // drawn from above as (x, z), so thick
+const tube = (pts, r, n = 10, seg = 0, closed = false) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)), closed, 'centripetal'), seg || pts.length * 4, r, n, closed);
+const moved = (parts, ...where) => parts.map(([g, ...c]) => [lay(g, ...where), ...c]);
+// only those faces of a shape whose middle `keep` lets through
+const only = (geo, keep) => {
+  const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, N = g.attributes.normal, p = [], n = [], m = new THREE.Vector3(), q = new THREE.Vector3();
+  for (let i = 0; i < P.count; i += 3) { m.set(0, 0, 0); for (let k = 0; k < 3; k++) m.add(q.fromBufferAttribute(P, i + k)); if (!keep(m.divideScalar(3))) continue; for (let k = 0; k < 3; k++) { p.push(P.getX(i + k), P.getY(i + k), P.getZ(i + k)); n.push(N.getX(i + k), N.getY(i + k), N.getZ(i + k)); } }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); o.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); return o;
+};
+const mound = (n = 14) => lathe([[1, 0], [0.93, 0.07], [0.8, 0.22], [0.62, 0.46], [0.42, 0.72], [0.22, 0.91], [0.08, 0.985], [0, 1]], n);      // a heap, 1 high and 2 across
+const OAK = ['#a9773f', '#73502a'], PINE = ['#c39a5e', '#8a6736'];
+
+// Flour: an open trough, 1.8 long (x) and 0.8 wide, hollowed out, with its end boards; the flour that fills it, heaped up, a little of it spilt on the ground before it;
+// a wooden scoop full of it on the heap, and two ears of wheat on the ground (trough, scoop and ears are not flour: they have a tag of their own)
+const TROUGH = tinted([
+  [across(outline([[-0.28, 0], [0.28, 0], [0.4, 0.5], [0.34, 0.5], [0.24, 0.12], [-0.24, 0.12], [-0.34, 0.5], [-0.4, 0.5]]), 1.8), ...OAK],
+  ...[-0.86, 0.86].map((x) => [across(outline([[-0.3, 0], [0.3, 0], [0.43, 0.55], [-0.43, 0.55]]), 0.09).translate(x, 0, 0), ...OAK]),
+]);
+const SCOOP_AT = [0.12, 0.71, 0.08, 1, 0.682, 0.305];
+const FLOUR = (() => {
+  const F = ['#fffdf6', '#8ea2b8'];
+  return tinted([
+    [across(outline([[-0.245, 0.13], [0.245, 0.13], [0.326, 0.45], [-0.326, 0.45]]), 1.63), ...F],
+    [lay(mound(), -0.22, 0.44, 0, [0.6, 0.46, 0.33]), ...F], [lay(mound(), 0.44, 0.44, 0.02, [0.4, 0.24, 0.31], 1), ...F], [lay(mound(10), -0.62, 0.44, -0.06, [0.2, 0.15, 0.2]), ...F],
+    [lay(mound(10), 0.3, 0, 0.64, [0.36, 0.045, 0.2], 0.3), ...F], [lay(mound(8), -0.22, 0, 0.58, [0.15, 0.03, 0.1]), ...F], [lay(mound(8), 0.2, 0.47, 0.36, [0.17, 0.06, 0.06]), ...F],
+    [lay(tball(0, 0.012, 0, 0.064, 0.042, 0.1), ...SCOOP_AT), ...F],
+  ]);
+})();
+const SCOOP = (() => {
+  const G = ['#d8b148', '#9c7a22'], ear = [[trod(-0.24, 0, 0, 0.007, 0.48, 0, 0, Math.PI / 2), ...G]];      // an ear of wheat along +x: the stalk, the grains in two rows, the awns
+  for (let i = 0; i < 12; i++) { const s = i % 2 ? 1 : -1, x = 0.02 + Math.floor(i / 2) * 0.03; ear.push([lay(SEED, x, 0.004, s * 0.014, [0.022, 0.013, 0.013], s * -0.5), ...G]); }
+  for (let i = 0; i < 6; i++) { const s = i % 2 ? 1 : -1, x = 0.06 + Math.floor(i / 2) * 0.05; ear.push([trod(x + 0.06, 0.006, s * 0.034, 0.0035, 0.13, s * -0.3, 0, Math.PI / 2), ...G]); }
+  return tinted([
+    ...moved([[new THREE.CylinderGeometry(0.075, 0.06, 0.2, 10, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2), ...PINE], [trod(0, 0, -0.1, 0.062, 0.014, 0, Math.PI / 2), ...PINE],
+      [trod(0, 0, -0.19, 0.017, 0.17, 0, Math.PI / 2), ...PINE], [tball(0, 0, -0.285, 0.027), ...PINE]], ...SCOOP_AT),
+    ...moved(ear, -0.62, 0.012, 0.66, 1.4, 0.2), ...moved(ear, -0.56, 0.03, 0.74, 1.4, -0.4),
+  ]);
+})();
+
+// Headscarves: one folded over a rail (the rail runs along x through the origin): a flap hanging to a point in front, a shorter one behind, a border, dots, a fringe along its hem.
+// And one tied on a wooden head, as it is worn: round the face, knotted under the chin, its corner down the back
+const scarf = (col, low, band, dot, lean = 0, f = 1) => {      // (f = -1: the same cloth, left and right changed)
+  const hem = [[0.235, -0.66], [0.15, -0.55], [0.05, -0.6], [-0.06, -0.55], [-0.16, -0.6], [-0.235, -0.7]].map(([x, y]) => [x * f, y]); if (f < 0) hem.reverse();      // the cloth hangs in soft waves, a corner at each side
+  const flap = (w, up) => outline([[-0.235 * w, 0.02], [0.235 * w, 0.02], ...hem.map(([x, y]) => [x * w, y + up])]);
+  const parts = [
+    [slab(outline([[-0.2, 0], [0.2, 0], [0.21, -0.5], [0, -0.42], [-0.21, -0.56]].map(([x, y]) => [x * f, y])), 0.012).translate(0.05 * f, 0, -0.05), low, low],
+    [trod(0, 0, 0, 0.056, 0.47, 0, 0, Math.PI / 2), col, low],
+    [slab(flap(1, 0), 0.012).translate(0, 0, 0.05), band],
+    [slab(flap(0.84, 0.045), 0.012).translate(0, 0, 0.057), col, low],
+    ...[-0.1, 0.02, 0.12].map((x, i) => [tbox(x * f, -0.24, 0.064, 0.008, 0.5 - i * 0.05, 0.006, 0, 0, [0.05, -0.02, -0.06][i] * f), low, low]),      // its folds
+    ...[[-0.04, -0.3], [-0.14, -0.12], [0.07, -0.15], [0.16, -0.36], [-0.13, -0.44], [0.06, -0.44], [-0.02, -0.06], [0.17, -0.06]].map(([x, y]) => [lay(HEX, x * f, y, 0.063, [0.024, 0.008, 0.024], 0, Math.PI / 2), dot]),
+  ];
+  for (let i = 0; i < hem.length - 1; i++) for (let k = 0; k < 3; k++) { const t = (k + 0.5) / 3, [x0, y0] = hem[i], [x1, y1] = hem[i + 1]; parts.push([tbox(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - 0.03, 0.05, 0.011, 0.07, 0.008), band]); }
+  return moved(parts, 0, 0, 0, 1, 0, 0, lean);
+};
+const HEAD_AT = [0, 0.345, -0.006], HEAD_R = [0.112, 0.142, 0.124];
+const headscarf = (col, low, dot) => {
+  const onHead = (d, k = 1) => [HEAD_AT[0] + d.x * HEAD_R[0] * k, HEAD_AT[1] + d.y * HEAD_R[1] * k, HEAD_AT[2] + d.z * HEAD_R[2] * k], dir = (x, y, z) => new THREE.Vector3(x, y, z).normalize();
+  // the face looks out of an oval: (u, v) across and up it, seen from the middle of the head, its axis a little downwards
+  const oval = (d) => { const w = d.z * 0.985 - d.y * 0.17; return w > 0 && (d.x / w / 0.62) ** 2 + ((d.y * 0.985 + d.z * 0.17) / w / 0.8) ** 2 < 1; };
+  const rim = Array.from({ length: 24 }, (_, i) => { const t = i / 24 * Math.PI * 2, u = 0.62 * Math.cos(t), v = 0.8 * Math.sin(t); return onHead(dir(u, -0.17 + v * 0.985, 0.985 + v * 0.17), 1.02); });
+  return [
+    [lay(only(new THREE.SphereGeometry(1, 18, 12), (m) => m.y > -0.78 && !oval(m.clone().normalize())), ...HEAD_AT, HEAD_R), col, low],
+    [tube(rim, 0.012, 5, 32, true), col, low],
+    [lay(lathe([[0.17, 0.03], [0.165, 0.06], [0.13, 0.13], [0.095, 0.19], [0.085, 0.24]], 16), 0, 0, 0, [1, 1, 0.95]), col, low],
+    [lay(slab(outline([[-0.15, 0.1], [0.15, 0.1], [0, -0.15]]), 0.012), 0, 0.05, -0.15, 1, 0, 0.3), col, low],
+    [tball(0, 0.225, 0.09, 0.03, 0.024, 0.026), col, low],
+    ...[-1, 1].map((s) => [lay(slab(outline([[-0.02, 0], [0.02, 0], [0.036, -0.13], [0, -0.165], [-0.036, -0.13]]), 0.012), s * 0.014, 0.218, 0.1, 1, 0, -0.3, s * 0.42), col, low]),
+    ...[[0.75, 0.5, 0.4], [-0.75, 0.5, 0.4], [0.5, 0.85, 0.1], [-0.5, 0.85, 0.1], [0, 0.95, -0.3], [0.9, 0.1, -0.4], [-0.9, 0.1, -0.4], [0.55, 0.4, -0.73], [-0.55, 0.4, -0.73], [0, 0.45, -0.89], [0, 0.77, 0.64], [0.93, -0.3, 0.2], [-0.93, -0.3, 0.2]].map(([x, y, z]) => [lay(SEED, ...onHead(dir(x, y, z)), 0.014), dot]),
+    ...[0.4, 1.3, 2.2, 3.5, 4.4, 5.3].map((a) => [lay(SEED, Math.cos(a) * 0.14, 0.115, Math.sin(a) * 0.133, 0.014), dot]),
+  ];
+};
+const MARAMA = tinted([
+  ...moved(scarf('#2f6f9e', '#1e4b6e', '#f1e3c0', '#f6d36a', 0.03), -0.9, 0, 0), ...moved(scarf('#e2b13c', '#a87f1d', '#8a3a2a', '#b8452c', -0.02, -1), -0.35, 0, 0),
+  ...moved(scarf('#5d8f55', '#3d6537', '#f1e3c0', '#f3ecd8', -0.03), 0.2, 0, 0), ...moved(scarf('#b8452c', '#83301c', '#f0d9a0', '#f6d36a', 0.02, -1), 0.75, 0, 0),
+  ...moved(headscarf('#c2416b', '#8e2a4c', '#fdf6ea'), 1.15, 0.02, 0, 1.25),
+]);
+const HEADFORM = tinted([[trod(0, 0.1, 0, 0.035, 0.2), ...PINE], [tball(HEAD_AT[0], HEAD_AT[1] - 0.005, HEAD_AT[2] + 0.004, 0.1, 0.13, 0.112), ...PINE]]);      // (a dowel and a head of wood, on top of the rail's post)
+
+// A charcoal grill, 1.6 x 0.85 and 0.23 high: the firebox of black sheet, the bed of coals in it (black, grey with ash, glowing), the grate of round bars over two thirds of it,
+// little flames over the open third
+const GRILL = (() => {
+  const K = ['#33363b', '#17181a'], S = ['#6a7078', '#33373c'], parts = [[tbox(0, 0.012, 0, 1.6, 0.024, 0.85), ...K], [tbox(0, 0.055, 0, 1.55, 0.07, 0.8), '#4a4541', '#26221f']];
+  for (const s of [-1, 1]) parts.push([tbox(0, 0.1, s * 0.4125, 1.6, 0.2, 0.025), ...K], [tbox(s * 0.7875, 0.1, 0, 0.025, 0.2, 0.8), ...K]);
+  const x0 = -0.77, x1 = 0.25, y = 0.215;
+  for (const z of [-0.39, 0.39]) parts.push([trod((x0 + x1) / 2, y, z, 0.014, x1 - x0, 0, 0, Math.PI / 2), ...S]);
+  for (const x of [x0, x1]) parts.push([trod(x, y, 0, 0.014, 0.78, 0, Math.PI / 2), ...S]);
+  for (let i = 1; i < 15; i++) parts.push([trod(x0 + (x1 - x0) * i / 15, y, 0, 0.009, 0.78, 0, Math.PI / 2), ...S]);
+  for (const z of [-0.2, 0.2]) parts.push([tube([[x0, y, z], [x0 - 0.1, y + 0.02, z], [x0 - 0.16, y + 0.02, z * 0.5], [x0 - 0.16, y + 0.02, 0]], 0.012, 10), ...S]);      // its handle
+  return tinted(parts);
+})();
+const EMBERS = (() => {
+  const parts = [], flame = lathe([[0, 0], [0.032, 0.02], [0.042, 0.06], [0.03, 0.11], [0.012, 0.15], [0, 0.18]], 8);
+  for (let i = 0; i < 44; i++) {
+    const u = (i * 0.6180339887) % 1, v = (i * 0.7548776662) % 1, w = (i * 0.5698402910) % 1, c = [['#f0641e', '#b63c0c'], ['#2b2826', '#141211'], ['#fbb03b', '#d96a16'], ['#8f8a83', '#5d5952'], ['#e2441a', '#9c2a0c']][i % 5];
+    parts.push([lay(ICO0, -0.72 + 1.44 * u, 0.112 + 0.02 * w, -0.34 + 0.68 * v, [0.05 + 0.025 * w, 0.032 + 0.012 * w, 0.042 + 0.02 * v], i * 1.3), ...c]);
+  }
+  for (const [x, z, s, c] of [[0.4, -0.12, 1.1, 0], [0.62, 0.1, 1.3, 0], [0.5, 0.22, 0.8, 1], [0.68, -0.2, 0.9, 1], [0.36, 0.12, 0.7, 1]]) parts.push([lay(flame, x, 0.13, z, s, x * 9), ...(c ? ['#ffd24a', '#f29a1c'] : ['#f58a1f', '#d2551a'])]);
+  return tinted(parts);
+})();
+
+// Wool: a heap of fleece, every lump of it thick with curls, and three balls of spun yarn beside it, the thread of one run out over the ground
+const FLEECE_AT = [[0, 0, 0.55], [0.5, 0.3, 0.45], [-0.4, 0.35, 0.42], [0.1, 0.55, 0.4], [0.2, -0.1, 0.38]];
+const FLEECE = (() => {
+  const W = ['#fdfcf7', '#8f9db3'], C = ['#f1ece0', '#9c988c'], parts = [];
+  FLEECE_AT.forEach(([ox, oz, r], j) => {
+    parts.push([tball(ox, r * 0.58, oz, r, r * 0.7, r), ...W]);
+    for (let i = 0; i < 9; i++) { const az = i * 2.39996 + j * 1.3, el = Math.asin((i + 0.5) / 9.6), q = r * (0.3 + 0.09 * ((i * 0.37 + j * 0.21) % 1)); parts.push([lay(CURL, ox + Math.cos(el) * Math.cos(az) * r * 0.9, r * 0.58 + Math.sin(el) * r * 0.63, oz + Math.cos(el) * Math.sin(az) * r * 0.9, [q, q * 0.8, q], az), ...((i + j) % 3 ? W : C)]); }
+  });
+  return tinted(parts);
+})();
+const YARN_AT = [[0.887, 0.26, 1.511, 0.26, 0.2], [0.313, 0.26, 1.689, 0.26, 1.3], [0.86, 0.2, 2.05, 0.2, 2.6]];
+const YARN = (() => {
+  const ball = (r, col, low, band) => {
+    const ring = (lat, rx, rz) => lay(new THREE.TorusGeometry(r * Math.cos(lat) * 1.005, r * 0.045, 3, 12).rotateX(Math.PI / 2).translate(0, r * Math.sin(lat), 0), 0, 0, 0, 1, 0, rx, rz);
+    return [[tball(0, 0, 0, r), col, low], ...[-0.6, -0.3, 0, 0.3, 0.6].map((l) => [ring(l, 0.55, 0.3), band, low]), ...[-0.25, 0, 0.25].map((l) => [ring(l, -0.85, -0.6), band, low])];
+  };
+  const tones = [['#f8f4ea', '#8f9bae', '#cfc6b0'], ['#f1e9d6', '#a39a84', '#c2b594'], ['#fbf9f3', '#8f9bae', '#d2cab6']];
+  return tinted([...YARN_AT.flatMap(([x, y, z, r, ry], i) => moved(ball(r, ...tones[i]), x, y, z, 1, ry)), [tube([[1.04, 0.1, 2.12], [1.16, 0.014, 2.2], [1.3, 0.014, 2.08], [1.42, 0.014, 2.2], [1.52, 0.014, 2.14]], 0.012, 5), '#f8f4ea', '#8f9bae']]);
+})();
+
+// Prayer beads lying in a loop on a bench: thirty-three wooden beads in three elevens, a disc between them, the long bead where the string closes, and its tassel
+const TESPIH = (() => {
+  const A = ['#b0672e', '#683816'], B = ['#93501f', '#532a0f'], D = ['#3d2615', '#1f120a'], parts = [], beads = [], N = 720, L = [0];
+  const P = (t) => [0.3 * Math.cos(t), 0.19 * Math.sin(t) * (1 - 0.38 * Math.cos(t))];
+  for (let i = 1; i <= N; i++) { const a = P((i - 1) / N * 2 * Math.PI), b = P(i / N * 2 * Math.PI); L.push(L[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1])); }
+  const gap = L[N] / 35.2, rb = gap * 0.47, y = rb + 0.003, at = (s) => { let i = 1; while (i < N && L[i] < s * gap) i++; return [...P(i / N * 2 * Math.PI), i]; };
+  for (let k = 0; k < 33; k++) { const [x, z] = at(k + 1.1 + (k > 10 ? 0.5 : 0) + (k > 21 ? 0.5 : 0)); beads.push([x, y, z]); parts.push([tpip(x, y, z, rb), ...(k % 2 ? A : B)]); }
+  for (const s of [11.85, 23.35]) { const [x, z, i] = at(s), [x1, z1] = P((i + 4) / N * 2 * Math.PI); parts.push([trod(x, y, z, rb * 1.2, rb * 0.5, -Math.atan2(z1 - z, x1 - x), 0, Math.PI / 2), ...D]); }
+  parts.push([lay(lathe([[0, 0], [0.012, 0.004], [0.024, 0.03], [0.02, 0.06], [0.012, 0.085], [0, 0.09]], 10), 0.305, y, 0, 1, 0, 0, -Math.PI / 2), ...D], [tball(0.412, y, 0, 0.017), '#d8b04a', '#9c7a22'],
+    [lay(lathe([[0, 0], [0.016, 0.003], [0.02, 0.02], [0.03, 0.1], [0.046, 0.21], [0, 0.21]], 10), 0.425, 0.03, 0, [0.62, 1, 1], 0, 0, -Math.PI / 2), '#2f7a4c', '#1a4a2d'],
+    ...[-0.02, 0, 0.02].map((z) => [tbox(0.55, 0.052, z * 1.4, 0.15, 0.004, 0.005, -z * 4), '#5fae7c', '#2f7a4c']));
+  return { geo: tinted(parts), beads, rb };
+})();
+
+// Turkish delight: a little heap of small soft cubes of jelly, rose, pistachio, lemon and orange, each white with sugar on top and a little way down its sides
+// (the sugar is in the cube's own colours, not a piece laid on it: with a line round it, it was a lid on a box)
+const LOKUM = (() => {
+  const COL = [['#ee7f9d', '#b0486a'], ['#b5d672', '#789a3e'], ['#f7d462', '#c29a28'], ['#f4a05a', '#b96826']], s = 0.1, cubes = [], all = [], W = new THREE.Color('#fffdf8'), WD = new THREE.Color('#b4bdcb'), v = new THREE.Vector3(), c = new THREE.Color();
+  const one = (x, y, z, ry, ci, k) => {
+    const g = new THREE.SphereGeometry(1, 12, 8).toNonIndexed(), P = g.attributes.position, N = g.attributes.normal, n = P.count, tint = new Float32Array(n * 3), dark = new Float32Array(n * 3), J = new THREE.Color(COL[ci][0]), JD = new THREE.Color(COL[ci][1]);
+    for (let i = 0; i < n; i++) {      // a ball drawn out towards a cube's corners: soft edges, flat sides
+      v.fromBufferAttribute(P, i).normalize(); const t = 1 / (v.x ** 8 + v.y ** 8 + v.z ** 8) ** 0.125; P.setXYZ(i, v.x * t, v.y * t, v.z * t);      // (the eighth power: with the fourth they were balls, and lokum is cut in cubes)
+      const w = Math.min(1, Math.max(0, (v.y * t - 0.3 + 0.3 * Math.sin(v.x * 6 + k * 2.1) * Math.cos(v.z * 7 + k)) / 0.4));
+      N.setXYZ(i, ...v.set(v.x ** 7, v.y ** 7, v.z ** 7).normalize().toArray());
+      c.copy(J).lerp(W, w).toArray(tint, i * 3); c.copy(JD).lerp(WD, w).toArray(dark, i * 3);
+    }
+    g.deleteAttribute('uv'); g.setAttribute('tint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.BufferAttribute(dark, 3));
+    cubes.push([x, y + s / 2, z, ry]); all.push(lay(g, x, y + s / 2, z, s / 2, ry));
+  };
+  for (let i = 0; i < 6; i++) { const a = i * 1.0472 + 0.3; one(Math.cos(a) * 0.19, 0.003, Math.sin(a) * 0.19, a * 1.7, i % 4, i); }
+  one(0.01, 0.003, 0, 0.4, 2, 6);
+  for (let i = 0; i < 4; i++) { const a = i * 1.5708 + 0.9; one(Math.cos(a) * 0.105, 0.1, Math.sin(a) * 0.105, a + 0.5, (i + 1) % 4, 7 + i); }
+  one(0, 0.197, 0, 0.8, 0, 11); one(0.31, 0.003, 0.1, 0.5, 1, 12); one(-0.3, 0.003, -0.12, 1.1, 0, 13);
+  return { geo: mergeGeometries(all), cubes, size: s };
+})();
+
+// Honey: a jar of it with a cloth tied over, a smaller one with a lid (on each a label with three little combs, towards -x), and a piece of honeycomb with the wooden dipper laid over it
+const HONEY = (() => {
+  const H = ['#eaa41c', '#a9680a'], GL = ['#e9f4f6', '#9cc4d2'], CL = ['#f7f1e2', '#b5ab95'], LB = ['#fbf6e6', '#c5b995'], WX = ['#f6cf5a', '#c2901e'], CELL = ['#c9861a', '#8a560a'];
+  const jar = (cloth) => [
+    [lathe([[0, 0.004], [0.1, 0.004], [0.118, 0.02], [0.12, 0.2], [0.112, 0.235], [0.092, 0.255], [0, 0.255]]), ...H],
+    [lathe([[0.092, 0.255], [0.09, 0.285], [0.097, 0.29], [0.097, 0.3], [0, 0.3]]), ...GL],
+    [new THREE.CylinderGeometry(0.1215, 0.1215, 0.12, 8, 1, true, Math.PI * 1.5 - 0.6, 1.2).translate(0, 0.11, 0), ...LB],
+    ...[[0, 0.128], [0.024, 0.088], [-0.024, 0.088]].map(([z, y]) => [lay(new THREE.CylinderGeometry(0.023, 0.023, 0.006, 6), -0.1225 * Math.cos(z / 0.1225), y, 0.1225 * Math.sin(z / 0.1225), 1, 0, 0, Math.PI / 2), ...H]),
+    ...(cloth ? [[lathe([[0.135, 0.245], [0.118, 0.262], [0.102, 0.285]]), ...CL], [lathe([[0.102, 0.283], [0.104, 0.305], [0.097, 0.325], [0.06, 0.338], [0, 0.342]]), ...CL], [trod(0, 0.285, 0, 0.106, 0.012), '#c23b2a', '#84231a']]
+      : [[lathe([[0.104, 0.272], [0.104, 0.312], [0.098, 0.318], [0, 0.318]]), '#d9a441', '#9a6f1c']]),
+  ];
+  const comb = [[tbox(0, 0.045, 0, 0.17, 0.06, 0.22), ...WX], [tball(-0.075, 0.035, 0.09, 0.028, 0.032, 0.035), ...H], [lay(mound(10), -0.11, 0.015, 0.075, [0.06, 0.012, 0.09]), ...H]];
+  for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) comb.push([lay(new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 6), -0.054 + j * 0.034 + (i % 2) * 0.017, 0.076, -0.0885 + i * 0.0295), ...((i * 4 + j) % 6 === 2 ? ['#fbe9a8', '#cfae58'] : CELL)]);
+  for (let i = 0; i < 6; i++) comb.push([lay(new THREE.CylinderGeometry(0.0165, 0.0165, 0.006, 6), -0.086, 0.047 + (i % 2 ? 0.013 : -0.013), -0.08 + i * 0.032, 1, 0, 0, Math.PI / 2), ...CELL]);
+  const dipper = [[lathe([[0, 0], [0.02, 0.004], [0.034, 0.012], [0.02, 0.02], [0.036, 0.03], [0.021, 0.04], [0.036, 0.05], [0.021, 0.06], [0.032, 0.07], [0.016, 0.08], [0, 0.084]], 10), ...H], [trod(0, 0.22, 0, 0.011, 0.28), ...PINE], [tball(0, 0.36, 0, 0.016), ...PINE]];
+  return tinted([...moved(jar(true), 0.05, 0, -0.34), ...moved(jar(false), -0.1, 0, -0.03, 0.82), ...moved(comb, 0, 0, 0.36), ...moved(dipper, 0.03, 0.123, 0.405, 1, -2.181, 1.906)]);
+})();
+const BOARD = tinted([[trod(0, 0.0075, 0, 0.17, 0.015), ...PINE]]);
+
+// A slice of lemon lying flat (rind, flesh, the skins between its segments), and the two of them that lie beside a fish on its plate
+const wheel = (r, t = r * 0.2) => [[trod(0, 0, 0, r, t), '#f6d43c', '#c79f16'], [trod(0, 0, 0, r * 0.84, t * 1.25), '#fdf3b0', '#e3cd6c'], ...[0, 1, 2, 3].map((i) => [tbox(0, 0, 0, r * 1.62, t * 1.4, r * 0.07, i * Math.PI / 4), '#f6d43c', '#c79f16']), [trod(0, 0, 0, r * 0.13, t * 1.45), '#f6d43c', '#c79f16']];
+const LEMONS = (() => {
+  const Y = ['#f6d43c', '#c79f16'], half = [[0, -0.082], [0.012, -0.078], [0.022, -0.068], [0.04, -0.048], [0.054, -0.02], [0.057, 0]];
+  return tinted([[lay(lathe([...half, ...half.slice(0, -1).reverse().map(([r, y]) => [r, -y])], 14), -0.085, 0.057, 0, 1, 0, 0, Math.PI / 2), ...Y],
+    ...moved([[lathe(half, 14), ...Y], ...moved(wheel(0.055, 0.006), 0, 0.001, 0)], 0.09, 0.058, 0.03, 1, 0.2, 0.95)]);
+})();
+const SLICES2 = tinted([...moved(wheel(0.072, 0.014), 0.17, 0.05, 0.1, 1, 0.3, 0.2, -0.16), ...moved(wheel(0.072, 0.014), 0.215, 0.066, -0.03, 1, -0.4, -0.5, 0.1)]);
+
+// A copper ewer, 0.81 high, its handle to +x, its long curved spout to -x: a foot, a round belly, a slender neck, a lid with its knob
+const IBRIK = (() => {
+  const C = ['#cf7f3c', '#8f4c1c'], K = ['#8f4c1e', '#582c0e'];
+  return tinted([
+    [lathe([[0, 0], [0.1, 0], [0.105, 0.012], [0.075, 0.035], [0.06, 0.06], [0.1, 0.1], [0.17, 0.17], [0.2, 0.25], [0.185, 0.33], [0.13, 0.41], [0.075, 0.47], [0.05, 0.53], [0.045, 0.6], [0.06, 0.65], [0.078, 0.68], [0.078, 0.69], [0, 0.69]], 16), ...C],
+    [lathe([[0.07, 0.69], [0.066, 0.71], [0.04, 0.74], [0.015, 0.755], [0.012, 0.77], [0.024, 0.785], [0.012, 0.8], [0, 0.81]], 12), ...C],
+    [trod(0, 0.25, 0, 0.203, 0.014), ...K], [trod(0, 0.41, 0, 0.133, 0.012), ...K], [trod(0, 0.6, 0, 0.05, 0.014), ...K], [trod(0, 0.047, 0, 0.07, 0.012), ...K],
+    [tube([[-0.15, 0.2, 0], [-0.26, 0.26, 0], [-0.325, 0.38, 0], [-0.335, 0.5, 0], [-0.37, 0.61, 0], [-0.44, 0.67, 0]], 0.024, 10, 20), ...C], [trod(-0.44, 0.67, 0, 0.03, 0.012, 0, 0, 0.9), ...K],
+    [tube([[0.06, 0.645, 0], [0.19, 0.67, 0], [0.3, 0.57, 0], [0.315, 0.42, 0], [0.26, 0.31, 0], [0.17, 0.27, 0]], 0.017, 10, 20), ...C],
+  ]);
+})();
+
+// An Ottoman headstone on its foot, its front to +z: a man's, a shaft with a carved panel and on its neck a turban of wound cloth; a woman's, a slab that ends in a point, a rosette carved on it
+const nisan = (h, turban, col = '#efede6') => {
+  const W = [col, '#8794a3'], P = ['#d9d7cf', '#77828e'], parts = [[tbox(0, 0.05, 0, 0.5, 0.1, 0.3), ...P]];
+  if (turban) {
+    const s = h - 0.02;
+    parts.push([slab(outline([[-0.2, 0], [0.2, 0], [0.17, s], [-0.17, s]]), 0.17), ...W], [slab(outline([[-0.13, s * 0.2], [0.13, s * 0.2], [0.115, s * 0.84], [-0.115, s * 0.84]]), 0.012).translate(0, 0, 0.085), ...P],
+      [trod(0, s + 0.03, 0, 0.078, 0.07), ...W], [lay(lathe([[0.075, 0], [0.15, 0.02], [0.2, 0.08], [0.21, 0.15], [0.18, 0.22], [0.12, 0.275], [0.06, 0.3], [0, 0.31]], 14), 0, s + 0.05, 0), ...W], [tball(0, s + 0.37, 0, 0.055, 0.05, 0.055), ...W]);
+    [[0.07, 0.185, 0.3], [0.13, 0.2, -0.3], [0.19, 0.175, 0.28], [0.245, 0.13, -0.26]].forEach(([y, r, tilt]) => parts.push([lay(new THREE.TorusGeometry(r, 0.032, 5, 16).rotateX(Math.PI / 2), 0, s + 0.05 + y, 0, 1, 0.6, 0, tilt), ...W]));
+  } else {
+    const H = h + 0.3;
+    parts.push([slab(outline([[-0.19, 0], [0.19, 0], [0.19, H - 0.3], [0.13, H - 0.13], [0, H], [-0.13, H - 0.13], [-0.19, H - 0.3]]), 0.13), ...W], [trod(0, H - 0.42, 0.066, 0.085, 0.012, 0, Math.PI / 2), ...P], [trod(0, H - 0.42, 0.07, 0.03, 0.012, 0, Math.PI / 2), ...W],
+      ...[0, 1, 2, 3, 4, 5].map((i) => [tbox(Math.cos(i * 1.047) * 0.055, H - 0.42 + Math.sin(i * 1.047) * 0.055, 0.07, 0.03, 0.03, 0.012, 0, 0, i * 1.047), ...W]),
+      [slab(outline([[-0.13, 0.14], [0.13, 0.14], [0.13, H - 0.62], [-0.13, H - 0.62]]), 0.012).translate(0, 0, 0.066), ...P]);
+  }
+  return tinted(parts);
+};
+
+// A prayer rug, 1.2 x 2.0, lying flat, its niche pointing to +z: border, field, the niche with its arch, a lamp hanging in it, a fringe at both ends
+const RUG = (() => {
+  const N = ['#27406b', '#162744'], G = ['#d8b04a', '#9c7a22'], Rd = ['#b02f2c', '#741a1a'], Cr = ['#f0deb0', '#c2a868'], T = ['#1f6a5a', '#0f3f36'], F = ['#f2ead6', '#b8ac8c'];
+  const arch = (w, z0, z1, tip) => { const s = new THREE.Shape(); s.moveTo(-w, z0); s.lineTo(w, z0); s.lineTo(w, z1); s.quadraticCurveTo(w * 0.95, z1 + (tip - z1) * 0.65, 0, tip); s.quadraticCurveTo(-w * 0.95, z1 + (tip - z1) * 0.65, -w, z1); return s; };
+  const parts = [[tbox(0, 0.005, 0, 1.2, 0.01, 2.0), ...N], [tbox(0, 0.0115, 0, 1.07, 0.003, 1.87), ...G], [tbox(0, 0.014, 0, 1.01, 0.003, 1.81), ...Rd],
+    [lying(arch(0.39, -0.8, 0.2, 0.78), 0.003, 10).translate(0, 0.0165, 0), ...Cr], [lying(arch(0.33, -0.74, 0.17, 0.66), 0.003, 10).translate(0, 0.019, 0), ...T],
+    [tbox(0, 0.0215, 0.3, 0.13, 0.003, 0.13, Math.PI / 4), ...G], [tbox(0, 0.0215, 0.47, 0.018, 0.003, 0.24), ...G], [tbox(0, 0.0225, 0.3, 0.05, 0.004, 0.05, Math.PI / 4), ...Rd],
+    [tbox(0, 0.0215, -0.3, 0.26, 0.003, 0.26, Math.PI / 4), ...Rd], [tbox(0, 0.0225, -0.3, 0.12, 0.004, 0.12, Math.PI / 4), ...G],
+    ...[-1, 1].flatMap((s) => [[tbox(s * 0.2, 0.0215, -0.62, 0.09, 0.003, 0.09, Math.PI / 4), ...Cr], [tbox(s * 0.44, 0.0165, 0.62, 0.08, 0.003, 0.08, Math.PI / 4), ...G], [tbox(s * 0.44, 0.0165, -0.8, 0.08, 0.003, 0.08, Math.PI / 4), ...G]])];
+  for (const s of [-1, 1]) {
+    for (let i = -4; i <= 4; i++) parts.push([tbox(s * 0.567, 0.0115, i * 0.2, 0.04, 0.003, 0.04, Math.PI / 4), ...G]);
+    for (let i = -2; i <= 2; i++) parts.push([tbox(i * 0.2, 0.0115, s * 0.967, 0.04, 0.003, 0.04, Math.PI / 4), ...G]);
+    for (let i = 0; i < 17; i++) parts.push([tbox(-0.56 + i * 0.07, 0.004, s * 1.05, 0.028, 0.008, 0.1), ...F]);
+  }
+  return tinted(parts);
+})();
+
+// A pomegranate, 0.26 across, with the crown it wears; and half of one, its cut face up: the pale rind, the red seeds in their chambers
+const POMEG = (() => {
+  const Rd = ['#c2262e', '#7c141c'], K = ['#9a2a24', '#5a1410'], parts = [[lathe([[0, -0.118], [0.06, -0.11], [0.11, -0.07], [0.132, 0], [0.118, 0.06], [0.08, 0.1], [0.04, 0.116], [0, 0.118]], 10), ...Rd], [new THREE.CylinderGeometry(0.056, 0.03, 0.06, 6).translate(0, 0.14, 0), ...K], [trod(0, 0.171, 0, 0.04, 0.004), '#3d100c', '#240806']];
+  for (let i = 0; i < 6; i++) { const a = i * 1.0472 + 0.52; parts.push([lay(new THREE.ConeGeometry(0.02, 0.055, 4), Math.cos(a) * 0.052, 0.188, Math.sin(a) * 0.052, 1, -a, 0, -0.5), ...K]); }
+  return tinted(parts);
+})();
+const POMEGHALF = (() => {
+  const Rd = ['#c2262e', '#7c141c'], Cr = ['#f4e4c2', '#cdb68c'], parts = [[new THREE.SphereGeometry(0.125, 12, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), ...Rd], [trod(0, 0, 0, 0.125, 0.006), ...Rd], [trod(0, 0.004, 0, 0.112, 0.006), ...Cr]];
+  for (let i = 0; i < 31; i++) { const ring = i < 5 ? 0 : i < 15 ? 1 : 2, n = [5, 10, 16][ring], a = (i - [0, 5, 15][ring]) * 6.2832 / n + ring * 0.3, r = [0.033, 0.066, 0.096][ring]; parts.push([lay(SEED, Math.cos(a) * r, 0.012, Math.sin(a) * r, [0.0155, 0.012, 0.0155]), ...(i % 3 ? ['#d81e3c', '#8a0f24'] : ['#ee4a5e', '#a51a30'])]); }
+  for (let i = 0; i < 5; i++) parts.push([tbox(Math.cos(i * 1.2566 + 0.63) * 0.066, 0.012, Math.sin(i * 1.2566 + 0.63) * 0.066, 0.085, 0.012, 0.006, -(i * 1.2566 + 0.63)), ...Cr]);
+  return tinted(parts);
+})();
+
+// A sack of grain, 1.05 high: its bulging body with the two corners of its bottom, two stripes woven in, and above the string the gathered mouth; or an open one,
+// its rim rolled down, full of grain, some of it spilt at its foot
+const sack = (open) => {
+  const B = ['#dccba4', '#9c885c'], St = ['#5c7fa8', '#3a5878'], Tw = ['#8a5a32', '#5e3b1d'], Gr = ['#d9a93e', '#a2781c'], body = [[0, 0], [0.3, 0], [0.39, 0.06], [0.42, 0.22], [0.41, 0.45], [0.35, 0.64]];
+  return [
+    ...(open ? [[lathe([...body, [0.3, 0.74], [0.29, 0.78]], 12), ...B], [new THREE.TorusGeometry(0.3, 0.045, 6, 12).rotateX(Math.PI / 2).translate(0, 0.78, 0), ...B], [lay(mound(12), 0, 0.74, 0, [0.28, 0.15, 0.28]), ...Gr],
+      [lay(mound(10), 0.2, 0, 0.5, [0.26, 0.035, 0.17], 0.5), ...Gr], ...[[0.5, 0.62], [-0.08, 0.6], [0.34, 0.74], [0.02, 0.7]].map(([x, z]) => [lay(SEED, x, 0.012, z, [0.022, 0.012, 0.014], x * 9), ...Gr])]
+      : [[lathe([...body, [0.22, 0.79], [0.11, 0.86], [0.1, 0.9], [0, 0.93]], 12), ...B], [trod(0, 0.865, 0, 0.118, 0.035), ...Tw], [tball(0.12, 0.85, 0.03, 0.03, 0.02, 0.03), ...Tw],
+        ...[0, 1, 2, 3, 4].map((i) => { const a = i * 1.2566 + 0.4, k = 0.6 + 0.25 * (i % 2); return [lay(CURL, Math.cos(a) * 0.1, 0.96 + 0.02 * (i % 3), Math.sin(a) * 0.1, [0.075, 0.12, 0.05], -a + Math.PI / 2, -k), ...B]; })]),
+    ...[-1, 1].map((q) => [tball(q * 0.36, 0.07, 0, 0.09, 0.08, 0.1), ...B]), [lathe([[0.4225, 0.288], [0.4215, 0.312]], 12), ...St], [lathe([[0.419, 0.352], [0.418, 0.376]], 12), ...St],
+  ];
+};
+const SACK = tinted(sack(false)), SACK_OPEN = tinted(sack(true));
+// What a donkey carries to the mill: a sack on either flank, a striped cloth under the rope that holds them
+const LOAD = tinted([...[-1, 1].flatMap((q) => moved(sack(false), q * 0.43, 0.72, 0, [0.5, 0.56, 0.62], 0, 0, q * -0.16)), [tbox(0, 1.3, 0, 0.62, 0.05, 0.66), '#a5382b', '#73241a'],
+  ...[-0.2, 0, 0.2].map((z) => [tbox(0, 1.303, z, 0.626, 0.05, 0.05), '#f0e2c0', '#b5a57c']), ...[-0.16, 0.16].map((z) => [tbox(0, 1.315, z, 1.0, 0.035, 0.035), '#8a5a32', '#5e3b1d'])]);
+
+// A millstone lying flat, 2 across and 1 thick (it takes the place of a cylinder of that size): the furrows cut into its faces, the eye in its middle, an iron hoop round it
+const MILLSTONE = (() => {
+  const St = ['#aaa497', '#777165'], Gv = ['#6f695d', '#4a453c'], parts = [[lathe([[0, -0.5], [0.95, -0.5], [1, -0.4], [1, 0.4], [0.95, 0.5], [0, 0.5]], 24), ...St], [trod(0, 0, 0, 1.012, 0.24), '#5a564f', '#34312c'], [trod(0, 0, 0, 0.3, 1.012), ...Gv], [trod(0, 0, 0, 0.19, 1.03), '#35312d', '#1c1a17']];
+  for (const q of [-1, 1]) for (let i = 0; i < 10; i++) { const a = i * 0.6283; parts.push([lay(BOX, Math.cos(a) * 0.63, q * 0.504, Math.sin(a) * 0.63, [0.6, 0.012, 0.05], -(a + 0.3)), ...Gv], [lay(BOX, Math.cos(a + 0.33) * 0.76, q * 0.504, Math.sin(a + 0.33) * 0.76, [0.34, 0.012, 0.04], -(a + 0.63)), ...Gv]); }
+  return tinted(parts);
+})();
+
+// An oar standing on its grip, 2.95 long: the round loom with its leather, the blade widening from the neck with a rib down its middle, its tip painted red
+const OAR = (() => {
+  const W = ['#b98c56', '#86602f'], L = ['#6a4a2e', '#432c18'], blade = [[-0.04, 0.95], [0.04, 0.95], [0.09, 1.1], [0.15, 1.35], [0.17, 1.6], [0.16, 1.76], [0.1, 1.82], [-0.1, 1.82], [-0.16, 1.76], [-0.17, 1.6], [-0.15, 1.35], [-0.09, 1.1]];
+  return tinted([[trod(0, 0, 0, 0.04, 2.1), ...W], [lay(lathe([[0, 0], [0.04, 0.01], [0.055, 0.05], [0.05, 0.17], [0.04, 0.2]], 10), 0, -1.17, 0), ...L], [trod(0, -0.4, 0, 0.05, 0.26), ...L], ...[-0.53, -0.27].map((y) => [trod(0, y, 0, 0.058, 0.025), ...L]),
+    [slab(outline(blade), 0.035), ...W], [new THREE.CylinderGeometry(0.01, 0.04, 0.8, 8).translate(0, 1.38, 0), ...W], [slab(outline([[-0.169, 1.62], [0.169, 1.62], [0.16, 1.76], [0.1, 1.82], [-0.1, 1.82], [-0.16, 1.76]]), 0.041), '#b8452f', '#7c2a1c'], [slab(outline([[-0.169, 1.57], [0.169, 1.57], [0.1695, 1.61], [-0.1695, 1.61]]), 0.041), '#f3ead6', '#b8ac8c']]);
+})();
+
+// A fountain's four brass spouts round its column (0.38 out, 1.5 up), the water arching from each into the basin, a ring where it falls
+const JETS = (() => {
+  const parts = [];
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, c = Math.cos(a), q = Math.sin(a), at = (r, y) => [c * r, y, q * r];
+    parts.push([trod(c * 0.38, 1.5, q * 0.38, 0.04, 0.3, -a, 0, Math.PI / 2), '#c9a54a', '#94761f'], [tube([at(0.52, 1.5), at(0.7, 1.47), at(0.85, 1.34), at(0.96, 1.1), at(1.02, 0.84)], 0.024, 6, 12), '#8fd6d2', '#3a9a96'],
+      [new THREE.TorusGeometry(0.1, 0.014, 4, 10).rotateX(Math.PI / 2).translate(c * 1.03, 0.825, q * 1.03), '#e6f6f4', '#6fbab6']); }
+  return tinted(parts);
+})();
+
+// The stamping mill. Its frame over the mill race: four posts, the beams on them, the shaft the hammers swing on, the blocks the wheel's shaft turns in, and the trough with the cloth in it.
+// (y = 0 is the bank, x across the race, the hammers' heads fall at z = 0.55)
+const STUPA_FRAME = (() => {
+  const W = ['#7d5634', '#55371d'], D = ['#6b4a2d', '#4a311a'], Cl = ['#efe6cf', '#a99d80'], parts = [];
+  for (const x of [-2, 2]) { for (const z of [-1.4, 1.4]) parts.push([tbox(x, 1.5, z, 0.24, 3.0, 0.24), ...W]); parts.push([tbox(x, 3.0, 0, 0.2, 0.2, 2.8), ...W], [tbox(x, 2.4, -1.3, 0.22, 0.3, 0.36), ...W], [tbox(x * 1.1, 1.3, -2.4, 0.4, 0.8, 0.4), ...D]); }
+  for (const z of [-1.4, 1.4]) parts.push([tbox(0, 3.0, z, 4.3, 0.24, 0.24), ...W]);
+  parts.push([trod(0, 2.4, -1.2, 0.07, 4.0, 0, 0, Math.PI / 2), ...D], [lay(TROUGH, 0, 0.55, 0.3, [1.89, 1.4, 1.75]), ...D], [tbox(0, 0.86, 0.3, 3.0, 0.16, 0.9), ...Cl],
+    ...[-0.8, 0.8].map((x) => [lay(mound(10), x, 0.9, 0.55, [0.46, 0.34, 0.33], x), ...Cl]), [lay(mound(10), 0, 0.9, 0.3, [0.5, 0.22, 0.36]), ...Cl]);
+  return tinted(parts);
+})();
+// one of its hammers, swinging on the origin: the helve from its tail (-z, where the wheel's tappet presses it down) to the heavy head with its notched sole and its iron bands
+const MALLET = (() => {
+  const W = ['#8c6339', '#61411f'], H = ['#7a5430', '#53351a'], I = ['#4c4a4a', '#2a2929'];
+  return tinted([[tbox(0, 0, 0.55, 0.2, 0.2, 2.9), ...W], [tbox(0, -0.465, 1.75, 0.46, 1.17, 0.46), ...H], ...[-0.153, 0, 0.153].map((z, i) => [tbox(0, -1.05 - (i % 2 ? 0.03 : 0.07), 1.75 + z, 0.46, i % 2 ? 0.06 : 0.14, 0.153), '#5c3d20', '#3b2612']),
+    ...[-0.16, -0.78].map((y) => [tbox(0, y, 1.75, 0.5, 0.06, 0.5), ...I]), [trod(0, 0, 0, 0.1, 0.3, 0, 0, Math.PI / 2), ...I]]);
+})();
+// the water wheel that drives them, turning on the origin about x: two rims, their spokes, the paddles between them, the shaft with its studs
+const WHEEL = (() => {
+  const W = ['#8c6339', '#61411f'], P = ['#6d4a28', '#46301a'], I = ['#4c4a4a', '#2a2929'], parts = [[trod(0, 0, 0, 0.11, 4.7, 0, 0, Math.PI / 2), ...W], [trod(0, 0, 0, 0.2, 1.24, 0, 0, Math.PI / 2), ...P]];
+  for (const x of [-0.52, 0.52]) { parts.push([new THREE.TorusGeometry(1.15, 0.07, 5, 24).rotateY(Math.PI / 2).translate(x, 0, 0), ...W]); for (let i = 0; i < 4; i++) parts.push([lay(BOX, x, 0, 0, [0.08, 2.3, 0.1], 0, i * Math.PI / 4), ...W]); }
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6 + 0.26; parts.push([lay(BOX, 0, Math.cos(a) * 1.05, Math.sin(a) * 1.05, [1.12, 0.3, 0.04], 0, a), ...P]); }
+  for (const [x, a] of [[0.8, 0], [0.8, Math.PI], [-0.8, Math.PI / 2], [-0.8, -Math.PI / 2]]) parts.push([lay(BOX, x, Math.cos(a) * 0.17, Math.sin(a) * 0.17, [0.14, 0.16, 0.12], 0, a), ...P]);      // (short: they never reach the helves, whose rise and fall is not timed to them)
+  for (const x of [-0.72, 0.72]) parts.push([trod(x, 0, 0, 0.125, 0.05, 0, 0, Math.PI / 2), ...I]);
+  return tinted(parts);
+})();
+
+// A round copper tray, 1.64 across, its rim turned up: rings engraved in it, a flower of eight petals in its middle, a row of little bosses inside the rim
+const TRAY = (() => {
+  const C = ['#cf7f3c', '#924f1f'], K = ['#8f4c1e', '#5a2e10'], parts = [[lathe([[0, 0], [0.76, 0], [0.81, 0.03], [0.82, 0.07], [0.805, 0.07], [0.77, 0.045], [0.7, 0.04], [0, 0.04]], 24), ...C]];
+  for (const r of [0.68, 0.5, 0.21]) parts.push([lathe([[r + 0.009, 0.0412], [r - 0.009, 0.0412]], 24), ...K]);
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; parts.push([lay(BOX, Math.cos(a) * 0.355, 0.0415, Math.sin(a) * 0.355, [0.2, 0.003, 0.075], -a + Math.PI / 4, 0, 0), ...K], [lay(HEX, Math.cos(a + 0.39) * 0.355, 0.0415, Math.sin(a + 0.39) * 0.355, [0.03, 0.003, 0.03]), ...K]); }
+  for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10; parts.push([lay(HEX, Math.cos(a) * 0.59, 0.0415, Math.sin(a) * 0.59, [0.026, 0.003, 0.026]), ...K]); }
+  return tinted(parts);
+})();
+
+// Moss on a boulder (it takes the place of a ball of 1): one soft cover, swelling in cushions, lighter and darker in patches, its edge creeping unevenly down the stone
+// (smooth on top and of few faces: the word's landing ring lies there, and it needs level ground without steps, see look() in src/spots.js)
+const MOSS = (() => {
+  const g = new THREE.SphereGeometry(1, 16, 7, 0, Math.PI * 2, 0, Math.PI * 0.62), P = g.attributes.position, n = P.count, v = new THREE.Vector3(), c = new THREE.Color(), tint = new Float32Array(n * 3), dark = new Float32Array(n * 3);
+  const A = new THREE.Color('#5f9a3a'), B = new THREE.Color('#86bd4c'), C = new THREE.Color('#467c2c'), D = new THREE.Color('#2f5a1c');
+  for (let i = 0; i < n; i++) {
+    v.fromBufferAttribute(P, i); const az = Math.atan2(v.z, v.x), up = v.y;
+    v.multiplyScalar(1 + Math.min(1, Math.max(0, (0.8 - up) / 0.3)) * (0.1 * Math.sin(az * 5 + up * 4) + 0.07 * Math.sin(az * 9 + 1.7) * Math.cos(up * 7))); if (up < 0.25) v.y += 0.16 * Math.sin(az * 4 + 0.6) * (0.25 - up) / 0.6;
+    P.setXYZ(i, v.x, v.y, v.z);
+    const w = 0.5 + 0.5 * Math.sin(az * 3 + up * 6), u = 0.5 + 0.5 * Math.sin(az * 7 - up * 9 + 2);
+    c.copy(A).lerp(B, w * w).lerp(C, u * u * 0.6).toArray(tint, i * 3); c.lerp(D, 0.7).toArray(dark, i * 3);
+  }
+  g.computeVertexNormals(); g.deleteAttribute('uv'); g.setAttribute('tint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.BufferAttribute(dark, 3));
+  return g.toNonIndexed();
+})();
+
+// A cypress's crown, from -1 to 1 high and 1 wide: a dark flame, broadest low down, drawn out to a point
+const CYPRESS = lathe([[0, -1], [0.5, -0.93], [0.84, -0.75], [1, -0.45], [0.96, -0.1], [0.8, 0.3], [0.56, 0.62], [0.3, 0.85], [0.11, 0.96], [0, 1]], 10);
+
 // a boat: cuts across it from the bow (-z) to the stern, [z, half its width above and below, the height of its edge and of its keel].
 // Two shapes: the hull with its edge, and what one sees looking into it
 function boatGeo(cuts) {
@@ -127,6 +478,10 @@ export function buildBlagajWorld(scene) {
   const rr = (lo, hi) => lo + R() * (hi - lo);
   const A = (geo, x, y, z, o, ry = 0, rx = 0, rz = 0, s = 1) => b.add(geo, mat4(x, y, z, ry, rx, rz, s), o);
   const box = (w, h, d, x, y, z, o, ry = 0, rx = 0, rz = 0) => A(BOX, x, y, z, o, ry, rx, rz, [w, h, d]);
+  // pieces that a redrawn thing no longer needs: every piece after it keeps its number, and with it its hair's breadth (see Builder.add)
+  const skip = (n) => { b.nAdd += n; };
+  // what the bird stands on or bumps into where a thing was redrawn as one piece: the shapes and flags it had before
+  const blk = (geo, x, y, z, s, data, ry = 0, rx = 0, rz = 0) => b.block(geo, mat4(x, y, z, ry, rx, rz, s), data);
 
   // Bright, hot Herzegovinian summer light from the south-west on the pale cliff; the Buna flows south (+z)
   shared.uSunDir.value.copy(SUN_BLAGAJ);
@@ -152,7 +507,6 @@ export function buildBlagajWorld(scene) {
   const WOOD_W = ['#93683e', '#6b4a29'];
   const KARST = ['#9d9f74', '#74764f'];
   const GRASS = ['#8fa04c', '#687a32'];
-  const COPPER = ['#c97b3c', '#924f1f'];
 
   // ==================== 1. SKY, SUN & CLOUDS ====================
   tag('sky').side = THREE.BackSide; tag('sky').mode = 'one'; tag('sky').radius = 1300; tag('sky').dur = 6;
@@ -319,7 +673,9 @@ export function buildBlagajWorld(scene) {
   b.object(() => {
     for (const [mx, mz, r] of [[-16, -43.4, 2.2], [-18.8, -41.4, 1.6], [16, -43.6, 2.0], [18.6, -41.4, 1.5]]) {
       A(ICO, mx, 0.5, mz, { tag: 'gromade', col: '#a9a496', bleed: '#7b776b', hull: true }, R() * 3, 0, 0, [r, r * 0.7, r * 0.85]);      // (these boulders have a tag of their own: the moss needs them in its picture)
-      A(ICO, mx, 0.5 + r * 0.42, mz + 0.1, { tag: 'mahovina', col: '#5f9a3a', bleed: '#3c6e22', hull: true, orb: 'mahovina' }, R() * 3, 0, 0, [r * 0.86, r * 0.42, r * 0.74]);
+      const turn = R() * 3;
+      A(MOSS, mx, 0.5 + r * 0.42, mz + 0.1, { tag: 'mahovina', hull: true, solid: false, orb: 'mahovina' }, turn, 0, 0, [r * 0.86, r * 0.42, r * 0.74]);
+      blk(ICO, mx, 0.5 + r * 0.42, mz + 0.1, [r * 0.86, r * 0.42, r * 0.74], { orb: 'mahovina', tag: 'mahovina' }, turn);
     }
   });
 
@@ -339,10 +695,10 @@ export function buildBlagajWorld(scene) {
     box(4.6, 0.25, 3.0, -21.4, TOWN_Y - 0.25, -36.5, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3 });
     for (const [jx, jz] of [[-19.4, -37.8], [-19.4, -35.2]]) A(CYL, jx, TOWN_Y - 1.2, jz, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.14, 2.6, 0.14]);
     A(CYL, -19.4, TOWN_Y + 0.6, -35.2, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.14, 1.4, 0.14]);
-    const VS = { tag: 'veslo', col: '#b68a55', bleed: '#86602f', orb: 'veslo' };
+    const VS = { orb: 'veslo', tag: 'veslo' };
     b.push(mat4(-19.67, TOWN_Y + 1.06, -35.17, 0, 0, -0.43));      // its foot on the planks, its neck against the post, the blade up in the air
-    A(CYL, 0, 0, 0, VS, 0, 0, 0, [0.045, 2.3, 0.045]); A(CYL, 0, -1.12, 0, { ...VS, col: '#6a4a2e' }, 0, 0, 0, [0.065, 0.16, 0.065]);
-    box(0.3, 0.72, 0.07, 0, 1.42, 0, VS); A(CONE4, 0, 0.98, 0, VS, Math.PI / 4, 0, Math.PI, [0.2, 0.2, 0.05]); box(0.315, 0.14, 0.085, 0, 1.55, 0, { ...VS, col: '#b8452f', bleed: '#7c2a1c', solid: false });
+    A(OAR, 0, 0, 0, { tag: 'veslo', edge: 40, jitter: 0.012, solid: false, orb: 'veslo' }); skip(4);
+    blk(CYL, 0, 0, 0, [0.045, 2.3, 0.045], VS); blk(CYL, 0, -1.12, 0, [0.065, 0.16, 0.065], VS); blk(BOX, 0, 1.42, 0, [0.3, 0.72, 0.07], VS); blk(CONE4, 0, 0.98, 0, [0.2, 0.2, 0.05], VS, Math.PI / 4, 0, Math.PI);
     b.pop();
   });
 
@@ -409,11 +765,12 @@ export function buildBlagajWorld(scene) {
   });
   b.object(() => {
     box(6.4, 0.5, 4.2, 44, TOWN_Y + 0.25, -24.2, { tag: 'props', col: STONE[0], bleed: STONE[1], pat: PAT.blocks, ps: 0.8 });
-    for (const [nx, nz, h, turban] of [[42, -25.2, 1.5, true], [43.6, -25.1, 1.2, false], [45.3, -25.3, 1.6, true], [46.6, -23.2, 1.1, false], [42.2, -23.1, 1.3, true]]) {
-      const NS = { tag: 'nisan', col: '#f1efe8', bleed: '#93a0ab', orb: 'nisan' };
-      box(0.42, h, 0.2, nx, TOWN_Y + 0.5 + h / 2, nz, NS);
-      if (turban) A(SPHERE, nx, TOWN_Y + 0.5 + h + 0.16, nz, { ...NS, hull: true }, 0, 0, 0, [0.3, 0.22, 0.26]);
-      else A(CONE8, nx, TOWN_Y + 0.5 + h + 0.15, nz, NS, 0, 0, 0, [0.22, 0.3, 0.13]);
+    for (const [nx, nz, h, turban, ry, rx, rz] of [[42, -25.2, 1.5, true, 0.15, 0.03, -0.04], [43.6, -25.1, 1.2, false, -0.2, -0.02, 0.05], [45.3, -25.3, 1.6, true, 0.1, -0.03, 0.03], [46.6, -23.2, 1.1, false, -0.15, 0.04, -0.05], [42.2, -23.1, 1.3, true, 0.25, 0.02, 0.04]]) {
+      const NS = { orb: 'nisan', tag: 'nisan' };      // each turned and leaning a little, as old stones are
+      A(nisan(h, turban, nx > 45 ? '#e6e2d6' : '#efede6'), nx, TOWN_Y + 0.5, nz, { tag: 'nisan', edge: 40, jitter: 0.012, solid: false, orb: 'nisan' }, ry, rx, rz); skip(1);
+      blk(BOX, nx, TOWN_Y + 0.5 + h / 2, nz, [0.42, h, 0.2], NS);
+      if (turban) blk(SPHERE, nx, TOWN_Y + 0.5 + h + 0.16, nz, [0.3, 0.22, 0.26], NS);
+      else blk(CONE8, nx, TOWN_Y + 0.5 + h + 0.15, nz, [0.22, 0.3, 0.13], NS);
     }
   });
 
@@ -425,14 +782,13 @@ export function buildBlagajWorld(scene) {
     A(OCT, 35, TOWN_Y + 0.78, -19.5, { tag: 'sadrvan', col: '#55b5b2', bleed: '#2f8784', pat: PAT.water, hatch: 0, ink: false, solid: false }, Math.PI / 8, 0, 0, [1.45, 0.06, 1.45]);
     A(CYL12, 35, TOWN_Y + 1.3, -19.5, SD, 0, 0, 0, [0.3, 1.2, 0.3]);
     A(CYL12, 35, TOWN_Y + 1.95, -19.5, SD, 0, 0, 0, [0.55, 0.12, 0.55]);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; A(CYL, 35 + Math.cos(a) * 0.38, TOWN_Y + 1.5, -19.5 + Math.sin(a) * 0.38, { tag: 'sadrvan', col: '#c9a54a', bleed: '#94761f', solid: false }, -a, 0, Math.PI / 2, [0.04, 0.3, 0.04]); }
+    A(JETS, 35, TOWN_Y, -19.5, { tag: 'sadrvan', ink: false, hull: true, solid: false, shadow: false }); skip(3);      // its spouts, and the water running from them
   });
   b.object(() => {
-    const IB = { tag: 'ibrik', col: COPPER[0], bleed: COPPER[1], hull: true, orb: 'ibrik' };
-    A(SPHERE, 37.4, TOWN_Y + 1.06, -18.7, IB, 0, 0, 0, [0.2, 0.24, 0.2]);
-    A(CYL12, 37.4, TOWN_Y + 1.4, -18.7, IB, 0, 0, 0, [0.07, 0.3, 0.07]);
-    A(CYL, 37.18, TOWN_Y + 1.28, -18.7, { tag: 'ibrik', col: COPPER[0], bleed: COPPER[1] }, 0, 0, 0.75, [0.025, 0.38, 0.025]);
-    A(new THREE.TorusGeometry(0.13, 0.025, 5, 10), 37.6, TOWN_Y + 1.2, -18.7, { tag: 'ibrik', col: COPPER[0], bleed: COPPER[1] });
+    const IB = { orb: 'ibrik', tag: 'ibrik' };
+    A(IBRIK, 37.4, TOWN_Y + 0.8, -18.7, { tag: 'ibrik', edge: 40, jitter: 0.008, solid: false, orb: 'ibrik' }); skip(3);
+    blk(SPHERE, 37.4, TOWN_Y + 1.06, -18.7, [0.2, 0.24, 0.2], IB); blk(CYL12, 37.4, TOWN_Y + 1.4, -18.7, [0.07, 0.3, 0.07], IB);
+    blk(CYL, 37.18, TOWN_Y + 1.28, -18.7, [0.025, 0.38, 0.025], { tag: 'ibrik' }, 0, 0, 0.75); blk(new THREE.TorusGeometry(0.13, 0.025, 5, 10), 37.6, TOWN_Y + 1.2, -18.7, 1, { tag: 'ibrik' });
     box(0.7, 0.8, 0.7, 37.4, TOWN_Y + 0.4, -18.7, { tag: 'props', col: STONE[0], bleed: STONE[1] });
   });
 
@@ -447,19 +803,23 @@ export function buildBlagajWorld(scene) {
   b.object(() => {
     for (const mx of [TX - 1.4, TX + 0.9]) A(CYL, mx, TOWN_Y + 0.8, TZ + 7.1, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.06, 1.6, 0.06]);
     A(CYL, TX - 0.25, TOWN_Y + 1.58, TZ + 7.1, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, Math.PI / 2, [0.04, 2.4, 0.04]);
-    for (const [i, c1, c2] of [[0, '#2f6f9e', '#1e4b6e'], [1, '#c2416b', '#8e2a4c'], [2, '#e2b13c', '#a87f1d'], [3, '#5d8f55', '#3d6537']]) {
-      box(0.42, 0.9, 0.04, TX - 1.1 + i * 0.56, TOWN_Y + 1.12, TZ + 7.1, { tag: 'marama', col: c1, bleed: c2, orb: 'marama' });
-    }
+    // four of them folded over the rail, and one tied on a wooden head on the rail's post, as it is worn (the head is no scarf: it stays a drawing)
+    A(MARAMA, TX - 0.25, TOWN_Y + 1.58, TZ + 7.1, { tag: 'marama', ink: false, hull: true, solid: false, orb: 'marama' });
+    A(HEADFORM, TX + 0.9, TOWN_Y + 1.6, TZ + 7.1, { tag: 'props', hull: true, solid: false }, 0, 0, 0, 1.25); skip(2);
+    for (let i = 0; i < 4; i++) blk(BOX, TX - 1.15 + i * 0.55, TOWN_Y + 1.12, TZ + 7.1, [0.42, 0.9, 0.04], { orb: 'marama', tag: 'marama' });
+    blk(SPHERE, TX + 0.9, TOWN_Y + 1.98, TZ + 7.1, [0.23, 0.37, 0.23], { wall: true, tag: 'marama' });
   });
 
   // The stone terrace on the water where the dervish prays: the prayer rug ('serdzada') and the beads ('tespih') on a bench
   b.object(() => {
     box(6.2, TOWN_Y + 1.0, 9.4, 21.1, TOWN_Y / 2 - 0.5, -21.6, { tag: 'town', col: STONE[0], bleed: STONE[1], pat: PAT.blocks, ps: 0.7 });
     box(0.4, 0.75, 9.4, 18.2, TOWN_Y + 0.37, -21.6, { tag: 'town', col: STONE[0], bleed: STONE[1], pat: PAT.blocks, ps: 0.8, wall: true });
-    box(1.2, 0.07, 2.0, 21.0, TOWN_Y + 0.04, -22.8, { tag: 'serdzada', col: '#9c2d2a', bleed: '#6e1c1a', pat: PAT.kilim, ps: 1.6, orb: 'serdzada' });
+    A(RUG, 21.0, TOWN_Y + 0.062, -22.8, { tag: 'serdzada', ink: false, hull: true, solid: false, orb: 'serdzada' });      // (on the paving, which lies 6 cm over the terrace: of the old rug only the top showed)
+    blk(BOX, 21.0, TOWN_Y + 0.045, -22.8, [1.2, 0.08, 2.0], { orb: 'serdzada', tag: 'serdzada' });
     box(2.4, 0.42, 0.7, 21.8, TOWN_Y + 0.21, -18.0, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3 });
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; A(SPHERE, 21.6 + Math.cos(a) * 0.2, TOWN_Y + 0.47, -18.0 + Math.sin(a) * 0.13, { tag: 'tespih', col: '#6b3f22', bleed: '#47280f', hull: true, orb: 'tespih' }, 0, 0, 0, 0.042); }
-    box(0.05, 0.03, 0.26, 21.88, TOWN_Y + 0.45, -18.0, { tag: 'tespih', col: '#2f6b46', bleed: '#1c4a2d', orb: 'tespih' });
+    A(TESPIH.geo, 21.6, TOWN_Y + 0.42, -18.0, { tag: 'tespih', ink: false, hull: true, solid: false, orb: 'tespih' }); skip(16);
+    for (const [x, y, z] of TESPIH.beads) blk(SPHERE, 21.6 + x, TOWN_Y + 0.42 + y, -18.0 + z, TESPIH.rb, { orb: 'tespih', tag: 'tespih' });
+    blk(BOX, 21.6 + 0.47, TOWN_Y + 0.45, -18.0, [0.34, 0.06, 0.08], { orb: 'tespih', tag: 'tespih' });
   });
   people.push({ kind: 'chat', robe: true, x: 22.4, y: TOWN_Y + 0.04, z: -24.6, ry: -Math.PI / 2 - 0.3, tag: 'dervis' });
 
@@ -480,7 +840,10 @@ export function buildBlagajWorld(scene) {
   const JUG = turned([[0, 0], [0.1, 0], [0.135, 0.08], [0.13, 0.2], [0.1, 0.28], [0, 0.281]], 14);
   const JUGTOP = mergeGeometries([put(turned([[0.11, 0.262], [0.086, 0.34], [0.112, 0.42], [0.102, 0.42], [0.076, 0.34], [0.09, 0.268]], 14), [1, 1, 1], 0, 0, 0), put(new THREE.TorusGeometry(0.1, 0.015, 5, 8, Math.PI), [1, 1.15, 1], 0, 0.25, 0.1, 0, -Math.PI / 2, -Math.PI / 2)]);
   b.object(() => {
-    [[0, 0, -1.2], [0.2, 0, -0.8], [-0.2, 0, -0.85], [0, 0, -0.45], [0.05, 0.2, -0.95], [0, 0.2, -0.6], [0.2, 0, -1.45], [-0.2, 0, -1.4]].forEach(([ox, oy, oz], i) => A(POM, 38.5 + ox, TOWN_Y + 1.06 + oy, -5 + oz, { tag: 'nar', col: '#b8252e', bleed: '#7c141c', hull: true, orb: 'nar' }, i * 1.9, (i % 3 - 1) * 0.55, 0.3));
+    [[0, 0, -1.2], [0.2, 0, -0.8], [-0.2, 0, -0.85], [0, 0, -0.45], [0.05, 0.2, -0.95], [0, 0.2, -0.6], [0.2, 0, -1.45], [-0.2, 0, -1.4]].forEach(([ox, oy, oz], i) => {
+      A(POMEG, 38.5 + ox, TOWN_Y + 1.06 + oy, -5 + oz, { tag: 'nar', hull: true, solid: false, orb: 'nar' }, i * 1.9, (i % 3 - 1) * 0.55, 0.3);
+      blk(POM, 38.5 + ox, TOWN_Y + 1.06 + oy, -5 + oz, 1, { orb: 'nar', tag: 'nar' }, i * 1.9, (i % 3 - 1) * 0.55, 0.3);
+    });
     for (const oz of [0.6, 0.95, 1.3]) {
       A(JUICE, 38.35, TOWN_Y + 0.945, -5 + oz, { tag: 'sok', col: '#b3203f', bleed: '#741430', hull: true, orb: 'sok' });
       A(RIM, 38.35, TOWN_Y + 0.945, -5 + oz, { tag: 'sok', col: '#d9ecee', bleed: '#9dc3cb', hull: true, orb: 'sok' });
@@ -494,14 +857,16 @@ export function buildBlagajWorld(scene) {
   b.object(() => {
     A(new THREE.CylinderGeometry(0.42, 0.32, 0.24, 10), 38.5, TOWN_Y + 1.08, 2.7, { tag: 'props', col: '#b08a52', bleed: '#7f6233' });
     for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; A(SPHERE, 38.5 + Math.cos(a) * 0.18, TOWN_Y + 1.26, 2.7 + Math.sin(a) * 0.18, { tag: 'smokva', col: '#6a3a5c', bleed: '#43213a', hull: true, orb: 'smokva' }, 0, 0, 0, [0.1, 0.12, 0.1]); }
-    for (const oz of [3.6, 3.95, 4.3]) {
-      A(CYL12, 38.4, TOWN_Y + 1.13, oz, { tag: 'med', col: '#e0a12a', bleed: '#a86f12', orb: 'med' }, 0, 0, 0, [0.12, 0.3, 0.12]);
-      A(CYL12, 38.4, TOWN_Y + 1.31, oz, { tag: 'med', col: '#b8452c', bleed: '#86301c' }, 0, 0, 0, [0.13, 0.05, 0.13]);
+    {      // two jars of honey, a piece of honeycomb on a board with the dipper over it (the board is no honey: it stays a drawing)
+      const MD = { orb: 'med', tag: 'med' }, y = TOWN_Y + 0.957;
+      A(HONEY, 38.4, y, 3.95, { tag: 'med', ink: false, hull: true, solid: false, orb: 'med' });
+      A(BOARD, 38.4, y, 4.31, { tag: 'props', edge: 40, solid: false }); skip(4);
+      blk(CYL12, 38.45, y + 0.15, 3.61, [0.12, 0.3, 0.12], MD); blk(CYL12, 38.45, y + 0.305, 3.61, [0.13, 0.07, 0.13], { tag: 'med' });
+      blk(CYL12, 38.3, y + 0.125, 3.92, [0.1, 0.25, 0.1], MD); blk(BOX, 38.4, y + 0.045, 4.31, [0.3, 0.09, 0.3], MD);
     }
     A(CYL12, 38.5, TOWN_Y + 0.98, 5.2, { tag: 'props', col: WHITE[0], bleed: WHITE[1] }, 0, 0, 0, [0.4, 0.04, 0.4]);
-    for (const [ox, oz, c] of [[-0.12, -0.12, '#f2c9cf'], [0.12, -0.1, '#f7f2e6'], [0, 0.13, '#f2c9cf'], [0.15, 0.14, '#e8f0d0'], [-0.15, 0.12, '#f7f2e6']]) {
-      box(0.15, 0.13, 0.15, 38.5 + ox, TOWN_Y + 1.07, 5.2 + oz, { tag: 'lokum', col: c, bleed: '#d8c6b8', orb: 'lokum' }, ox * 3);
-    }
+    A(LOKUM.geo, 38.5, TOWN_Y + 1.0, 5.2, { tag: 'lokum', ink: false, hull: true, solid: false, orb: 'lokum' }); skip(4);
+    for (const [x, y, z, ry] of LOKUM.cubes) blk(BOX, 38.5 + x, TOWN_Y + 1.0 + y, 5.2 + z, LOKUM.size, { orb: 'lokum', tag: 'lokum' }, ry);
   });
   // the fig tree ('smokva') behind the stalls, and a pomegranate tree heavy with fruit ('nar')
   b.object(() => {
@@ -521,7 +886,7 @@ export function buildBlagajWorld(scene) {
   // coffee on a low table by the path: the copper tray ('tepsija'), the pot ('dzezva'), little cups ('fildzan')
   b.object(() => {
     A(CYL12, 34.5, TOWN_Y + 0.3, 13, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0, 0, [0.7, 0.6, 0.7]);
-    A(CYL16, 34.5, TOWN_Y + 0.64, 13, { tag: 'tepsija', col: COPPER[0], bleed: COPPER[1], pat: PAT.kilim, ps: 2.2, orb: 'tepsija' }, 0, 0, 0, [0.82, 0.05, 0.82]);
+    A(TRAY, 34.5, TOWN_Y + 0.615, 13, { tag: 'tepsija', ink: false, hull: true, solid: false, orb: 'tepsija' }); blk(CYL16, 34.5, TOWN_Y + 0.64, 13, [0.82, 0.05, 0.82], { orb: 'tepsija', tag: 'tepsija' });
     const DZ = { tag: 'dzezva', col: '#d08646', bleed: '#985622', orb: 'dzezva' };      // the pot: broad below, a narrow neck, a lip that turns out, and the long handle
     A(POT, 34.3, TOWN_Y + 0.655, 12.85, { ...DZ, edge: 40 }); A(CYL16, 34.3, TOWN_Y + 0.895, 12.85, { ...DZ, col: '#4a2c1a', bleed: '#2b170c', solid: false, ink: false }, 0, 0, 0, [0.084, 0.04, 0.084]);
     A(BAND, 34.3, TOWN_Y + 0.735, 12.85, { ...DZ, col: '#a4602a', bleed: '#6f3a14', solid: false, ink: false }, 0, Math.PI, 0, [1.42, 0.7, 1.42]);
@@ -568,7 +933,6 @@ export function buildBlagajWorld(scene) {
   });
   // tables ('sto') with plates ('tanjir'), grilled trout ('riba') and lemon ('limun')
   const tables = [[-16.8, -25], [-21.6, -21.5], [-16.8, -17], [-21.6, -13]];
-  const SLICES = mergeGeometries([0, 1, 2, 3, 4, 5, 6, 7].map((i) => put(new THREE.CylinderGeometry(0.9, 0.9, 1, 2, 1, false, 0, 0.62), [1, 1, 1], 0.03, 0, 0.09, 0, 0, i * Math.PI / 4)));      // the eight slices one sees in a cut lemon
   b.object(() => {
     for (const [tx, tz] of tables) {
       box(1.8, 0.08, 1.1, tx, TER_Y + 0.8, tz, { tag: 'sto', col: '#f3efe6', bleed: '#a9b4bf', orb: 'sto' });
@@ -588,20 +952,24 @@ export function buildBlagajWorld(scene) {
       A(g, tx + ox, TER_Y + 0.905, tz, { tag: 'riba', orb: 'riba', ...(g === FRIED ? { col: '#c48d49', bleed: '#8a5c28', hull: true } : { col: '#5c3a1c', bleed: '#38220f', ink: false, solid: false, shadow: false }) }, 0.4);
     }
     for (const [tx, tz] of tables) for (const ox of [-0.45, 0.45]) {
-      A(CYL16, tx + ox, TER_Y + 0.86, tz, { tag: 'tanjir', col: '#fbfaf5', bleed: '#dad6cc', orb: 'tanjir' }, 0, 0, 0, [0.3, 0.025, 0.3]);
-      b.push(mat4(tx + ox + 0.18, TER_Y + 0.93, tz + 0.1, 0, 0.6));      // half a lemon, its cut side towards the guest
-      A(HEMI, 0, 0, 0, { tag: 'limun', col: '#ffe02e', bleed: '#eebc0a', hull: true, orb: 'limun' }, 0, Math.PI, 0, [0.08, 0.07, 0.08]);
-      A(CYL16, 0, 0.0, 0, { tag: 'limun', col: '#ffd91a', bleed: '#eebc0a', solid: false, hatch: 0, ink: false }, 0, 0, 0, [0.079, 0.02, 0.079]);
-      A(SLICES, 0, 0.02, 0, { tag: 'limun', col: '#fffbd2', bleed: '#fff08a', solid: false, ink: false, hatch: 0, shadow: false }, 0, 0, 0, [0.07, 0.024, 0.07]);
-      b.pop();
+      // a plate with a blue line round its rim; two slices of lemon on it beside the fish; and in the middle of each table a whole lemon and a cut one
+      A(things.PLATE, tx + ox, TER_Y + 0.842, tz, { tag: 'tanjir', edge: 40, jitter: 0.006, solid: false, orb: 'tanjir' }, 0, 0, 0, [1.43, 1.1, 1.43]);
+      blk(CYL16, tx + ox, TER_Y + 0.86, tz, [0.3, 0.025, 0.3], { orb: 'tanjir', tag: 'tanjir' });
+      A(SLICES2, tx + ox, TER_Y + 0.842, tz, { tag: 'limun', ink: false, hull: true, solid: false, orb: 'limun' });
+      blk(HEMI, tx + ox + 0.18, TER_Y + 0.93, tz + 0.1, [0.08, 0.07, 0.08], { orb: 'limun', tag: 'limun' }, 0, Math.PI + 0.6, 0);
+      if (ox < 0) { A(LEMONS, tx, TER_Y + 0.842, tz + 0.34, { tag: 'limun', ink: false, hull: true, solid: false, orb: 'limun' }, 0.4, 0, 0, 1.5); blk(BOX, tx + 0.02, TER_Y + 0.91, tz + 0.36, [0.36, 0.14, 0.22], { orb: 'limun', tag: 'limun' }, 0.5); skip(1); } else skip(2);
     }
   });
   // the charcoal grill ('rostilj') at the back of the terrace
   b.object(() => {
     box(1.8, 0.9, 1.0, -24.6, TER_Y + 0.45, -8.6, { tag: 'props', col: STONE[0], bleed: STONE[1], pat: PAT.blocks, ps: 0.9 });
-    box(1.6, 0.06, 0.85, -24.6, TER_Y + 0.95, -8.6, { tag: 'rostilj', col: '#2f3236', bleed: '#18191b', orb: 'rostilj' });
-    for (let i = 0; i < 7; i++) box(0.04, 0.05, 0.85, -25.3 + i * 0.23, TER_Y + 1.0, -8.6, { tag: 'rostilj', col: '#56595e', bleed: '#2d2f32', orb: 'rostilj', solid: false });
-    for (const ox of [-0.4, 0.3]) A(SPHERE, -24.6 + ox, TER_Y + 1.06, -8.6, { tag: 'rostilj', col: '#e05a28', bleed: '#9e3412', hull: true, orb: 'rostilj' }, 0, 0, 0, [0.12, 0.05, 0.08]);
+    // the firebox with its grate, the coals in it, and two trout on the grate (they are 'riba': the grill's own picture colours them along with it)
+    const RS = { orb: 'rostilj', tag: 'rostilj' }, gy = TER_Y + 0.9;
+    A(GRILL, -24.6, gy, -8.6, { tag: 'rostilj', edge: 40, jitter: 0.008, solid: false, orb: 'rostilj' });
+    A(EMBERS, -24.6, gy, -8.6, { tag: 'rostilj', ink: false, hull: true, solid: false, orb: 'rostilj' });
+    A(tinted([[-0.56, 0.02, 0.5], [-0.14, -0.03, 0.32]].flatMap(([x, z, ry]) => [[lay(FRIED, x, 0.27, z, 1, ry), '#c48d49', '#8a5c28'], [lay(CHAR, x, 0.272, z, 1, ry), '#5c3a1c', '#38220f']])), -24.6, gy, -8.6, { tag: 'riba', hull: true, solid: false }); skip(7);
+    blk(BOX, -24.6 - 0.28, gy + 0.115, -8.6, [1.04, 0.23, 0.85], RS); blk(BOX, -24.6 + 0.52, gy + 0.07, -8.6, [0.56, 0.14, 0.85], RS);      // (the grate is higher than the old plate was: the bird stands on it, not in it)
+    for (const [x, z, ry] of [[-0.56, 0.02, 0.5], [-0.14, -0.03, 0.32]]) blk(BOX, -24.6 + x, gy + 0.27, -8.6 + z, [0.16, 0.085, 0.46], RS, ry);
   });
   smoke.push(V(-24.6, TER_Y + 1.2, -8.6));
   people.push({ kind: 'trvWaitress', woman: true, scarfChoice: 'no', x: -19.2, y: TER_Y + 0.04, z: -15.2, ry: Math.PI / 2, tag: 'konobarica' });
@@ -634,49 +1002,59 @@ export function buildBlagajWorld(scene) {
     A(hipRoofGeo(6.8, 6.6, 2.0), 16.5, TOWN_Y + 3.5, 30, { tag: 'mlin', ...SLAB, orb: 'mlin' });
     box(0.2, 1.9, 1.1, 19.35, TOWN_Y + 1.45, 30, { tag: 'mlin', col: '#4a3120', solid: false });
     for (const pz of [27.35, 32.65]) box(3.4, 0.5, 0.2, 16.5, TOWN_Y + 0.95, pz, { tag: 'mlin', col: '#2a2724', solid: false });
-    A(CYL16, 20.1, TOWN_Y + 0.85, 27.9, { tag: 'zrvanj', col: '#a8a294', bleed: '#7a7468', pat: PAT.blocks, ps: 1.4, orb: 'zrvanj' }, 0, 0, Math.PI / 2 - 0.12, [0.85, 0.24, 0.85]);
-    A(CYL12, 20.12, TOWN_Y + 0.85, 27.9, { tag: 'zrvanj', col: '#4a4640', bleed: '#2e2b27', solid: false }, 0, 0, Math.PI / 2 - 0.12, [0.16, 0.27, 0.16]);
+    A(MILLSTONE, 20.1, TOWN_Y + 0.85, 27.9, { tag: 'zrvanj', edge: 40, jitter: 0.012, solid: false, orb: 'zrvanj' }, 0, 0, Math.PI / 2 - 0.12, [0.85, 0.24, 0.85]); skip(1);
+    blk(CYL16, 20.1, TOWN_Y + 0.85, 27.9, [0.85, 0.24, 0.85], { orb: 'zrvanj', tag: 'zrvanj' }, 0, 0, Math.PI / 2 - 0.12);
   });
   // sacks ('vreca') by the door, and flour ('brasno') in an open trough
-  const NECK = new THREE.CylinderGeometry(1, 0.5, 1, 7);
   b.object(() => {
-    for (const [vx, vz, s] of [[20.6, 32.0, 1], [21.4, 32.5, 0.9], [20.9, 32.9, 0.95]]) {
-      A(SPHERE, vx, TOWN_Y + 0.42 * s, vz, { tag: 'vreca', col: '#dfd3b8', bleed: '#a8976f', hull: true, orb: 'vreca' }, R(), 0, 0, [0.4 * s, 0.45 * s, 0.34 * s]);
-      A(NECK, vx, TOWN_Y + 0.93 * s, vz, { tag: 'vreca', col: '#dfd3b8', bleed: '#a8976f', hull: true, solid: false }, vx * 9, 0.12, 0, [0.2 * s, 0.2, 0.17 * s]); A(CYL12, vx, TOWN_Y + 0.86 * s, vz, { tag: 'vreca', col: '#8a5a32', bleed: '#5e3b1d', solid: false, ink: false }, 0, 0.12, 0, [0.115 * s, 0.045, 0.1 * s]);      // tied round the neck
+    for (const [vx, vz, s, open] of [[20.6, 32.0, 1], [21.4, 32.5, 0.9], [20.9, 32.9, 0.95, true]]) {      // two tied round the neck, one open and full of grain
+      const ry = R();
+      A(open ? SACK_OPEN : SACK, vx, TOWN_Y, vz, { tag: 'vreca', edge: 40, jitter: 0.012, solid: false, orb: 'vreca' }, open ? 2.2 : ry, 0, open ? 0 : (vx - 21) * 0.12, [s, s, 0.85 * s]); skip(2);
+      blk(SPHERE, vx, TOWN_Y + 0.42 * s, vz, [0.4 * s, 0.45 * s, 0.34 * s], { orb: 'vreca', tag: 'vreca' }, ry);
     }
-    box(1.8, 0.5, 0.8, 21.4, TOWN_Y + 0.25, 36.0, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3 });
-    const BR = { tag: 'brasno', col: '#fbf4e2', bleed: '#7d94a6', hull: true, pool: 1, orb: 'brasno' };      // a heap and a smaller one, a wooden scoop in it
-    A(HEMI, 21.2, TOWN_Y + 0.48, 36.0, BR, 0, 0, 0, [0.62, 0.4, 0.36]); A(HEMI, 21.85, TOWN_Y + 0.48, 36.02, BR, 1, 0, 0, [0.4, 0.25, 0.34]);
-    A(CYL, 21.72, TOWN_Y + 0.92, 36.02, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1], solid: false }, 0, 0.35, -0.75, [0.028, 0.62, 0.028]);
+    // the trough, hollowed out; the flour in it, heaped up and a little spilt before it; a scoop full of it, two ears of wheat (trough, scoop and ears are coloured only in the flour's own picture, and in the finale)
+    const BR = { orb: 'brasno', tag: 'brasno' };
+    A(TROUGH, 21.4, TOWN_Y, 36.0, { tag: 'korito', edge: 40, solid: false }); blk(BOX, 21.4, TOWN_Y + 0.25, 36.0, [1.8, 0.5, 0.8], { tag: 'korito' });      // ('korito' is no word: white flour needs the brown wood in its picture, as the moss needs its boulders)
+    A(FLOUR, 21.4, TOWN_Y, 36.0, { tag: 'brasno', ink: false, hull: true, solid: false, orb: 'brasno' }); skip(1);
+    blk(HEMI, 21.2, TOWN_Y + 0.48, 36.0, [0.62, 0.4, 0.36], BR); blk(HEMI, 21.85, TOWN_Y + 0.48, 36.02, [0.4, 0.25, 0.34], BR, 1);
+    A(SCOOP, 21.4, TOWN_Y, 36.0, { tag: 'korito', ink: false, hull: true, solid: false });
   });
   people.push({ kind: 'jajMiller', x: 22.6, y: TOWN_Y + 0.04, z: 30.2, ry: -Math.PI / 2, tag: 'mlinar' });
   // the donkey ('magarac') that brings the grain
   b.object(() => {
     const mx = 25.4, mz = 33.5;
     A(beast('donkey'), mx, TOWN_Y, mz, { tag: 'magarac', orb: 'magarac', hull: true }, 0, 0, 0, 1.1);
-    for (const s of [-1, 1]) box(0.24, 0.5, 0.6, mx + s * 0.4, TOWN_Y + 1.05, mz, { tag: 'magarac', col: '#8a4a2c', bleed: '#5f301a', orb: 'magarac' });
+    A(LOAD, mx, TOWN_Y, mz, { tag: 'magarac', edge: 40, jitter: 0.01, solid: false, orb: 'magarac' }); skip(1);      // a sack of grain on either flank
+    for (const s of [-1, 1]) blk(BOX, mx + s * 0.4, TOWN_Y + 1.05, mz, [0.24, 0.5, 0.6], { orb: 'magarac', tag: 'magarac' });
   });
   // the stamping mill ('stupa'): a wooden frame over the race with two heavy hammers, and the wool ('vuna') beside it
   const stupaG = new THREE.Group(); stupaG.position.set(16.5, TOWN_Y, 44.5); scene.add(stupaG);
   b.object(() => {
-    const ST = { tag: 'stupa', col: '#7d5634', bleed: '#55371d', orb: 'stupa' };
-    for (const dx of [-2.0, 2.0]) for (const dz of [-1.4, 1.4]) box(0.24, 3.0, 0.24, 16.5 + dx, TOWN_Y + 1.5, 44.5 + dz, ST);
-    for (const dz of [-1.4, 1.4]) box(4.3, 0.24, 0.24, 16.5, TOWN_Y + 3.0, 44.5 + dz, ST);
-    box(4.4, 0.18, 3.2, 16.5, TOWN_Y + 3.2, 44.5, { tag: 'stupa', ...SLAB, orb: 'stupa' }, 0, 0, 0.12);
-    box(3.4, 0.7, 1.4, 16.5, TOWN_Y + 0.9, 44.5, { tag: 'stupa', col: '#6b4a2d', bleed: '#4a311a', pat: PAT.planks, ps: 3, orb: 'stupa' });
+    const ST = { orb: 'stupa', tag: 'stupa' };
+    A(STUPA_FRAME, 16.5, TOWN_Y, 44.5, { tag: 'stupa', edge: 40, solid: false, orb: 'stupa' }); skip(5);
+    for (const dx of [-2.0, 2.0]) for (const dz of [-1.4, 1.4]) blk(BOX, 16.5 + dx, TOWN_Y + 1.5, 44.5 + dz, [0.24, 3.0, 0.24], ST);
+    for (const dz of [-1.4, 1.4]) blk(BOX, 16.5, TOWN_Y + 3.0, 44.5 + dz, [4.3, 0.24, 0.24], ST);
+    box(4.4, 0.18, 3.2, 16.5, TOWN_Y + 3.2, 44.5, { tag: 'stupa', ...SLAB, orb: 'stupa' }, 0, 0, 0.12); skip(1);
+    blk(BOX, 16.5, TOWN_Y + 0.9, 44.8, [3.4, 0.7, 1.4], ST);      // the trough (now 0.3 further south, so that the hammers fall into it)
+    blk(CYL16, 16.5, TOWN_Y + 1.65, 42.1, [1.25, 1.24, 1.25], { wall: true, tag: 'stupa' }, 0, 0, Math.PI / 2);      // the wheel: it turns, nobody sits on it
+    for (const s of [-1, 1]) blk(BOX, 16.5 + s * 2.2, TOWN_Y + 1.3, 42.1, [0.4, 0.8, 0.4], { wall: true, tag: 'stupa' });
   });
   const hammers = [];
   for (const hx of [-0.8, 0.8]) {
     const arm = new THREE.Group(); arm.position.set(hx, 2.4, -1.2); stupaG.add(arm);
-    dynMesh(BOX, 'stupa', '#8c6339', '#61411f', arm, 0, 0, 0.9, [0.22, 0.22, 1.9], 1.1);
-    dynMesh(BOX, 'stupa', '#7a5430', '#53351a', arm, 0, -0.55, 1.75, [0.5, 1.0, 0.45], 1.1);
+    dynMesh(MALLET, 'stupa', '#ffffff', '#ffffff', arm, 0, 0, 0, 1, 1.1);
     hammers.push({ g: arm, phase: hx > 0 ? Math.PI : 0 });
   }
+  // the water wheel in the race that drives them: an undershot wheel, its shaft in two blocks on the race's walls
+  const wheelG = new THREE.Group(); wheelG.position.set(0, 1.65, -2.4); stupaG.add(wheelG);
+  dynMesh(WHEEL, 'stupa', '#ffffff', '#ffffff', wheelG, 0, 0, 0, 1, 1.1);
   b.object(() => {
-    for (const [ox, oz, r] of [[0, 0, 0.55], [0.5, 0.3, 0.45], [-0.4, 0.35, 0.42], [0.1, 0.55, 0.4], [0.2, -0.1, 0.38]]) {
-      A(ICO, 21.0 + ox, TOWN_Y + r * 0.58, 44.0 + oz, { tag: 'vuna', col: '#f8f4ea', bleed: '#a3adba', hull: true, orb: 'vuna' }, R() * 3, 0, 0, [r, r * 0.7, r]);
-    }
-    A(CYL12, 21.6, TOWN_Y + 0.25, 45.6, { tag: 'vuna', col: '#e8dfcb', bleed: '#c4b89f', orb: 'vuna' }, 0.3, 0, Math.PI / 2, [0.25, 1.2, 0.25]);
+    // a heap of curly fleece, and three balls of yarn where the roll of cloth lay
+    const VN = { orb: 'vuna', tag: 'vuna' };
+    A(FLEECE, 21.0, TOWN_Y, 44.0, { tag: 'vuna', ink: false, hull: true, solid: false, orb: 'vuna' }); skip(4);
+    for (const [ox, oz, r] of FLEECE_AT) blk(ICO, 21.0 + ox, TOWN_Y + r * 0.58, 44.0 + oz, [r, r * 0.7, r], VN, R() * 3);
+    A(YARN, 21.0, TOWN_Y, 44.0, { tag: 'vuna', ink: false, hull: true, solid: false, orb: 'vuna' });
+    blk(CYL12, 21.6, TOWN_Y + 0.25, 45.6, [0.25, 1.2, 0.25], VN, 0.3, 0, Math.PI / 2); blk(SPHERE, 21.86, TOWN_Y + 0.2, 46.05, 0.2, VN);
   });
 
   // ==================== 8. ZONE 6: THE VELAGIĆ HOUSE AND THE KARAĐOZ-BEG BRIDGE (9 words) ====================
@@ -740,7 +1118,8 @@ export function buildBlagajWorld(scene) {
   b.object(() => {
     for (const [cx, cz, s] of [[-16.5, 30.5, 1.1], [-16.5, 55.5, 1.0], [-49, 59, 1.15]]) {
       A(CYL, cx, TOWN_Y + 0.6 * s, cz, { tag: 'cempres', col: WOOD_D[0], bleed: WOOD_D[1], orb: 'cempres' }, 0, 0, 0, [0.2, 1.2 * s, 0.2]);
-      A(SPHERE, cx, TOWN_Y + 4.6 * s, cz, { tag: 'cempres', col: '#2f5a36', bleed: '#1c3b22', hull: true, sway: 0.06, orb: 'cempres' }, 0, 0, 0, [0.95 * s, 4.2 * s, 0.95 * s]);
+      A(CYPRESS, cx, TOWN_Y + 4.6 * s, cz, { tag: 'cempres', col: '#2f5a36', bleed: '#1c3b22', hull: true, sway: 0.06, solid: false, orb: 'cempres' }, cx, 0, 0, [0.95 * s, 4.2 * s, 0.95 * s]);      // (a flame, not an egg)
+      blk(SPHERE, cx, TOWN_Y + 4.6 * s, cz, [0.95 * s, 4.2 * s, 0.95 * s], { orb: 'cempres', tag: 'cempres' });
     }
   });
 
@@ -940,7 +1319,7 @@ export function buildBlagajWorld(scene) {
   orb('mahovina', [16, 1.4, -43.6], 3.0, ['mahovina'], 'close', 2.4, { near: { p: [16, 2.1, -43.6], r: 2.0 }, also: ['gromade'] });
   orb('pjena', [0, 0.1, -44.5], 9, ['pjena'], 'close', 0.5, {
     at: V(7, 2.3, -41), swim: { p: [7, 0, -41], r: 3.0 },
-    view: { from: [-8, 4.5, -33], to: [6, 4.5, -33], look: [0, 0.2, -44.5] },
+    view: { from: [-8, 4.5, -33], to: [6, 4.5, -33], look: [0, 0.2, -44.5] }, also: ['vrelo'],      // (white froth is seen only on its water)
   });
   orb('golub', [31, TOWN_Y + 0.2, -1], 4, ['golub'], 'close', TOWN_Y + 0.6, { near: { p: [30, TOWN_Y, -1], r: 2.0 } });
 
@@ -960,12 +1339,12 @@ export function buildBlagajWorld(scene) {
   orb('turbe', [46, TOWN_Y + 3.4, -29.5], 7, ['turbe'], 'close', TOWN_Y + 7.4);
   orb('nisan', [44, TOWN_Y + 1.4, -24.4], 4.5, ['nisan'], 'close', TOWN_Y + 2.4, { near: { p: [44, TOWN_Y, -20.8], r: 1.4 }, view: { from: [40.4, TOWN_Y + 2.8, -18.4], to: [41.3, TOWN_Y + 2.2, -19.8], look: [44, TOWN_Y + 1.25, -24.3] } });
   orb('dervis', [22.4, TOWN_Y + 1.0, -24.6], 2.6, ['dervis'], 'close', TOWN_Y + 2.2, { near: { p: [20.0, TOWN_Y, -25.6], r: 1.5 }, view: { from: [17.3, TOWN_Y + 2.3, -19.5], to: [17.5, TOWN_Y + 2.05, -20.0], look: [22.4, TOWN_Y + 0.98, -24.6] } });      // (from before him: the robe and the white cap)
-  orb('serdzada', [21.0, TOWN_Y + 0.1, -22.8], 2.4, ['serdzada'], 'close', TOWN_Y + 0.8, { near: { p: [19.5, TOWN_Y, -22.4], r: 1.5 } });
-  orb('tespih', [21.6, TOWN_Y + 0.47, -18.0], 1.4, ['tespih'], 'close', TOWN_Y + 1.1, { near: { p: [20.9, TOWN_Y + 0.42, -18.0], r: 1.0 } });
+  orb('serdzada', [21.0, TOWN_Y + 0.1, -22.8], 2.4, ['serdzada'], 'close', TOWN_Y + 0.8, { near: { p: [19.5, TOWN_Y, -22.4], r: 1.5 }, view: { from: [22.9, TOWN_Y + 2.7, -19.7], to: [22.5, TOWN_Y + 2.45, -20.1], look: [21.0, TOWN_Y + 0.1, -22.7] } });      // (near enough for its pattern)
+  orb('tespih', [21.6, TOWN_Y + 0.47, -18.0], 1.4, ['tespih'], 'close', TOWN_Y + 1.1, { near: { p: [20.9, TOWN_Y + 0.42, -18.0], r: 1.0 }, view: { from: [21.2, TOWN_Y + 1.6, -16.5], to: [21.45, TOWN_Y + 1.45, -16.75], look: [21.75, TOWN_Y + 0.45, -18.0] } });      // (from above its bench, near enough to count the beads)
   orb('papuce', [TX + 3, TOWN_Y + 0.4, TZ + 6.9], 2.0, ['papuce'], 'close', TOWN_Y + 1.0, { near: { p: [TX + 3, TOWN_Y, TZ + 8.4], r: 1.1 }, view: { from: [TX + 1.5, TOWN_Y + 1.6, TZ + 8.8], to: [TX + 1.75, TOWN_Y + 1.5, TZ + 8.7], look: [TX + 3.0, TOWN_Y + 0.42, TZ + 6.95] } });
-  orb('marama', [TX - 0.25, TOWN_Y + 1.15, TZ + 7.1], 2.4, ['marama'], 'close', TOWN_Y + 2.0, { near: { p: [TX - 0.4, TOWN_Y, TZ + 8.4], r: 1.1 } });
-  orb('sadrvan', [35, TOWN_Y + 1.0, -19.5], 3.6, ['sadrvan'], 'close', TOWN_Y + 2.1);
-  orb('ibrik', [37.4, TOWN_Y + 1.2, -18.7], 1.6, ['ibrik'], 'close', TOWN_Y + 1.9, { near: { p: [37.4, TOWN_Y, -16.8], r: 1.2 } });
+  orb('marama', [TX - 0.25, TOWN_Y + 1.15, TZ + 7.1], 2.4, ['marama'], 'close', TOWN_Y + 2.0, { near: { p: [TX - 0.4, TOWN_Y, TZ + 8.4], r: 1.1 }, view: { from: [TX + 2.2, TOWN_Y + 2.9, TZ + 10.6], to: [TX + 1.7, TOWN_Y + 2.6, TZ + 10.2], look: [TX - 0.1, TOWN_Y + 1.3, TZ + 7.1] } });      // (from the side of the one that is worn)
+  orb('sadrvan', [35, TOWN_Y + 1.0, -19.5], 3.6, ['sadrvan'], 'close', TOWN_Y + 2.1, { view: { from: [39.2, TOWN_Y + 3.4, -13.6], to: [38.4, TOWN_Y + 2.8, -14.8], look: [35, TOWN_Y + 1.05, -19.5] } });      // (near enough to see the water run from its spouts)
+  orb('ibrik', [37.4, TOWN_Y + 1.2, -18.7], 1.6, ['ibrik'], 'close', TOWN_Y + 1.9, { near: { p: [37.4, TOWN_Y, -16.8], r: 1.2 }, view: { from: [38.7, TOWN_Y + 2.0, -16.2], to: [38.3, TOWN_Y + 1.75, -16.6], look: [37.38, TOWN_Y + 1.2, -18.7] } });      // (from its side: spout to the left, handle to the right)
 
   // Zone 3: the stalls (10)
   orb('tezga', [38.8, TOWN_Y + 1.4, -0.5], 10, ['tezga'], 'combo', TOWN_Y + 3.0, {
@@ -974,13 +1353,13 @@ export function buildBlagajWorld(scene) {
     wideView: { from: [22, 12.5, 10], to: [20, 14, -8], look: [38.8, TOWN_Y + 1.0, -0.5], lookTo: [38.8, TOWN_Y + 1.0, -0.5] },
   });
   orb('prodavacica', [40.0, TOWN_Y + 1.0, -5.2], 2.6, ['prodavacica'], 'close', TOWN_Y + 2.2, { view: { from: [33.8, TOWN_Y + 2.6, -8.4], to: [33.8, TOWN_Y + 2.6, -2.5], look: [40, TOWN_Y + 1.3, -5.2] }, at: V(41.5, TOWN_Y + 2.4, -5.2), near: { p: [41.5, TOWN_Y, -5.2], r: 1.4 }, also: ['nar', 'sok'] });
-  orb('nar', [38.5, TOWN_Y + 1.2, -5.95], 2.2, ['nar'], 'close', TOWN_Y + 2.0, { at: V(36.6, TOWN_Y + 2.0, -7.6), near: { p: [36.6, TOWN_Y, -7.6], r: 1.0 } });
+  orb('nar', [38.5, TOWN_Y + 1.2, -5.95], 2.2, ['nar'], 'close', TOWN_Y + 2.0, { at: V(36.6, TOWN_Y + 2.0, -7.6), near: { p: [36.6, TOWN_Y, -7.6], r: 1.0 }, view: { from: [35.7, TOWN_Y + 2.5, -3.9], to: [35.4, TOWN_Y + 2.3, -4.9], look: [38.35, TOWN_Y + 1.15, -5.95] } });      // (from the path, over the counter: the heap and the two cut open before it)
   orb('sok', [38.4, TOWN_Y + 1.15, -4.0], 1.8, ['sok'], 'close', TOWN_Y + 1.9, { at: V(36.6, TOWN_Y + 2.0, -3.6), near: { p: [36.6, TOWN_Y, -3.6], r: 1.0 } });
   orb('smokva', [42.8, TOWN_Y + 1.6, 9.0], 5, ['smokva'], 'close', TOWN_Y + 3.4, {
     at: V(44.9, TOWN_Y + 2.4, 10.4), near: { p: [44.9, TOWN_Y, 10.4], r: 1.0 },
     view: { from: [39.0, 3.78, 13.7], to: [39.5, 3.58, 13.3], look: [42.9, 2.32, 9.3] }, also: ['pletivo'],      // (the basket with the fruit, the tree behind it)
   });
-  orb('med', [38.4, TOWN_Y + 1.2, 3.95], 1.8, ['med'], 'close', TOWN_Y + 1.9, { at: V(36.6, TOWN_Y + 2.0, 4.0), near: { p: [36.6, TOWN_Y, 4.0], r: 1.0 } });
+  orb('med', [38.4, TOWN_Y + 1.2, 3.95], 1.8, ['med'], 'close', TOWN_Y + 1.9, { at: V(36.6, TOWN_Y + 2.0, 4.0), near: { p: [36.6, TOWN_Y, 4.0], r: 1.0 }, view: { from: [36.6, TOWN_Y + 2.5, 4.6], to: [36.9, TOWN_Y + 2.3, 4.25], look: [38.36, TOWN_Y + 1.1, 3.98] } });      // (from the path, over the jars: their labels, the comb and the dipper)
   orb('lokum', [38.5, TOWN_Y + 1.07, 5.2], 1.4, ['lokum'], 'close', TOWN_Y + 1.8, { at: V(36.6, TOWN_Y + 2.0, 6.4), near: { p: [36.6, TOWN_Y, 6.4], r: 1.0 }, view: { from: [38.55, 3.8, 7.2], to: [38.68, 3.55, 6.2], look: [38.5, 2.62, 5.2] } });      // (from the end of the stall, over the plate)
   orb('tepsija', [34.5, TOWN_Y + 0.66, 13], 2.2, ['tepsija'], 'close', TOWN_Y + 1.4, { at: V(32.4, TOWN_Y + 1.8, 13.0), near: { p: [32.4, TOWN_Y, 13.0], r: 0.9 }, view: { from: [36.6, TOWN_Y + 2.2, 15.1], to: [35.8, TOWN_Y + 1.75, 14.5], look: [34.45, TOWN_Y + 0.72, 12.95] } });
   orb('dzezva', [34.2, TOWN_Y + 0.85, 12.85], 1.2, ['dzezva'], 'close', TOWN_Y + 1.5, { at: V(34.5, TOWN_Y + 1.8, 14.9), near: { p: [34.5, TOWN_Y, 14.9], r: 1.0 }, view: { from: [35.9, TOWN_Y + 2.1, 15.0], to: [34.95, TOWN_Y + 1.4, 13.95], look: [34.15, TOWN_Y + 0.82, 12.85] } });
@@ -1007,8 +1386,8 @@ export function buildBlagajWorld(scene) {
   orb('sto', [-16.8, TER_Y + 0.7, -25], 2.6, ['sto'], 'close', TER_Y + 1.5, { at: V(-14.4, TER_Y + 2.0, -25.6), near: { p: [-14.4, TER_Y, -25.6], r: 1.3 }, view: { from: [-13.7, TER_Y + 2.5, -21.7], to: [-14.6, TER_Y + 2.0, -22.7], look: [-16.75, TER_Y + 0.5, -25] } });
   orb('tanjir', [-16.8, TER_Y + 0.86, -17], 2.0, ['tanjir'], 'close', TER_Y + 1.6, { view: { from: [-14.2, TER_Y + 2.0, -15.4], to: [-14.2, TER_Y + 2.0, -18.6], look: [-16.8, TER_Y + 0.86, -17] }, at: V(-14.4, TER_Y + 2.0, -17.0), near: { p: [-14.4, TER_Y, -17.0], r: 1.3 } });
   orb('riba', [-21.6, TER_Y + 0.92, -21.5], 1.6, ['riba'], 'close', TER_Y + 1.7, { also: ['limun', 'tanjir'], view: { from: [-20.4, TER_Y + 1.98, -20.1], to: [-20.9, TER_Y + 1.95, -19.95], look: [-21.3, TER_Y + 0.9, -21.45] }, at: V(-21.6, TER_Y + 2.0, -19.9), near: { p: [-21.6, TER_Y, -19.9], r: 1.2 } });
-  orb('limun', [-21.4, TER_Y + 0.9, -13], 1.4, ['limun'], 'close', TER_Y + 1.7, { at: V(-21.6, TER_Y + 2.0, -11.5), near: { p: [-21.6, TER_Y, -11.5], r: 1.2 }, view: { from: [-20.36, 4.4, -10.8], to: [-20.75, 3.2, -12.3], look: [-20.97, 2.66, -12.9] } });
-  orb('rostilj', [-24.6, TER_Y + 1.0, -8.6], 2.4, ['rostilj'], 'close', TER_Y + 2.0, { at: V(-22.8, TER_Y + 2.2, -8.6), near: { p: [-22.8, TER_Y, -8.6], r: 1.0 }, view: { from: [-22.3, TER_Y + 2.3, -5.8], to: [-23.1, TER_Y + 1.95, -6.5], look: [-24.6, TER_Y + 0.95, -8.6] } });
+  orb('limun', [-21.4, TER_Y + 0.9, -13], 1.4, ['limun'], 'close', TER_Y + 1.7, { at: V(-21.6, TER_Y + 2.0, -11.5), near: { p: [-21.6, TER_Y, -11.5], r: 1.2 }, view: { from: [-20.5, 4.3, -10.9], to: [-20.85, 3.35, -11.95], look: [-21.25, 2.62, -12.82] } });      // (the lemon and the cut one in the middle of the table, the slices on the plate beside them)
+  orb('rostilj', [-24.6, TER_Y + 1.0, -8.6], 2.4, ['rostilj'], 'close', TER_Y + 2.0, { at: V(-22.8, TER_Y + 2.2, -8.6), near: { p: [-22.8, TER_Y, -8.6], r: 1.0 }, view: { from: [-22.3, TER_Y + 2.3, -5.8], to: [-23.1, TER_Y + 1.95, -6.5], look: [-24.6, TER_Y + 0.95, -8.6] }, also: ['riba'] });      // (a grill is known by what lies on it)
   orb('konobarica', [-19.2, TER_Y + 1.0, -15.2], 2.6, ['konobarica'], 'close', TER_Y + 2.2, { view: { from: [-13.8, TER_Y + 1.8, -12.6], to: [-13.8, TER_Y + 1.8, -17.4], look: [-19.2, TER_Y + 1.1, -15.2] }, at: V(-17.4, TER_Y + 2.4, -14.2), near: { p: [-17.4, TER_Y, -14.2], r: 1.3 } });
 
   // Zone 5: the mills (9)
@@ -1020,9 +1399,9 @@ export function buildBlagajWorld(scene) {
   orb('mlin', [16.5, TOWN_Y + 2.4, 30], 7, ['mlin'], 'close', TOWN_Y + 5.6, { view: { from: [27, 6.5, 18.5], to: [29.5, 6.5, 23], look: [17, 3.4, 30] }, also: ['zrvanj', 'jaz', 'vreca'] });      // (the side with the door, the millstone and the race)
   orb('mlinar', [22.6, TOWN_Y + 1.0, 30.2], 2.6, ['mlinar'], 'close', TOWN_Y + 2.2, { view: { from: [20.78, 3.57, 26.78], to: [20.35, 3.6, 27.0], look: [22.52, 2.8, 30.2] }, at: V(24.0, TOWN_Y + 2.4, 30.0), near: { p: [24.0, TOWN_Y, 30.0], r: 1.2 }, also: ['vreca'] });
   orb('zrvanj', [20.1, TOWN_Y + 0.85, 27.9], 2.0, ['zrvanj'], 'close', TOWN_Y + 2.0, { view: { from: [23.2, TOWN_Y + 1.6, 25.6], to: [23.6, TOWN_Y + 1.6, 28.6], look: [20.1, TOWN_Y + 0.85, 27.9] }, at: V(21.6, TOWN_Y + 2.2, 26.8), near: { p: [21.6, TOWN_Y, 26.8], r: 1.0 } });
-  orb('brasno', [21.4, TOWN_Y + 0.55, 36.0], 2.0, ['brasno'], 'close', TOWN_Y + 1.4, { at: V(22.8, TOWN_Y + 1.8, 36.8), near: { p: [22.8, TOWN_Y, 36.8], r: 1.0 }, view: { from: [23.8, TOWN_Y + 2.1, 39.4], to: [22.5, TOWN_Y + 1.5, 38.2], look: [21.45, TOWN_Y + 0.55, 36.1] } });
-  orb('vreca', [21.0, TOWN_Y + 0.4, 32.5], 2.0, ['vreca'], 'close', TOWN_Y + 1.3, { at: V(22.4, TOWN_Y + 1.8, 33.2), near: { p: [22.4, TOWN_Y, 33.2], r: 1.0 } });
-  orb('stupa', [16.5, TOWN_Y + 2.0, 44.5], 6, ['stupa'], 'close', TOWN_Y + 4.4, { view: { from: [25.3, 4.5, 39.3], to: [26.4, 4.5, 44], look: [16.8, 3.15, 44.5] } });
+  orb('brasno', [21.4, TOWN_Y + 0.55, 36.0], 2.0, ['brasno'], 'close', TOWN_Y + 1.4, { at: V(22.8, TOWN_Y + 1.8, 36.8), near: { p: [22.8, TOWN_Y, 36.8], r: 1.0 }, view: { from: [23.8, TOWN_Y + 2.1, 39.4], to: [22.5, TOWN_Y + 1.5, 38.2], look: [21.45, TOWN_Y + 0.55, 36.1] }, also: ['korito'] });      // (white flour in its brown trough)
+  orb('vreca', [21.0, TOWN_Y + 0.4, 32.5], 2.0, ['vreca'], 'close', TOWN_Y + 1.3, { at: V(22.4, TOWN_Y + 1.8, 33.2), near: { p: [22.4, TOWN_Y, 33.2], r: 1.0 }, view: { from: [22.3, TOWN_Y + 2.1, 35.9], to: [21.9, TOWN_Y + 1.8, 35.5], look: [21.0, TOWN_Y + 0.5, 32.5] } });      // (near, and from the side of the open one)
+  orb('stupa', [16.5, TOWN_Y + 2.0, 44.5], 6, ['stupa'], 'close', TOWN_Y + 4.4, { view: { from: [26.2, 4.9, 37.6], to: [27.0, 4.7, 41.6], look: [16.6, 3.0, 43.6] } });      // (from the side: the wheel in the race, the two hammers under their roof, the cloth in the trough)
   orb('vuna', [21.0, TOWN_Y + 0.5, 44.4], 2.4, ['vuna'], 'close', TOWN_Y + 1.6, { at: V(23.2, TOWN_Y + 1.8, 44.2), near: { p: [23.2, TOWN_Y, 44.2], r: 1.3 }, view: { from: [23.6, TOWN_Y + 2.6, 49.6], to: [22.9, TOWN_Y + 1.9, 48.1], look: [21.3, TOWN_Y + 0.4, 44.6] } });
   orb('magarac', [25.4, TOWN_Y + 1.1, 34], 3.0, ['magarac'], 'close', TOWN_Y + 2.4, { at: V(27.4, TOWN_Y + 2.4, 33.4), near: { p: [27.4, TOWN_Y, 33.4], r: 1.3 }, view: { from: [29.6, 4, 38], to: [29.9, 3.9, 36.6], look: [25.4, TOWN_Y + 1.0, 34] } });      // (from its side)
 
@@ -1038,7 +1417,7 @@ export function buildBlagajWorld(scene) {
   orb('ploce', [-36, TOWN_Y + 7.5, 50.5], 12, ['ploce'], 'close', TOWN_Y + 9.6, { view: { from: [-23.2, 12.8, 42.4], to: [-24.4, 12.4, 43.8], look: [-33.6, 9.3, 50.2] } });
   orb('dimnjak', [-32.5, TOWN_Y + 8.6, 51.5], 2.6, ['dimnjak'], 'close', TOWN_Y + 10.6);
   orb('bunar', [-29.5, TOWN_Y + 1.0, 42], 2.6, ['bunar'], 'close', TOWN_Y + 2.8, { near: { p: [-27.4, TOWN_Y, 43.4], r: 2.2 } });
-  orb('cempres', [-16.5, TOWN_Y + 4.5, 30.5], 9, ['cempres'], 'close', TOWN_Y + 9.6);
+  orb('cempres', [-16.5, TOWN_Y + 4.5, 30.5], 9, ['cempres'], 'close', TOWN_Y + 9.6, { view: { from: [1, 7.5, 20], to: [-2, 7.2, 22.5], look: [-16.5, TOWN_Y + 5.0, 30.5] } });      // (from over the river: it fills the height of the picture)
   orb('dud', [-25.5, TOWN_Y + 4.2, 51], 7, ['dud'], 'close', TOWN_Y + 6.8, { view: { from: [-15.5, TOWN_Y + 5.0, 42.5], to: [-16.3, TOWN_Y + 4.7, 43.2], look: [-25.5, TOWN_Y + 3.9, 51] } });      // (over the yard, near enough to see its berries)
   orb('most', [0, BRIDGE_Y - 1, MZ], 26, ['most'], 'combo', BRIDGE_Y + 1.4, {
     at: V(0, BRIDGE_Y + 2.6, MZ), near: { p: [0, BRIDGE_Y + 0.3, MZ], r: 3.0 },
@@ -1156,6 +1535,14 @@ export function buildBlagajWorld(scene) {
     } });
   });
 
+  // two pomegranates cut open before the heap on the stall, and a few seeds fallen out of them
+  b.object(() => {
+    const NR = { orb: 'nar', tag: 'nar' }, y = TOWN_Y + 0.957;
+    A(mergeGeometries([lay(POMEGHALF, 38.06, 0.1, -5.62, 1, 0, 0.35, 0.95), lay(POMEGHALF, 38.1, 0.09, -6.04, 1, 0, -0.3, 0.8),
+      tinted([[37.95, -5.84], [38.0, -5.4], [37.93, -6.2], [38.03, -5.83], [37.97, -5.47]].map(([x, z]) => [lay(SEED, x, 0.012, z, [0.0155, 0.012, 0.0155]), '#d81e3c', '#8a0f24']))]), 0, y, 0, { tag: 'nar', hull: true, solid: false, orb: 'nar' });
+    blk(SPHERE, 38.06, y + 0.08, -5.62, 0.12, NR); blk(SPHERE, 38.1, y + 0.08, -6.04, 0.12, NR);
+  });
+
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();
   tag('sky').source = sunPos.clone();
   tag('sun').source = sunPos.clone();
@@ -1179,7 +1566,7 @@ export function buildBlagajWorld(scene) {
     fish, leap: V(0, 0, 0),
     birds,
     swallows,
-    hammers,
+    hammers, wheel: wheelG,
     tortoise: { g: tortoise, home: V(30, CLIFF_Y + 0.27, -66) },
   };
 }

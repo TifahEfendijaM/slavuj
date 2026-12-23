@@ -5,6 +5,8 @@ import { Builder, PAT, tag, rng, shared, paintGeo, washMat, addHull } from '../p
 import S from '../settings.js';
 import * as small from './small.js';
 import { beast, moving } from '../fauna.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { tinted, put, rope } from './things.js';
 
 export const TOWN_Y = 4.0;
 export const FOREST_Y = 12.0;
@@ -66,29 +68,11 @@ const bundle = (...parts) => {
   }
   return out;
 };
-// the boat of the Una, 6.3 long, its bow at -z: a slice of it from t0 to t1 (0 = the tip of the bow, 1 = the stern), so that bow, middle and stern can each be a word.
-// The first `deck` stretches of it are covered over
-function boat(t0, t1, n, deck = 0) {
-  const cut = (t) => {
-    const z = -3.3 + t * 6.3, b = 0.72 * Math.min(1, 0.06 + 1.9 * t ** 0.8) * (1 - 0.7 * Math.max(0, t - 0.6)), c = Math.max(0.01, b - 0.07);
-    const h = 0.42 + 0.62 * Math.max(0, 1 - t / 0.35) ** 2 + 1.6 * Math.max(0, t - 0.65) ** 2, k = -0.26 + 0.81 * Math.max(0, 1 - t / 0.28) ** 2 + 3.5 * Math.max(0, t - 0.75) ** 2, l = k + 0.24;
-    return [[b, h, z], [b * 0.74, k, z], [-b * 0.74, k, z], [-b, h, z], [-c, h, z], [-c * 0.74, l, z], [c * 0.74, l, z], [c, h, z]];
-  };
-  const v = [], quad = (p, q, r, s) => v.push(...p, ...q, ...r, ...p, ...r, ...s), up = ([x, y, z]) => [x, y + 0.012, z];
-  for (let i = 0; i < n; i++) {
-    const p = cut(t0 + (t1 - t0) * i / n), q = cut(t0 + (t1 - t0) * (i + 1) / n);
-    for (let j = 0; j < 8; j++) quad(p[j], q[j], q[(j + 1) % 8], p[(j + 1) % 8]);
-    if (i < deck) quad(up(p[3]), up(q[3]), up(q[0]), up(p[0]));
-  }
-  const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(v.length / 3 * 2), 2));
-  g.computeVertexNormals(); return g;
-}
 // the tube of a raft: closed, its bow and stern raised
 const RAFT = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.86, 0, -1.2], [0.86, 0, 0], [0.86, 0, 1.2], [0.5, 0.17, 1.86], [-0.5, 0.17, 1.86], [-0.86, 0, 1.2], [-0.86, 0, 0], [-0.86, 0, -1.2], [-0.5, 0.17, -1.86], [0.5, 0.17, -1.86]].map((p) => new THREE.Vector3(...p)), true), 30, 0.3, 8, true);
 const VEST = plate([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.02], [0.4, 0.1], [0.35, 0.24], [0.34, 0.5], [0.17, 0.5], [0.1, 0.28], [0, 0.1], [-0.1, 0.28], [-0.17, 0.5], [-0.34, 0.5], [-0.35, 0.24], [-0.4, 0.1], [-0.5, 0.02]]);
 const SHIELD = plate([[-0.5, 0.4], [-0.24, 0.45], [0, 0.5], [0.24, 0.45], [0.5, 0.4], [0.49, 0.02], [0.4, -0.2], [0.23, -0.38], [0, -0.5], [-0.23, -0.38], [-0.4, -0.2], [-0.49, 0.02]]);
 const BLADE = plate([[-0.5, 0.5], [0.5, 0.5], [0.42, -0.4], [0, -0.5], [-0.42, -0.4]]);
-const RUDDER = plate([[0, 0.5], [0.12, 0.5], [0.16, 0.12], [0.5, 0.04], [0.56, -0.4], [0.42, -0.5], [0, -0.5]]);
 const CRACK = plate([[-0.32, 0.5], [-0.12, 0.31], [-0.3, 0.17], [0.02, 0.03], [-0.1, -0.1], [0.24, -0.24], [0.12, -0.34], [0.34, -0.5], [0.3, -0.33], [0.42, -0.23], [0.1, -0.09], [0.2, 0.05], [-0.1, 0.18], [0.05, 0.32]]);
 // a frond of a fern: its root at -z, small leaves along both sides, 1 long
 const FROND = (() => { const r = []; for (let i = 0; i < 7; i++) { const y = -0.4 + i * 0.12; r.push([0.045, y], [0.5 * (1 - (i / 7.6) ** 1.7) * (i ? 1 : 0.62), y + 0.11]); } return new THREE.ShapeGeometry(new THREE.Shape([[0.04, -0.5], ...r, [0, 0.5], ...r.reverse().map(([x, y]) => [-x, y]), [-0.04, -0.5]].map(([x, y]) => new THREE.Vector2(x, -y)))).rotateX(-Math.PI / 2); })();
@@ -100,6 +84,282 @@ const BOWL = turned([[0, -0.5], [0.22, -0.5], [0.24, -0.4], [0.43, -0.06], [0.5,
 const PEAR = turned([[0, -0.5], [0.3, -0.44], [0.5, -0.14], [0.42, 0.16], [0.16, 0.42], [0.07, 0.5], [0, 0.5]]);
 const RING = (r, t, arc = Math.PI * 2, n = 12) => new THREE.TorusGeometry(r, t, 4, n, arc);      // (always with hull: its edges would be drawn all along it)
 const POT = turned([[0, -0.5], [0.34, -0.5], [0.47, -0.32], [0.5, -0.08], [0.42, 0.18], [0.37, 0.3], [0.44, 0.44], [0.44, 0.5], [0.36, 0.5], [0.33, 0.3]], 14);
+
+// ---- things in their own colours (made as src/maps/things.js makes them): each is ONE piece for Builder.add or dynMesh, with the two or three parts that tell it from everything else ----
+const gBox = (x, y, z, w, h, d, ry = 0, rx = 0, rz = 0) => put(BOX, x, y, z, [w, h, d], ry, rx, rz);
+const gRod = (x, y, z, r, h, ry = 0, rx = 0, rz = 0) => put(CYL12, x, y, z, [r, h, r], ry, rx, rz);      // stands; rx = PI / 2 lays it along z, rz = PI / 2 along x
+const gBall = (x, y, z, sx, sy = sx, sz = sx, ry = 0, rx = 0, rz = 0) => put(SPHERE, x, y, z, [sx, sy, sz], ry, rx, rz);
+const gDot = (x, y, z, sx, sy = sx, sz = sx, ry = 0) => put(DOT, x, y, z, [sx, sy, sz], ry);      // a ball of few faces, for what is small (never with ink: every edge of it would be drawn)
+const STUD = new THREE.SphereGeometry(1, 10, 3, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);      // half a ball, its round side to +z: a rivet, a pearl on a frame
+const gTube = (pts, r, n = 7, seg = 0) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p)), false, 'centripetal'), seg || pts.length * 4, r, n, false);
+const poly = (pts) => (s) => pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y)));
+const gFront = (draw, depth, curve = 8) => { const s = new THREE.Shape(); draw(s); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: curve }).translate(0, 0, -depth / 2); };      // drawn from the front as (x, y), so thick
+const gSide = (draw, width, curve) => gFront(draw, width, curve).rotateY(-Math.PI / 2);      // drawn from the side as (z, y), so wide across
+const gFlat = (draw, thick, curve) => gFront(draw, thick, curve).rotateX(Math.PI / 2);      // drawn from above as (x, z), so thick
+const smooth = (g) => { g.computeVertexNormals(); return g; };
+// a shape whose colour runs from one to another across it (the red cheek of an apricot): towards `dir` it is `to`
+const blushed = (geo, from, to, dir, k = 0.72) => {
+  const g = geo.index ? geo.toNonIndexed() : geo.clone(), P = g.attributes.position, n = P.count, a = new THREE.Color(from), b = new THREE.Color(to), c = new THREE.Color(), d = new THREE.Vector3(...dir).normalize(), v = new THREE.Vector3(), tint = new Float32Array(n * 3), dark = new Float32Array(n * 3);
+  for (const key of Object.keys(g.attributes)) if (key !== 'position' && key !== 'normal') g.deleteAttribute(key);
+  for (let i = 0; i < n; i++) { const t = Math.min(1, Math.max(0, v.fromBufferAttribute(P, i).normalize().dot(d) * 0.9 + 0.25)); c.copy(a).lerp(b, t * t * (3 - 2 * t)); tint.set([c.r, c.g, c.b], i * 3); dark.set([c.r * k, c.g * k, c.b * k], i * 3); }
+  g.setAttribute('tint', new THREE.BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.BufferAttribute(dark, 3)); return g;
+};
+
+// The boat of the Una ('lađa') in its own colours, 6.3 long, its bow at -z: a slice of it from t0 to t1 (0 = the tip of the bow, 1 = the stern), so that bow, middle and stern can each be a word.
+// Three planks of three browns along each side, a dark rail on them, pale boards inside; the first `deck` stretches are covered over
+const hullAt = (t) => { const b = 0.72 * Math.min(1, 0.06 + 1.9 * t ** 0.8) * (1 - 0.7 * Math.max(0, t - 0.6)), k = -0.26 + 0.81 * Math.max(0, 1 - t / 0.28) ** 2 + 3.5 * Math.max(0, t - 0.75) ** 2; return { z: -3.3 + t * 6.3, b, c: Math.max(0.01, b - 0.08), h: 0.42 + 0.62 * Math.max(0, 1 - t / 0.35) ** 2 + 1.6 * Math.max(0, t - 0.65) ** 2, k, l: k + 0.24 }; };
+const inAt = (t, y) => { const { c, h, l } = hullAt(t); return c * (0.74 + 0.26 * (y - l) / (h - l)); };      // half the room inside the boat at that height
+const OAK = { top: ['#8a5a30', '#5c3a1c'], mid: ['#ad7641', '#74491f'], low: ['#99673a', '#633e1c'], rail: ['#6a4424', '#3f2712'], inside: ['#c59a60', '#8a6434'], floor: ['#ab8150', '#765228'], keel: ['#7a5230', '#4c3118'], deck: ['#cfa66c', '#94703c'], seat: ['#d2aa70', '#96723c'], pale: ['#e3c48e', '#a88752'], iron: ['#5a5f66', '#2c2f33'] };
+function lada(t0, t1, n, deck = 0, O = OAK) {
+  const pos = [], tint = [], dark = [], cols = [O.top, O.mid, O.low, O.keel, O.low, O.mid, O.top, O.rail, O.inside, O.floor, O.inside, O.rail].map((c) => c.map((x) => new THREE.Color(x)));
+  const cut = (t) => { const { z, b, c, h, k, l } = hullAt(t), R = [0, 0.3, 0.64, 1].map((f) => [b * (1 - 0.26 * f), h + (k - h) * f, z]); return [...R, ...R.slice().reverse().map(([x, y]) => [-x, y, z]), [-c, h, z], [-c * 0.74, l, z], [c * 0.74, l, z], [c, h, z]]; };
+  const quad = (p, q, r, s, [c, d]) => { for (const v of [p, q, r, p, r, s]) { pos.push(...v); tint.push(c.r, c.g, c.b); dark.push(d.r, d.g, d.b); } }, up = ([x, y, z]) => [x, y + 0.012, z];
+  for (let i = 0; i < n; i++) {
+    const p = cut(t0 + (t1 - t0) * i / n), q = cut(t0 + (t1 - t0) * (i + 1) / n);
+    for (let j = 0; j < 12; j++) quad(p[j], q[j], q[(j + 1) % 12], p[(j + 1) % 12], cols[j]);
+    if (i < deck) quad(up(p[7]), up(q[7]), up(q[0]), up(p[0]), O.deck.map((x) => new THREE.Color(x)));
+  }
+  const g = new THREE.BufferGeometry(); for (const [name, a] of [['position', pos], ['tint', tint], ['dark', dark]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
+  return smooth(g);
+}
+const ribs = (...ts) => ts.flatMap((t) => { const { z, c, h, l } = hullAt(t), L = Math.hypot(0.26 * c, h - l) - 0.02, a = Math.atan2(0.26 * c, h - l); return [-1, 1].map((s) => [gBox(s * (0.87 * c - 0.022), (h + l) / 2, z, 0.04, L, 0.07, 0, 0, -s * a), ...OAK.rail]); });
+const thwart = (z, y, d = 0.28) => [gBox(0, y, z, 2 * inAt((z + 3.3) / 6.3, y) - 0.01, 0.05, d), ...OAK.seat];
+// its middle: the hull, three seats, the ribs, and a paddle laid over the seats
+const LADA_MID = mergeGeometries([lada(0.27, 0.76, 9), tinted([
+  ...[-1.0, 0.25, 1.3].map((z) => thwart(z, 0.3)), ...ribs(0.31, 0.42, 0.51, 0.62, 0.7),
+  [gRod(0.3, 0.37, 0.28, 0.024, 2.3, 0, Math.PI / 2), ...OAK.pale], [gBox(0.3, 0.37, 1.44, 0.15, 0.04, 0.045), ...OAK.pale],
+  [gFlat((s) => { s.moveTo(-0.028, 0.85); s.lineTo(0.028, 0.85); s.bezierCurveTo(0.11, 1.0, 0.13, 1.4, 0.07, 1.6); s.quadraticCurveTo(0, 1.68, -0.07, 1.6); s.bezierCurveTo(-0.13, 1.4, -0.11, 1.0, -0.028, 0.85); }, 0.03).rotateY(Math.PI).translate(0.3, 0.385, 0), ...OAK.pale],
+])]);
+// its bow ('pramac'): drawn up to a point, with the stem standing over it, a little deck, a ring, and the mooring rope coiled on the deck
+const LADA_BOW = (() => {
+  const dy = (z) => hullAt((z + 3.3) / 6.3).h + 0.012, coil = [];
+  for (let i = 0; i <= 44; i++) { const a = i / 44 * 5.2 * Math.PI, r = 0.035 + 0.1 * i / 44, z = -2.56 + Math.sin(a) * r; coil.push([Math.cos(a) * r, dy(z) + 0.03 + (i > 30 ? 0.03 : 0), z]); }
+  coil.push([0.09, dy(-2.78) + 0.035, -2.78], [0.03, dy(-2.9) + 0.05, -2.9], [0, dy(-2.97) + 0.07, -2.97]);
+  return mergeGeometries([lada(0, 0.27, 10, 7), rope(coil, 0.026, '#efe0b6', '#a8905a'), tinted([
+    [gSide((s) => { s.moveTo(-3.24, 0.5); s.lineTo(-3.32, 0.52); s.quadraticCurveTo(-3.35, 0.86, -3.39, 1.08); s.quadraticCurveTo(-3.42, 1.22, -3.37, 1.23); s.quadraticCurveTo(-3.32, 1.23, -3.31, 1.1); s.quadraticCurveTo(-3.28, 0.86, -3.24, 0.5); }, 0.085), ...OAK.rail],
+    [new THREE.TorusGeometry(0.055, 0.014, 5, 10).translate(0, dy(-2.99) + 0.06, -2.99), ...OAK.iron], ...ribs(0.2),
+  ])]);
+})();
+// its stern ('krma'): the hull drawn in, the board that closes it (three planks and their rail) and the helmsman's seat
+const LADA_STERN = (() => {
+  const w = (y) => 0.385 + 0.135 * (y + 0.04) / 0.66, plank = (y0, y1, c) => [gFront(poly([[-w(y0), y0], [w(y0), y0], [w(y1), y1], [-w(y1), y1]]), 0.08).translate(0, 0, 2.97), ...c];
+  return mergeGeometries([lada(0.76, 1, 7), tinted([
+    plank(-0.04, 0.18, OAK.low), plank(0.18, 0.4, OAK.mid), plank(0.4, 0.62, OAK.top), [gBox(0, 0.645, 2.97, 1.1, 0.055, 0.13), ...OAK.rail],
+    thwart(2.48, 0.4, 0.42), ...ribs(0.84),
+    ...[-1, 1].map((s) => [gFlat(poly([[s * 0.44, 2.93], [s * 0.44, 2.6], [s * 0.2, 2.93]]), 0.04).translate(0, 0.6, 0), ...OAK.rail]),
+  ])]);
+})();
+// its rudder ('kormilo'), hung on the stern: the stock, the broad blade behind it with two iron bands, and the tiller reaching in over the seat
+const RUDDER_NEW = tinted([
+  [gBox(0, 0.33, 3.07, 0.07, 1.36, 0.1), '#b9793a', '#7a4a1c'],
+  [gSide((s) => { s.moveTo(3.1, 0.42); s.quadraticCurveTo(3.62, 0.42, 3.86, 0.1); s.lineTo(3.9, -0.3); s.quadraticCurveTo(3.86, -0.5, 3.62, -0.5); s.lineTo(3.1, -0.5); }, 0.05), '#d08a42', '#8a5320'],
+  ...[0.24, -0.08].map((y) => [gBox(0, y, 3.24, 0.075, 0.055, 0.46), ...OAK.iron]), ...[0.24, -0.08].map((y) => [gBox(0, y, 3.02, 0.2, 0.055, 0.03), ...OAK.iron]),
+  [gTube([[0, 0.98, 3.07], [0, 0.99, 2.7], [0, 0.98, 2.3], [0, 0.95, 1.98]], 0.032, 7, 14), ...OAK.pale], [gBall(0, 0.945, 1.94, 0.05), ...OAK.pale],
+  [gBox(0, 1.0, 3.07, 0.1, 0.1, 0.13), ...OAK.iron],
+]);
+
+const gStick = (p, q, r, g = CYL12) => { const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), L = d.length(); return put(g, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, [r, L, r], Math.atan2(d.x, d.z), Math.acos(d.y / L)); };
+const lathe = (profile, n = 14) => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), n);      // [radius, y] from the foot upwards
+
+// Ash ('pepeo') in the hearth, 2.1 across and a hand high: a grey heap with paler drifts on it, the charred ends of branches lying in it, a few embers still glowing
+const ASHES = (() => {
+  const G = ['#bdbbb7', '#7c7975'], P = ['#e0deda', '#a5a29d'], D = ['#96938e', '#5e5b57'], K = ['#37312c', '#171412'], E = ['#f28c3a', '#b8431c'];
+  const heap = lathe([[1.05, 0], [1.03, 0.1], [0.97, 0.17], [0.85, 0.205], [0.5, 0.225], [0.2, 0.235], [0, 0.24]], 26), p = heap.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z), w = 1 + (r > 0.8 ? 0.06 * Math.sin(a * 3 + 1) + 0.045 * Math.sin(a * 7 + 2) : 0); p.setXYZ(i, x * w, p.getY(i) + (r > 0.1 && r < 0.98 ? 0.014 * Math.sin(a * 5 + r * 9) : 0), z * w); }
+  const parts = [[smooth(heap), ...G]];
+  for (let i = 0; i < 13; i++) { const a = i * 2.39996 + 0.5, r = 0.3 + 0.62 * Math.sqrt((i + 0.5) / 13); parts.push([put(TUFT, Math.cos(a) * r, 0.19 - (r > 0.8 ? 0.06 : 0), Math.sin(a) * r, [0.13 + (i % 3) * 0.03, 0.05, 0.1 + (i % 2) * 0.03], a), ...(i % 3 === 1 ? D : P)]); }
+  for (const [a, r0, r1, t] of [[1.45, 0.42, 0.93, 0.055], [3.55, 0.5, 0.96, 0.05], [5.55, 0.46, 0.9, 0.06], [0.25, 0.62, 0.97, 0.04]]) {
+    const at = (r, y) => [Math.cos(a) * r, y, Math.sin(a) * r];
+    parts.push([gStick(at(r0, 0.25), at(r1, 0.2), t), ...K], [gDot(...at(r0 - 0.01, 0.25), t * 1.15), ...P], [gDot(...at((r0 + r1) / 2, 0.25 + t * 0.6), t * 0.7, t * 0.3, t * 0.7), ...D]);
+  }
+  for (const [a, r] of [[0.9, 0.36], [2.2, 0.3], [2.9, 0.48], [4.4, 0.34], [5.0, 0.5]]) parts.push([gDot(Math.cos(a) * r, 0.24, Math.sin(a) * r, 0.045, 0.028, 0.04, a), ...E]);
+  return tinted(parts);
+})();
+
+// Clay ('glina') on the potter's board (its middle at 0, the board's top at y = 0): a heap of torn lumps, none of them with a form yet (no furrows on them: dark they looked like the marks of a grill, pale like sticks),
+// a ball rolled between the hands, and beside the board a rolled coil wound flat
+const CLAY = (() => {
+  const C = ['#a85c44', '#70372a'], L = ['#b96f55', '#834636'], M = ['#99513c', '#653024'], coil = [];
+  for (let i = 0; i <= 30; i++) { const a = (0.5 + i / 30 * 3.3) * Math.PI, r = 0.05 + 0.1 * i / 30; coil.push([0.6 + Math.cos(a) * r, -0.018, -0.12 + Math.sin(a) * r]); }
+  coil.push([0.7, -0.018, -0.33], [0.6, -0.018, -0.42], [0.46, -0.018, -0.4]);      // (its end runs on along the table: a rope of clay, not yet a pot)
+  // a lump: a ball pulled out of shape, flat where it lies
+  const clod = (w, h, d, n) => { const g = new THREE.SphereGeometry(1, 12, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + 0.13 * Math.sin(x * 4.1 + n) * Math.cos(z * 3.3 + n * 2) + 0.1 * Math.sin(y * 5 + n * 3 + x * 2); p.setXYZ(i, x * k * w / 2, Math.max(-0.7, y * k) * h / 2, z * k * d / 2); } return smooth(g); };
+  return tinted([
+    [put(clod(0.62, 0.36, 0.5, 1), -0.07, 0.126, 0.0, 1, 0.3), ...C],
+    [put(clod(0.34, 0.26, 0.3, 2.3), -0.05, 0.335, 0.03, 1, 1.2, 0.12), ...L],
+    [put(clod(0.3, 0.24, 0.28, 4.1), -0.33, 0.085, 0.14, 1, 0.5), ...M],
+    [put(clod(0.24, 0.2, 0.22, 5.7), 0.2, 0.07, -0.2, 1, 2.0), ...L],
+    [put(clod(0.17, 0.14, 0.16, 7.2), -0.02, 0.05, -0.33, 1, 0.9), ...M],
+    [gBall(0.3, 0.085, 0.18, 0.09, 0.085, 0.09), ...C],
+    [gTube(coil, 0.031, 7, 44), ...L],
+  ]);
+})();
+
+// A brass candelabra ('svijecnjak'), 1.95 high: a broad turned foot, a stem with three knops, two arms swung out and up beside the middle one, a drip pan under each of the three candles, their flames
+const CANDELABRA = (() => {
+  const B = ['#dcb548', '#9c7a1e'], S = ['#f1d478', '#b8922c'], W = ['#fff7e0', '#d9cba8'], F = ['#ff9a2e', '#d8531a'], Y = ['#ffe07a', '#f0a428'];
+  const parts = [
+    [lathe([[0, 0], [0.33, 0], [0.34, 0.04], [0.24, 0.09], [0.13, 0.13], [0.07, 0.2], [0.05, 0.26]], 16), ...B],
+    [lathe([[0.05, 0.26], [0.1, 0.33], [0.05, 0.41], [0.04, 0.62], [0.095, 0.72], [0.04, 0.82], [0.036, 1.08], [0.09, 1.17], [0.045, 1.26], [0.036, 1.44], [0.06, 1.5]], 12), ...B],
+    [lathe([[0.095, 0.7], [0.1, 0.72], [0.095, 0.74]], 12), ...S], [lathe([[0.09, 1.15], [0.095, 1.17], [0.09, 1.19]], 12), ...S],
+  ];
+  for (const [x, y] of [[-0.38, 1.42], [0, 1.52], [0.38, 1.42]]) {
+    if (x) parts.push([gTube([[0, 1.17, 0], [x * 0.42, 1.1, 0], [x * 0.85, 1.14, 0], [x, 1.26, 0], [x, y - 0.02, 0]], 0.022, 6, 22), ...B], [gDot(x * 0.44, 1.085, 0, 0.034), ...S]);
+    const round = (profile, n, c) => [lathe(profile.map(([r, h]) => [r, y + h]), n).translate(x, 0, 0), ...c];      // (turned round its own candle)
+    parts.push(round([[0, -0.03], [0.04, -0.02], [0.11, 0], [0.115, 0.012], [0.04, 0.012], [0.04, 0.07], [0, 0.07]], 12, S),
+      [gRod(x, y + 0.2, 0, 0.03, 0.27), ...W], [gDot(x + 0.022, y + 0.26, 0.016, 0.014, 0.05, 0.014), ...W],
+      round([[0, 0.345], [0.03, 0.375], [0.036, 0.41], [0.02, 0.46], [0, 0.5]], 8, F), round([[0, 0.343], [0.033, 0.374], [0.039, 0.408], [0.034, 0.425]], 8, Y));
+  }
+  return tinted(parts);
+})();
+
+// A stone bust ('skulptura') for a pedestal, 1.65 high, looking to +z: head with its hair, brow, nose and chin, the neck, the shoulders cut off round, a turned foot
+const BUST = (() => {
+  const S = ['#d3dadb', '#8497a0'], D = ['#aebabd', '#6d8088'];
+  return tinted([
+    [lathe([[0, 0], [0.36, 0], [0.36, 0.07], [0.27, 0.1], [0.2, 0.19], [0.22, 0.27], [0.3, 0.3], [0, 0.3]], 14), ...S],
+    [lathe([[0.2, 0.28], [0.3, 0.4], [0.47, 0.64], [0.53, 0.8], [0.48, 0.92], [0.3, 1.0], [0.13, 1.04], [0, 1.05]], 16).scale(1, 1, 0.56), ...S],
+    [gRod(0, 1.1, -0.01, 0.105, 0.22), ...S],
+    [gBall(0, 1.38, 0.02, 0.195, 0.245, 0.22), ...S], [gBall(0, 1.2, 0.1, 0.105, 0.085, 0.11), ...S],
+    [gBall(0, 1.435, -0.04, 0.215, 0.225, 0.235), ...D], [gBall(0, 1.3, -0.14, 0.19, 0.17, 0.13), ...D],
+    [gFront(poly([[0, 0.07], [0.035, -0.07], [-0.035, -0.07]]), 0.1).rotateX(-0.28).translate(0, 1.37, 0.235), ...S],
+    ...[-1, 1].map((s) => [gBall(s * 0.078, 1.415, 0.196, 0.036, 0.02, 0.03), ...D]),
+    ...[-1, 1].map((s) => [gBall(s * 0.195, 1.37, 0.0, 0.03, 0.065, 0.045), ...S]),
+  ]);
+})();
+
+// Fruit of the orchard, heaped in a basket: where each of the fifteen lies (a wide ring, a smaller one on it, one on top), as far from the basket's middle as it is wide (r = 1)
+const HEAP = [...Array.from({ length: 9 }, (_, i) => [Math.cos(i * 0.698) * 0.38, 0.5, Math.sin(i * 0.698) * 0.38]), ...Array.from({ length: 5 }, (_, i) => [Math.cos(i * 1.257 + 0.3) * 0.19, 0.62, Math.sin(i * 1.257 + 0.3) * 0.19]), [0, 0.74, 0]];
+// Apricots ('kajsija'): each with the cleft down its side and a red cheek, two cut open (the stone in one, its hollow in the other), their pointed leaves
+const APRICOTS = (() => {
+  const fruit = new THREE.SphereGeometry(1, 10, 7), p = fruit.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); p.setXYZ(i, x * (x > 0 ? 1 - 0.22 * Math.exp(-((z / 0.3) ** 2)) * Math.min(1, x * 3) : 1), (y - (y > 0.75 ? (y - 0.75) * 0.7 : 0)) * 1.05, z * 0.95); }
+  smooth(fruit);
+  const all = HEAP.map(([x, y, z], i) => put(blushed(fruit, '#f8ad3c', '#e45f38', [0.5, 0.3 + (i % 3) * 0.3, i % 2 ? 0.7 : -0.5]), x, y, z, 0.14, -Math.PI / 2 + ((i * 1.3) % 2 - 1) * 1.1, ((i * 0.7) % 1 - 0.5) * 0.9, ((i * 0.9) % 1 - 0.5) * 0.8));
+  const half = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), cut = (x, y, z, ry, rx, stone) => [
+    [put(half, x, y, z, 0.14, ry, rx), '#f8ad3c', '#b9742a'], [put(CYL12, x, y, z, [0.128, 0.012, 0.128], ry, rx), '#fdd27c', '#d99a3c'],
+    stone ? [put(SPHERE, x, y, z, [0.05, 0.03, 0.068], ry, rx), '#7c4a22', '#4a2a10'] : [put(SPHERE, x, y, z, [0.05, 0.014, 0.066], ry, rx), '#e58a2c', '#a85a18'],
+  ];
+  return mergeGeometries([...all, tinted([
+    ...cut(-0.13, 0.74, 0.34, 0.25, 1.05, true), ...cut(0.2, 0.69, 0.33, -0.3, 0.95, false),
+    ...[[0.3, 0.32, 0.6], [-0.36, 0.24, -0.9], [0.1, -0.42, 2.9], [-0.02, 0.5, 0.1]].map(([x, z, a]) => [put(small.LEAF, x * 1.16, 0.62, z * 1.16, [0.2, 0.02, 0.36], a, 0.45), '#6fae45', '#3f7420']),
+  ])]);
+})();
+// Hazelnuts ('ljesnjak'): pointed at the top, a pale round scar at the foot; three still sit in their green fringed husks, two lie on their sides, hazel leaves beside them
+const HAZELNUTS = (() => {
+  const N = [['#9a6234', '#5b3516'], ['#86522a', '#4f2e12'], ['#a86c3a', '#663c18']], P = ['#ead5aa', '#b39160'], H = ['#a9c556', '#6c8a2c'], parts = [];
+  const nut = lathe([[0, -0.86], [0.62, -0.84], [0.92, -0.42], [0.98, 0.14], [0.7, 0.74], [0.28, 1.1], [0, 1.22]], 9), scar = lathe([[0, -0.875], [0.64, -0.855], [0.86, -0.56]], 9);
+  const husk = mergeGeometries([lathe([[0.4, -0.94], [0.92, -0.7], [1.15, -0.2], [1.13, 0.22]], 9), ...Array.from({ length: 7 }, (_, i) => { const a = i / 7 * Math.PI * 2; return put(gFront(poly([[-0.5, 0], [0.5, 0], [0.12, 0.5], [0, 0.95], [-0.16, 0.45]]), 0.08), Math.cos(a) * 1.1, 0.18, Math.sin(a) * 1.1, 1, Math.PI / 2 - a, 0.22); })].map((g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); return q; }));
+  HEAP.forEach(([x, y, z], i) => {
+    const out = Math.atan2(x, z), lies = i === 2 || i === 3, ry = lies ? (i === 2 ? 1.3 : -1.5) : out, rx = lies ? 1.45 : i < 9 ? 0.55 : i < 14 ? 0.3 : 0.1, at = (g) => put(g, x, y + (lies ? -0.02 : 0), z, 0.14, ry, rx);
+    parts.push([at(nut), ...N[i % 3]], [at(scar), ...P]);
+    if (i === 14 || i === 0 || i === 5) parts.push([at(husk), ...H]);
+  });
+  for (const [x, z, a] of [[0.34, 0.36, 0.7], [-0.4, 0.26, -0.9]]) parts.push([put(small.LEAF, x * 1.2, 0.58, z * 1.2, [0.24, 0.02, 0.27], a, 0.5), '#7fb24a', '#4a7a26']);
+  return tinted(parts);
+})();
+
+// A cut emerald ('smaragd'), 1 across at its girdle (y = 0), its point at the bottom: the flat table, the slanting faces of its crown, the long faces that run down to the point,
+// each in a green of its own, and two glints of light beside it
+const GEM = (() => {
+  const C = (hex, k = 0.6) => { const c = new THREE.Color(hex); return [c, c.clone().multiplyScalar(k)]; }, pos = [], tint = [], dark = [], u = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3();
+  const ring = (r, y, o = 0) => Array.from({ length: 8 }, (_, i) => { const a = (i + o) / 8 * Math.PI * 2; return [Math.cos(a) * r, y, Math.sin(a) * r]; });
+  const face = (pts, [c, d]) => {      // (turned so that it looks away from the stone's middle)
+    u.set(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1], pts[1][2] - pts[0][2]); v.set(pts[2][0] - pts[0][0], pts[2][1] - pts[0][1], pts[2][2] - pts[0][2]); w.crossVectors(u, v);
+    const out = w.x * pts[0][0] + w.y * (pts[0][1] + 0.1) + w.z * pts[0][2] >= 0, q = out ? pts : pts.slice().reverse();
+    for (let i = 1; i < q.length - 1; i++) for (const k of [q[0], q[i], q[i + 1]]) { pos.push(...k); tint.push(c.r, c.g, c.b); dark.push(d.r, d.g, d.b); }
+  };
+  const T = ring(0.29, 0.2), S = ring(0.41, 0.125, 0.5), G = ring(0.5, 0.03), B = ring(0.5, -0.03), tip = [0, -0.5, 0];
+  face(T, C('#a9f7dc'));
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    face([T[i], T[j], S[i]], C('#5fe3b4')); face([T[j], G[j], S[i]], C(i % 2 ? '#22b582' : '#33cf99')); face([S[i], G[j], G[i]], C('#1aa877')); face([T[i], S[i], G[i]], C(i % 2 ? '#33cf99' : '#22b582'));
+    face([G[i], G[j], B[j], B[i]], C('#0c7a54')); face([B[i], B[j], tip], C(i % 2 ? '#0e8a5f' : '#16a371'));
+  }
+  const g = new THREE.BufferGeometry(); for (const [name, a] of [['position', pos], ['tint', tint], ['dark', dark]]) g.setAttribute(name, new THREE.Float32BufferAttribute(a, 3));
+  return smooth(g);
+})();
+const GLINT = (s) => tinted([[1, 0.14, 0.14], [0.14, 1, 0.14], [0.14, 0.14, 1]].map((k) => [put(new THREE.OctahedronGeometry(1, 0), 0, 0, 0, k.map((q) => q * s)), '#ffffff', '#c9f0e0']));
+
+// What makes a window Gothic ('gotika'), round the plain frame of one (its middle at x = 0, its foot at y = 0, the wall behind it at z = -0.08): slender shafts with their capitals,
+// the moulded pointed arch they carry, a hood over it that ends in two stops, and the sill
+const GOTHIC = (() => {
+  const L = ['#eadcb8', '#b09a68'], M = ['#cdb684', '#8f7a48'], H = ['#dcc898', '#a08a56'];
+  const arch = (w, h) => (s) => { s.moveTo(-w / 2, 0); s.quadraticCurveTo(-w * 0.42, h * 0.65, 0, h); s.quadraticCurveTo(w * 0.42, h * 0.65, w / 2, 0); }, band = (w, h, w2, h2, depth) => { const s = new THREE.Shape(), o = new THREE.Path(); arch(w, h)(s); arch(w2, h2)(o); s.holes.push(o); return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 }).translate(0, 0, -depth / 2); };
+  return tinted([
+    ...[-1, 1].flatMap((s) => [[gRod(s * 0.57, 2.86, 0.16, 0.07, 2.9), ...L], [gBox(s * 0.57, 1.38, 0.16, 0.21, 0.12, 0.2), ...M], [gBox(s * 0.57, 4.34, 0.16, 0.25, 0.13, 0.22), ...M], [gBox(s * 0.8, 4.37, 0.05, 0.15, 0.15, 0.26), ...M]]),
+    [band(1.42, 1.15, 0.98, 0.87, 0.14).translate(0, 4.4, 0.18), ...L],
+    [band(1.66, 1.3, 1.44, 1.17, 0.26).translate(0, 4.38, 0.05), ...H],      // (no higher: the rose window sits right over the middle one)
+    [gBox(0, 1.25, 0.1, 1.76, 0.13, 0.36), ...H], [gBox(0, 1.15, 0.06, 1.5, 0.08, 0.26), ...M],
+  ]);
+})();
+
+// A water flask ('cuturica') for the road, 0.55 high, its flat round face to +z: the felt-covered body bound in leather (a band round its rim, two crossed over its face),
+// a tin neck with its cork on a little chain, and the strap to carry it by, fallen to one side
+const FLASK = (() => {
+  const F = ['#6f9450', '#3f5c2c'], P = ['#8fb068', '#56753a'], E = ['#8a5730', '#54300f'], T = ['#c3cad0', '#7d868e'], K = ['#c9a06a', '#8a6634'];
+  return tinted([
+    [lathe([[0, -0.07], [0.12, -0.066], [0.18, -0.045], [0.2, -0.015], [0.2, 0.015], [0.18, 0.045], [0.12, 0.066], [0, 0.07]], 20).rotateX(Math.PI / 2).translate(0, 0.215, 0), ...F],
+    [lathe([[0, 0.071], [0.105, 0.069], [0.11, 0.064]], 20).rotateX(Math.PI / 2).translate(0, 0.215, 0), ...P],
+    [new THREE.TorusGeometry(0.2, 0.017, 5, 22).translate(0, 0.215, 0), ...E],
+    [gBox(0, 0.215, 0.066, 0.04, 0.39, 0.016), ...E], [gBox(0, 0.215, 0.066, 0.39, 0.04, 0.016), ...E], [gRod(0, 0.215, 0.07, 0.03, 0.02, 0, Math.PI / 2), ...T],
+    [lathe([[0.075, 0.395], [0.05, 0.42], [0.046, 0.47], [0.056, 0.48], [0.056, 0.492], [0, 0.492]], 12), ...T],
+    [lathe([[0.036, 0.49], [0.044, 0.5], [0.048, 0.545], [0.04, 0.555], [0, 0.555]], 10), ...K],
+    [gTube([[0.03, 0.552, 0.02], [0.1, 0.5, 0.05], [0.13, 0.42, 0.04], [0.125, 0.385, 0.0]], 0.006, 4, 10), ...T],
+    ...[-1, 1].map((s) => [new THREE.TorusGeometry(0.026, 0.008, 4, 10).rotateY(Math.PI / 2).translate(s * 0.135, 0.385, 0), ...T]),
+    [gTube([[-0.135, 0.385, 0], [-0.2, 0.47, -0.01], [-0.12, 0.6, -0.03], [0.04, 0.635, -0.04], [0.19, 0.58, -0.03], [0.24, 0.46, -0.02], [0.135, 0.385, 0]], 0.014, 5, 30), ...E],
+  ]);
+})();
+
+// A carved and gilded picture frame ('okvir'), 1.48 x 1.18, its face to +z: the broad moulding with a raised edge outside and a finer one inside, a row of pearls in the hollow between them,
+// a rosette on each corner
+const FRAME = (() => {
+  const G = ['#e9bf40', '#ad8318'], H = ['#f6dc7c', '#c79c2c'], D = ['#c2921f', '#86600c'], parts = [];
+  const ring = (ow, oh, iw, ih, z0, z1) => { const s = new THREE.Shape(), h = new THREE.Path(); poly([[-ow, -oh], [ow, -oh], [ow, oh], [-ow, oh]])(s); poly([[-iw, -ih], [-iw, ih], [iw, ih], [iw, -ih]])(h); s.holes.push(h); return new THREE.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0); };
+  parts.push([ring(0.74, 0.59, 0.58, 0.43, -0.05, 0.105), ...D], [ring(0.74, 0.59, 0.7, 0.55, 0.105, 0.15), ...G], [ring(0.625, 0.475, 0.58, 0.43, 0.105, 0.135), ...G]);
+  for (let i = 0; i < 9; i++) for (const s of [-1, 1]) parts.push([put(STUD, -0.48 + i * 0.12, s * 0.5125, 0.105, [0.03, 0.03, 0.024]), ...H]);
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) parts.push([put(STUD, s * 0.6625, -0.3 + i * 0.12, 0.105, [0.03, 0.03, 0.024]), ...H]);
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) parts.push([put(ROSE, sx * 0.665, sy * 0.515, 0.14, [0.2, 0.2, 0.05], 0, 0, 0.3), ...H], [put(STUD, sx * 0.665, sy * 0.515, 0.165, [0.028, 0.028, 0.02]), ...G]);
+  return tinted(parts);
+})();
+
+// Keepsakes of Bihać ('suvenir') in a row on a counter (its top at y = 0), 2.5 long: a painted model of the Una boat on its two blocks, a mug with a white band, a wooden bird on a perch,
+// the Captain's Tower with its red roof, and a plate on a stand with the green river painted on it
+const SOUVENIRS = (() => {
+  const RED = { top: ['#f3e2b8', '#b89c5c'], mid: ['#d9573b', '#8f2c18'], low: ['#c64a30', '#822614'], rail: ['#f3e2b8', '#b89c5c'], inside: ['#ecd09a', '#b08c50'], floor: ['#dbb97c', '#9c7a42'], keel: ['#a8382a', '#6a1c12'], deck: ['#f3e2b8', '#b89c5c'] };
+  const W = ['#f6f1e2', '#bfb492'], BL = ['#3f7fc0', '#1d4a80'], WD = ['#7a4c26', '#45270e'], ST = ['#dccba0', '#a08a58'], K = ['#3a2a1c', '#1c130b'];
+  const boat = put(mergeGeometries([lada(0, 1, 14, 3, RED), tinted([...[-1.0, 0.25, 1.3].map((z) => [gBox(0, 0.3, z, 2 * inAt((z + 3.3) / 6.3, 0.3) - 0.01, 0.05, 0.28), ...RED.top]), [gFront(poly([[-0.52, 0.62], [0.52, 0.62], [0.385, -0.04], [-0.385, -0.04]]), 0.08).translate(0, 0, 2.97), ...RED.mid]])]), -1.12, 0.105, 0, 0.17, -1.2);
+  const plate = [
+    [lathe([[0, 0], [0.12, 0], [0.2, 0.02], [0.21, 0.03], [0.2, 0.036], [0.12, 0.016], [0, 0.016]], 18), ...W], [lathe([[0.2, 0.0365], [0.208, 0.033]], 18), '#d9a92e', '#96701a'],
+    [gRod(0, 0.018, 0, 0.125, 0.006), '#8fd0ee', '#3f93c0'],
+    [gFlat((q) => { q.moveTo(-0.125, 0); q.quadraticCurveTo(-0.06, -0.07, 0, -0.01); q.quadraticCurveTo(0.07, 0.03, 0.123, -0.02); q.absarc(0, 0, 0.125, -0.16, Math.PI, false); }, 0.006).translate(0, 0.024, 0), '#86bf4e', '#4f8526'],      // (drawn from above: what is up on the standing plate is -z here)
+    [gFlat(poly([[-0.03, 0.0], [0.02, 0.0], [0.05, 0.05], [0.0, 0.085], [0.04, 0.118], [-0.05, 0.115], [-0.07, 0.08], [-0.01, 0.05]]), 0.006).translate(0, 0.029, 0), '#1fae86', '#0f6f54'],
+    [gRod(0.055, 0.024, -0.07, 0.022, 0.006), '#ffe05a', '#d99a14'],
+  ].map(([g, ...c]) => [put(g, 1.12, 0.215, -0.04, 1, -0.25, Math.PI / 2 - 0.3), ...c]);
+  return mergeGeometries([boat, tinted([
+    ...[-0.3, 0.28].map((d) => [gBox(-1.12 - 0.932 * d, 0.03, 0.362 * d, 0.2, 0.06, 0.05, -1.2), ...WD]),      // (its two blocks, across under the keel)
+    [lathe([[0, 0], [0.1, 0], [0.113, 0.015], [0.115, 0.27], [0.108, 0.28], [0.098, 0.27], [0.098, 0.2], [0, 0.2]], 14).translate(-0.52, 0, 0.02), ...BL], [lathe([[0.1165, 0.09], [0.1165, 0.19]], 14).translate(-0.52, 0, 0.02), ...W],
+    [gRod(-0.52, 0.262, 0.02, 0.097, 0.01), '#5a3a22', '#2e1c0e'], [new THREE.TorusGeometry(0.075, 0.02, 6, 10, Math.PI).rotateZ(-Math.PI / 2).translate(-0.4, 0.145, 0.02), ...BL],
+    [gRod(0.02, 0.03, 0, 0.12, 0.06), ...WD], [gRod(0.02, 0.12, 0, 0.018, 0.16), ...WD],
+    [put(small.BIRD, 0.02, 0.25, 0, [0.18, 0.18, 0.36], 0.8, -0.3), '#e9b52e', '#a3730c'], [put(small.FOLDED, 0.0, 0.26, -0.02, [0.196, 0.1, 0.24], 0.8, -0.3), '#c9574a', '#8a2c22'],
+    [put(CONE4, 0.18, 0.32, 0.165, [0.022, 0.09, 0.022], 0.8, Math.PI / 2), '#d9571f', '#9c3410'], [gBall(0.155, 0.345, 0.105, 0.016), ...K],
+    [gBox(0.55, 0.26, 0, 0.26, 0.52, 0.26, 0.3), ...ST], [gBox(0.55, 0.03, 0, 0.32, 0.06, 0.32, 0.3), '#b5a88e', '#7d745f'], [put(hipRoofGeo(0.4, 0.4, 0.26), 0.55, 0.52, 0, 1, 0.3), '#c9473a', '#842018'],
+    ...[[0, 0.1, 0.1, 0.17], [-0.06, 0.36, 0.035, 0.09], [0.06, 0.36, 0.035, 0.09]].map(([x, y, w, h]) => [gBox(x, y, 0.131, w, h, 0.012).applyMatrix4(new THREE.Matrix4().makeRotationY(0.3)).translate(0.55, 0, 0), ...K]),
+    ...plate, [gBox(1.13, 0.03, -0.03, 0.13, 0.06, 0.12), ...WD], [gBox(1.13, 0.1, -0.09, 0.03, 0.2, 0.03, 0, -0.3), ...WD],
+  ])]);
+})();
+
+// What makes a door a dungeon's ('tamnica'), round a plain one 1.8 wide and 2.6 high (its middle at x = 0, its foot at y = 0, its face at z = 0.14): heavy stones at both sides, a low arch of
+// stones over it, rivets along its three iron bands, and a great lock with its keyhole
+const DUNGEON = (() => {
+  const S = ['#c4bcaa', '#8a8271'], T = ['#b3ab99', '#7b7464'], I = ['#8d949b', '#4a4f55'], K = ['#16120e', '#080604'], parts = [], R = 1.69, cy = 1.43;
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) parts.push([gBox(s * (1.09 + (i % 2) * 0.07), 0.33 + i * 0.655, 0.02, 0.36 + (i % 2) * 0.14, 0.63, 0.34), ...(i % 2 ? T : S)]);
+  for (let i = 0; i < 7; i++) { const a = Math.PI / 2 + (i - 3) * 0.238; parts.push([gBox(Math.cos(a) * (R + 0.19), cy + Math.sin(a) * (R + 0.19), 0.02, i === 3 ? 0.4 : 0.44, i === 3 ? 0.46 : 0.38, i === 3 ? 0.4 : 0.34, 0, 0, a - Math.PI / 2), ...(i === 3 ? S : i % 2 ? S : T)]); }
+  parts.push([gFront((q) => { q.moveTo(-1.19, 2.6); q.lineTo(1.19, 2.6); q.absarc(0, cy, R, Math.PI / 2 - 0.781, Math.PI / 2 + 0.781, false); }, 0.2).translate(0, 0, 0.0), ...T]);
+  for (const y of [0.35, 1.2, 2.35]) for (let i = 0; i < 7; i++) parts.push([put(STUD, -0.72 + i * 0.24, y, 0.2, [0.034, 0.034, 0.026]), ...I]);
+  parts.push([gBox(0.58, 0.78, 0.17, 0.27, 0.34, 0.07), ...I], [put(STUD, 0.58, 0.83, 0.205, [0.034, 0.034, 0.012]), ...K], [gBox(0.58, 0.75, 0.208, 0.026, 0.1, 0.012), ...K]);
+  return tinted(parts);
+})();
 
 function hipRoofGeo(w, d, h) {
   const g = new THREE.ConeGeometry(1, h, 4);
@@ -148,6 +408,10 @@ export function buildBihacWorld(scene) {
   const rr = (lo, hi) => lo + R() * (hi - lo);
   const A = (geo, x, y, z, o, ry = 0, rx = 0, rz = 0, s = 1) => b.add(geo, mat4(x, y, z, ry, rx, rz, s), o);
   const box = (w, h, d, x, y, z, o, ry = 0, rx = 0, rz = 0) => A(BOX, x, y, z, o, ry, rx, rz, [w, h, d]);
+  // A thing redrawn as one piece needs fewer pieces than before: skip() counts the ones it no longer has, so that every later piece keeps its number and with it
+  // its hair's breadth (see Builder.add); blk() is an invisible piece for the bird to stand on or bump into, where a drawn one used to do that
+  const skip = (n) => { b.nAdd += n; };
+  const blk = (geo, x, y, z, s, data, ry = 0, rx = 0, rz = 0) => b.block(geo, mat4(x, y, z, ry, rx, rz, s), data);
 
   // Crisp luminous spring morning light for Bihać & the emerald Una
   shared.uSunDir.value.copy(SUN_BIHAC);
@@ -355,16 +619,11 @@ export function buildBihacWorld(scene) {
   ladjaG.position.set(-7.5, 0.16, 12.0);
   ladjaG.rotation.y = 0.12;
   scene.add(ladjaG);
-  dynMesh(boat(0.24, 0.8, 7), 'ladja', '#8c5e34', '#634020', ladjaG, 0, 0, 0, 1, 1.2);
-  // three seats and an oar laid over them
-  dynMesh(bundle(...[-1.0, 0.25, 1.3].map((z) => [BOX, 0, 0.3, z, 0, 0, 0, [1.2, 0.06, 0.3]]), [CYL, 0.3, 0.36, 0.1, 0, Math.PI / 2, 0, [0.026, 2.7, 0.026]], [BOX, 0.3, 0.36, -1.4, 0, 0, 0, [0.17, 0.03, 0.55]]), 'ladja', '#b98652', '#7d542d', ladjaG, 0, 0, 0, 1, 1.1);
-  // The bow ('pramac') at -z, drawn up to a point, with its stem and a coil of rope on the little deck
-  dynMesh(bundle([boat(0, 0.24, 6, 4), 0, 0, 0], [BOX, 0, 0.82, -3.29, 0, -0.18, 0, [0.12, 0.66, 0.16]]), 'pramac', '#b57b42', '#825326', ladjaG, 0, 0, 0, 1, 1.2);
-  dynMesh(new THREE.TorusGeometry(0.13, 0.035, 6, 14).rotateX(Math.PI / 2), 'pramac', '#e8d8b0', '#ab9560', ladjaG, 0, 0.67, -2.45, [1, 1.6, 1], 0);
-  // The stern ('krma') at +z: the end of the hull, its board and a seat
-  dynMesh(bundle([boat(0.8, 1, 3), 0, 0, 0], [plate([[-0.52, 0.62], [0.52, 0.62], [0.385, -0.04], [-0.385, -0.04]]), 0, 0, 2.96, 0, 0, 0, [1, 1, 0.09]], [BOX, 0, 0.4, 2.55, 0, 0, 0, [0.95, 0.06, 0.42]]), 'krma', '#784e2a', '#523318', ladjaG, 0, 0, 0, 1, 1.2);
-  // The rudder ('kormilo') hung on the stern: blade, iron bands, tiller
-  dynMesh(bundle([RUDDER, 0, 0.2, 3.04, -Math.PI / 2, 0, 0, [0.95, 1.1, 0.08]], [CYL, 0, 0.8, 2.55, 0, Math.PI / 2 + 0.12, 0, [0.035, 1.15, 0.035]]), 'kormilo', '#c97f3c', '#824a1a', ladjaG, 0, 0, 0, 1, 1.1);
+  // each of its four words is one piece in its own colours (LADA_MID and the others, above)
+  dynMesh(LADA_MID, 'ladja', '#ffffff', null, ladjaG, 0, 0, 0, 1, 1.2);
+  dynMesh(LADA_BOW, 'pramac', '#ffffff', null, ladjaG, 0, 0, 0, 1, 1.2);
+  dynMesh(LADA_STERN, 'krma', '#ffffff', null, ladjaG, 0, 0, 0, 1, 1.2);
+  dynMesh(RUDDER_NEW, 'kormilo', '#ffffff', null, ladjaG, 0, 0, 0, 1, 1.1);
 
   // Bright Una Regatta inflatable raft ('regata') & orange life vest ('prsluk') at (8.5, 0.18, 28)
   const regataG = new THREE.Group();
@@ -418,8 +677,8 @@ export function buildBihacWorld(scene) {
     }
     for (const a of [0.4, 2.5, 4.6]) rod([-28 + Math.cos(a) * 0.52, TOWN_Y + 0.26, 6 + Math.sin(a) * 0.52], [-28 - Math.cos(a) * 0.08, TOWN_Y + 0.66, 6 - Math.sin(a) * 0.08], 0.085, { tag: 'ognjiste', col: '#4a3527', bleed: '#271a12', edge: 50 });
     for (const [ox, oz, s] of [[0, 0, 1], [0.17, 0.12, 0.72], [-0.16, 0.1, 0.62]]) A(CONE8, -28 + ox, TOWN_Y + 0.3 + 0.36 * s, 6 + oz, { tag: 'ognjiste', col: s === 1 ? '#ff9a2e' : '#ffc53d', bleed: '#e2551a', hull: true, solid: false }, 0, 0, 0, [0.2 * s, 0.72 * s, 0.2 * s]);
-    A(CYL16, -28, TOWN_Y + 0.12, 6, { tag: 'pepeo', col: '#a9a7a4', bleed: '#74716d', orb: 'pepeo' }, 0, 0, 0, [1.04, 0.2, 1.04]);
-    for (let i = 0; i < 7; i++) A(TUFT, -28 + Math.cos(i * 0.9) * 0.74, TOWN_Y + 0.21, 6 + Math.sin(i * 0.9) * 0.74, { tag: 'pepeo', col: i % 2 ? '#c4c2bf' : '#8f8c88', bleed: '#74716d', solid: false, hull: true }, 0, 0, 0, [0.2, 0.07 + i % 3 * 0.03, 0.17]);
+    A(ASHES, -28, TOWN_Y - 0.01, 6, { tag: 'pepeo', ink: false, hull: true, solid: false }); skip(7);
+    blk(CYL16, -28, TOWN_Y + 0.12, 6, [1.04, 0.2, 1.04], { tag: 'pepeo', orb: 'pepeo' });
     // the cooking pot ('lonac') stands free beside the fire, on three short feet, with its two ears and what is cooked in it
     const LO = { tag: 'lonac', col: '#4b4f57', bleed: '#23252a', orb: 'lonac', edge: 50 };
     A(POT, -30.8, TOWN_Y + 0.54, 4.4, LO, 0, 0, 0, [0.98, 0.76, 0.98]);
@@ -434,11 +693,11 @@ export function buildBihacWorld(scene) {
     box(3.0, 0.08, 0.1, -27.5, TOWN_Y + 0.26, -3.65, TB);
     // the clay: a big lump on a round board, a smaller one torn off it, a rolled coil
     A(CYL16, -28.6, TOWN_Y + 0.845, -3.2, { ...TB, col: '#c79a63' }, 0, 0, 0, [0.46, 0.05, 0.46]);
-    const GL = { tag: 'glina', col: '#b86c48', bleed: '#82401f', orb: 'glina', hull: true };
-    A(ICO, -28.66, TOWN_Y + 1.02, -3.24, GL, 0.4, 0, 0, [0.31, 0.22, 0.27]);
-    A(ICO, -28.62, TOWN_Y + 1.2, -3.2, GL, 1.1, 0.3, 0, [0.2, 0.13, 0.18]);
-    A(ICO, -28.3, TOWN_Y + 0.93, -3.02, GL, 0.9, 0, 0, [0.11, 0.08, 0.1]);
-    for (const [r, y] of [[0.13, 0.86], [0.09, 0.9]]) A(RING(r, 0.032), -28.02, TOWN_Y + y, -3.36, GL, 0, Math.PI / 2, 0);
+    const GL = { tag: 'glina', orb: 'glina' };
+    A(CLAY, -28.6, TOWN_Y + 0.87, -3.2, { tag: 'glina', ink: false, hull: true, solid: false }); skip(4);
+    blk(ICO, -28.66, TOWN_Y + 1.02, -3.24, [0.31, 0.22, 0.27], GL, 0.4); blk(ICO, -28.62, TOWN_Y + 1.2, -3.2, [0.2, 0.13, 0.18], GL, 1.1, 0.3); blk(ICO, -28.3, TOWN_Y + 0.93, -3.02, [0.11, 0.08, 0.1], GL, 0.9);
+    for (const [r, y] of [[0.13, 0.86], [0.09, 0.9]]) blk(RING(r, 0.032), -28.02, TOWN_Y + y, -3.36, 1, GL, 0, Math.PI / 2, 0);
+    for (const [x, y, z, w, h, d] of [[-0.33, 0.085, 0.14, 0.3, 0.2, 0.28], [0.2, 0.07, -0.2, 0.24, 0.17, 0.22], [-0.02, 0.05, -0.33, 0.17, 0.12, 0.16]]) blk(ICO, -28.6 + x, TOWN_Y + 0.87 + y, -3.2 + z, [w / 2, h / 2, d / 2], GL);      // (the lumps the new heap has besides)
     // the pitcher with its handle and a pale painted band
     const KR = { tag: 'krcag', col: '#c96f44', bleed: '#8c4120', orb: 'krcag', edge: 50 };
     A(PITCHER, -27.5, TOWN_Y + 1.19, -3.2, KR, 0, 0, 0, [0.52, 0.76, 0.52]);
@@ -472,9 +731,9 @@ export function buildBihacWorld(scene) {
     A(CRACK, 27.05, TOWN_Y + 3.35, -3.88, { tag: 'pukotina', col: '#3a352f', bleed: '#1c1917', solid: false }, 0, 0, 0.9, [0.45, 1.05, 0.07]);
     A(CRACK, 25.85, TOWN_Y + 4.55, -3.88, { tag: 'pukotina', col: '#3a352f', bleed: '#1c1917', solid: false }, 0, 0, -0.75, [0.4, 0.95, 0.07]);
     // Carved medieval stone relief slab ('reljef') on south wall
-    box(2.2, 1.4, 0.22, 29.6, TOWN_Y + 2.4, -3.84, { tag: 'reljef', col: '#cdb88c', bleed: '#94794a', orb: 'reljef' });
+    box(2.2, 1.4, 0.22, 29.6, TOWN_Y + 2.4, -3.84, { tag: 'reljef', col: '#c0a36c', bleed: '#86693a', orb: 'reljef' });      // (darker than what is raised on it, so that the carving shows)
     // raised on it: a border, a rosette in its ring, a crescent on each side and a twisted cord below, as on the old stones
-    const RJ = { tag: 'reljef', col: '#e6d6b0', bleed: '#a88a54', solid: false };
+    const RJ = { tag: 'reljef', col: '#f0e3c0', bleed: '#b0935c', solid: false };
     for (const s of [-1, 1]) { box(2.2, 0.13, 0.12, 29.6, TOWN_Y + 2.4 + s * 0.635, -3.71, RJ); box(0.13, 1.14, 0.12, 29.6 + s * 1.035, TOWN_Y + 2.4, -3.71, RJ); }
     A(ROSE, 29.6, TOWN_Y + 2.46, -3.71, { ...RJ, hull: true }, 0, 0, Math.PI / 6, [0.72, 0.72, 0.1]);
     A(RING(0.42, 0.045, Math.PI * 2, 18), 29.6, TOWN_Y + 2.46, -3.71, { ...RJ, hull: true });
@@ -482,7 +741,7 @@ export function buildBihacWorld(scene) {
     for (let i = 0; i < 9; i++) box(0.15, 0.06, 0.08, 29.6 - 0.8 + i * 0.2, TOWN_Y + 1.92, -3.71, RJ, 0, 0, 0.6);
   });
   // Medieval guard ('strazar'), shield ('stit'), sword ('mac') & suit of armour ('oklop') by Kapetanova kula
-  people.push({ kind: 'bihGuard', x: 22.4, y: TOWN_Y + 0.04, z: -5.2, ry: -Math.PI / 2, tag: 'strazar' });
+  people.push({ kind: 'bihGuard', x: 22.4, y: TOWN_Y + 0.04, z: -5.2, ry: -Math.PI / 2, tag: 'strazar', top: '#8f98a2', bottom: '#5c4634' });      // (sleeves of mail, brown hose)
   b.object(() => {
     // Armour stand ('oklop') at (22.6, TOWN_Y, -10.8)
     const RK = { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] };
@@ -547,8 +806,8 @@ export function buildBihacWorld(scene) {
     const archTop = pointedArchGeo(1.42, 1.15, 0.26);
     const glassTop = pointedArchGeo(0.86, 0.85, 0.28);
     for (const gx of [43.2, 46.0, 48.8]) {
-      box(1.42, 3.1, 0.24, gx, TOWN_Y + 2.85, -6.42, { tag: 'gotika', col: '#dfd5be', bleed: '#b8ac94', orb: 'gotika' });
-      A(archTop, gx, TOWN_Y + 4.38, -6.42, { tag: 'gotika', col: '#dfd5be', bleed: '#b8ac94' });
+      box(1.42, 3.1, 0.24, gx, TOWN_Y + 2.85, -6.42, { tag: 'gotika', col: '#dccaa0', bleed: '#a68f5c', orb: 'gotika' });
+      A(archTop, gx, TOWN_Y + 4.38, -6.42, { tag: 'gotika', col: '#dccaa0', bleed: '#a68f5c' });
       // Jewel-toned stained glass panes ('vitraj') inside the pointed lancet arches
       const gc = gx < 45 ? '#3a7cc4' : gx > 47 ? '#d44c54' : '#e6b834';
       box(0.86, 2.75, 0.28, gx, TOWN_Y + 2.85, -6.38, { tag: 'vitraj', col: gc, bleed: '#284a7a', orb: 'vitraj' });
@@ -560,19 +819,16 @@ export function buildBihacWorld(scene) {
       box(0.045, 0.72, 0.35, gx, TOWN_Y + 2.85, -6.38, LEAD);
     }
     // Circular stone Gothic rose window ('rozeta') high on south gable with radial stone tracery
-    A(new THREE.TorusGeometry(1.05, 0.18, 6, 18), 46, TOWN_Y + 6.75, -6.38, { tag: 'rozeta', col: '#e8dec8', bleed: '#bfb39a', orb: 'rozeta' });
+    A(new THREE.TorusGeometry(1.05, 0.18, 6, 18), 46, TOWN_Y + 6.75, -6.38, { tag: 'rozeta', col: '#dccaa0', bleed: '#a68f5c', orb: 'rozeta' });      // (the stone of the three windows under it; it was as pale as the paper)
     A(CYL16, 46, TOWN_Y + 6.75, -6.44, { tag: 'rozeta', col: '#548ec9', bleed: '#326396', solid: false }, 0, Math.PI / 2, 0, [0.92, 0.14, 0.92]);
     for (const rz of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
-      box(0.08, 1.85, 0.10, 46, TOWN_Y + 6.75, -6.34, { tag: 'rozeta', col: '#e8dec8', bleed: '#bfb39a', solid: false }, 0, 0, rz);
+      box(0.08, 1.85, 0.10, 46, TOWN_Y + 6.75, -6.34, { tag: 'rozeta', col: '#dccaa0', bleed: '#a68f5c', solid: false }, 0, 0, rz);
     }
     // Tall brass candelabra ('svijecnjak') at the stone entrance porch (46, TOWN_Y, -4.6)
-    A(CYL12, 46, TOWN_Y + 0.08, -4.6, { tag: 'svijecnjak', col: '#d9b244', bleed: '#a68222' }, 0, 0, 0, [0.34, 0.16, 0.34]);
-    A(CYL, 46, TOWN_Y + 0.80, -4.6, { tag: 'svijecnjak', col: '#d9b244', bleed: '#a68222', orb: 'svijecnjak' }, 0, 0, 0, [0.10, 1.45, 0.10]);
-    box(0.88, 0.10, 0.10, 46, TOWN_Y + 1.48, -4.6, { tag: 'svijecnjak', col: '#d9b244', bleed: '#a68222' });
-    for (const cx of [-0.36, 0, 0.36]) {
-      A(CYL, 46 + cx, TOWN_Y + 1.66, -4.6, { tag: 'svijecnjak', col: '#fff7e0', bleed: '#e3d6b8' }, 0, 0, 0, [0.055, 0.30, 0.055]);
-      A(CONE4, 46 + cx, TOWN_Y + 1.88, -4.6, { tag: 'svijecnjak', col: '#ffbe3b', bleed: '#e07a16', solid: false }, 0, 0, 0, [0.05, 0.14, 0.05]);
-    }
+    A(CANDELABRA, 46, TOWN_Y, -4.6, { tag: 'svijecnjak', ink: false, hull: true, solid: false }); skip(8);
+    const SV = { tag: 'svijecnjak' };
+    blk(CYL12, 46, TOWN_Y + 0.08, -4.6, [0.34, 0.16, 0.34], SV); blk(CYL, 46, TOWN_Y + 0.80, -4.6, [0.10, 1.45, 0.10], { ...SV, orb: 'svijecnjak' }); blk(BOX, 46, TOWN_Y + 1.48, -4.6, [0.88, 0.10, 0.10], SV);
+    for (const cx of [-0.36, 0, 0.36]) blk(CYL, 46 + cx, TOWN_Y + 1.66, -4.6, [0.055, 0.30, 0.055], SV);
   });
 
   // ==================== 6. ZONE 4: UNA RIVERSIDE PARK, ART & KRAJINA MUSIC (10 words) ====================
@@ -589,18 +845,18 @@ export function buildBihacWorld(scene) {
   b.object(() => {
     box(1.9, 0.35, 1.9, 30, TOWN_Y + 0.18, 16, { tag: 'props', col: STONE_G[0], bleed: STONE_G[1] });
     box(1.4, 0.85, 1.4, 30, TOWN_Y + 0.78, 16, { tag: 'props', col: STONE_G[0], bleed: STONE_G[1] });
-    A(new THREE.TorusGeometry(0.68, 0.20, 7, 16), 30, TOWN_Y + 2.02, 16, { tag: 'skulptura', col: '#cfd8da', bleed: '#7f949b', orb: 'skulptura', edge: 50 }, 0.35, 0, 0);
-    A(CYL12, 30, TOWN_Y + 1.32, 16, { tag: 'skulptura', col: '#b4c2c6', bleed: '#7f949b' }, 0, 0, 0, [0.55, 0.24, 0.55]);
-    // the golden ball in it turns on an axle from the ring's foot to its top
-    A(CYL, 30, TOWN_Y + 2.02, 16, { tag: 'skulptura', col: '#8a7440', bleed: '#5c4a20', edge: 50, solid: false }, 0, 0, 0, [0.035, 1.1, 0.035]);
-    A(SPHERE, 30, TOWN_Y + 2.02, 16, { tag: 'skulptura', col: '#e2b84e', bleed: '#9c741c', edge: 50 }, 0, 0, 0, 0.27);
+    // a bust of pale stone, larger than life, looking over the park to the river walk
+    A(BUST, 30, TOWN_Y + 1.205, 16, { tag: 'skulptura', edge: 40, solid: false }, 0.2); skip(3);
+    const SK = { tag: 'skulptura', orb: 'skulptura' };
+    blk(CYL12, 30, TOWN_Y + 1.355, 16, [0.36, 0.3, 0.36], SK); blk(CYL12, 30, TOWN_Y + 1.86, 16, [0.5, 0.74, 0.29], SK, 0.2); blk(SPHERE, 30, TOWN_Y + 2.6, 16, [0.215, 0.27, 0.235], SK, 0.2);
   });
 
   // Open-air painter's easel with canvas ('platno') & carved golden frame ('okvir') at (29, TOWN_Y, 26)
   b.object(() => {
     for (const sx of [-0.45, 0.45]) box(0.08, 1.9, 0.08, 29 + sx, TOWN_Y + 0.95, 26, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] }, 0, 0.14, 0);
     // Golden frame ('okvir')
-    box(1.42, 1.12, 0.10, 29, TOWN_Y + 1.48, 26.15, { tag: 'okvir', col: '#e3b83b', bleed: '#b58b1a', orb: 'okvir' }, 0, -0.15, 0);
+    A(FRAME, 29, TOWN_Y + 1.48, 26.15, { tag: 'okvir', edge: 40, solid: false, jitter: 0.012 }, 0, -0.15, 0);
+    b.push(mat4(29, TOWN_Y + 1.48, 26.15, 0, -0.15)); blk(BOX, 0, 0, 0.05, [1.48, 1.18, 0.2], { tag: 'okvir', orb: 'okvir' }); b.pop();      // (as large as the frame is now)
     // Painted emerald Una canvas ('platno') inside frame
     b.push(mat4(29, TOWN_Y + 1.48, 26.18, 0, -0.15));
     const PL = { tag: 'platno', ink: false, solid: false }, on = (p, c, d, z) => A(plate(p), 0, 0, z, { ...PL, col: c, bleed: d }, 0, 0, 0, [1, 1, 0.012]);
@@ -665,25 +921,10 @@ export function buildBihacWorld(scene) {
     // a small boat, a mug, a wooden bird, a little tower and a plate with the green river on it
     b.push(mat4(34, TOWN_Y + 0.92, 36.22));
     b.object(() => {
-      const SV = (col, bleed, o) => ({ tag: 'suvenir', col, bleed, orb: 'suvenir', ...o });
-      A(boat(0, 1, 9, 1), -1.12, 0.045, 0, SV('#d9573b', '#8f2c18'), -1.2, 0, 0, [0.17, 0.17, 0.105]);
-      box(0.2, 0.02, 0.04, -1.12, 0.085, 0, SV('#f3e2b8', '#b89c5c', { solid: false }), -1.2);
-      A(CYL12, -0.52, 0.14, 0.02, SV('#3f7fc0', '#1d4a80', { edge: 50 }), 0, 0, 0, [0.115, 0.28, 0.115]);
-      A(CYL12, -0.52, 0.15, 0.02, SV('#f6f1e2', '#bfb492', { ink: false, solid: false }), 0, 0, 0, [0.119, 0.07, 0.119]);
-      A(CYL12, -0.52, 0.283, 0.02, SV('#20344c', '#101c2c', { ink: false, solid: false }), 0, 0, 0, [0.095, 0.01, 0.095]);
-      A(RING(0.075, 0.02, Math.PI * 2, 9), -0.39, 0.15, 0.02, SV('#3f7fc0', '#1d4a80', { hull: true, solid: false }));
-      A(CYL12, 0.02, 0.03, 0, SV('#7a4c26', '#45270e'), 0, 0, 0, [0.12, 0.06, 0.12]);
-      A(CYL, 0.02, 0.12, 0, SV('#7a4c26', '#45270e', { edge: 50 }), 0, 0, 0, [0.018, 0.16, 0.018]);
-      A(small.BIRD, 0.02, 0.25, 0, SV('#e9b52e', '#a3730c', { edge: 50 }), 0.8, -0.3, 0, [0.18, 0.18, 0.36]);
-      A(small.FOLDED, 0.0, 0.26, -0.02, SV('#c9574a', '#8a2c22', { edge: 50, solid: false }), 0.8, -0.3, 0, [0.196, 0.1, 0.24]);
-      A(CONE4, 0.18, 0.32, 0.165, SV('#d9571f', '#9c3410', { solid: false }), 0.8, Math.PI / 2, 0, [0.022, 0.09, 0.022]);
-      box(0.24, 0.36, 0.24, 0.55, 0.18, 0, SV('#d9bd8a', '#9c7c44'), 0.3);
-      box(0.3, 0.06, 0.3, 0.55, 0.39, 0, SV('#d9bd8a', '#9c7c44'), 0.3);
-      A(hipRoofGeo(0.32, 0.32, 0.2), 0.55, 0.42, 0, SV('#c9473a', '#842018'), 0.3);
-      box(0.08, 0.15, 0.02, 0.585, 0.085, 0.118, SV('#4a3018', '#291808', { solid: false }), 0.3);
-      A(CYL16, 1.12, 0.215, -0.04, SV('#f6f1e2', '#b5c4c4', { edge: 50 }), -0.25, Math.PI / 2 - 0.3, 0, [0.21, 0.025, 0.21]);
-      A(CYL16, 1.117, 0.219, -0.026, SV('#2fb48c', '#14704f', { ink: false, solid: false }), -0.25, Math.PI / 2 - 0.3, 0, [0.15, 0.025, 0.15]);
-      box(0.12, 0.05, 0.12, 1.13, 0.025, -0.02, SV('#7a4c26', '#45270e', { solid: false }));
+      A(SOUVENIRS, 0, 0, 0, { tag: 'suvenir', edge: 40, solid: false, jitter: 0.008 }); skip(17);
+      const SV = { tag: 'suvenir', orb: 'suvenir' };
+      blk(BOX, -1.12, 0.13, 0, [0.24, 0.2, 1.06], SV, -1.2); blk(CYL12, -0.52, 0.14, 0.02, [0.115, 0.28, 0.115], SV); blk(CYL12, 0.02, 0.03, 0, [0.12, 0.06, 0.12], SV); blk(SPHERE, 0.04, 0.26, 0.02, [0.13, 0.11, 0.2], SV, 0.8);
+      blk(BOX, 0.55, 0.26, 0, [0.26, 0.52, 0.26], SV, 0.3); blk(CONE4, 0.55, 0.65, 0, [0.29, 0.26, 0.29], SV, 0.3 + Math.PI / 4); blk(CYL16, 1.12, 0.215, -0.04, [0.21, 0.035, 0.21], SV, -0.25, Math.PI / 2 - 0.3);
     });
     b.pop();
   });
@@ -737,13 +978,9 @@ export function buildBihacWorld(scene) {
     // the canteen: a flat round bottle with a brass rim, a screw top and its strap
     b.push(mat4(-26.6, TOWN_Y + 0.82, 43.72, Math.PI / 2 - 0.25));
     b.object(() => {
-      const CU = (col, bleed, o) => ({ tag: 'cuturica', col, bleed, orb: 'cuturica', edge: 50, ...o });
-      A(CYL16, 0, 0.21, 0, CU('#5f8a4c', '#34532a'), 0, Math.PI / 2, 0, [0.19, 0.13, 0.21]);
-      for (const z of [-0.066, 0.066]) A(RING(0.175, 0.016), 0, 0.21, z, CU('#dcb648', '#8f6a14', { solid: false, hull: true }), 0, 0, 0, [1, 1.1, 1]);
-      A(ROSE, 0, 0.21, 0.072, CU('#cfe0a8', '#7f9c4c', { solid: false, ink: false }), 0, 0, 0, [0.2, 0.2, 0.012]);
-      A(CYL12, 0, 0.44, 0, CU('#5f8a4c', '#34532a'), 0, 0, 0, [0.05, 0.07, 0.05]);
-      A(CYL12, 0, 0.5, 0, CU('#3a2a1c', '#1c130b'), 0, 0, 0, [0.062, 0.07, 0.062]);
-      A(RING(0.215, 0.014, Math.PI), 0, 0.3, 0, CU('#8a4c26', '#54290f', { solid: false, hull: true }), 0, 0, 0, [1, 1.6, 1.6]);
+      A(FLASK, 0, 0, 0, { tag: 'cuturica', ink: false, hull: true, solid: false, jitter: 0.006 }); skip(6);
+      const CU = { tag: 'cuturica', orb: 'cuturica' };
+      blk(CYL16, 0, 0.21, 0, [0.19, 0.13, 0.21], CU, 0, Math.PI / 2); blk(CYL12, 0, 0.44, 0, [0.05, 0.07, 0.05], CU); blk(CYL12, 0, 0.5, 0, [0.062, 0.07, 0.062], CU);
     });
     b.pop();
   });
@@ -759,16 +996,18 @@ export function buildBihacWorld(scene) {
       A(new THREE.CylinderGeometry(0.55, 0.42, 0.45, 12), bx, TOWN_Y + 0.24, 56, { tag: 'props', col: WOOD_W[0], bleed: WOOD_W[1], edge: 50 });
       for (const y of [0.16, 0.32, 0.46]) A(RING(0.435 + y * 0.26, 0.035), bx, TOWN_Y + y, 56, { tag: 'props', col: '#b98a55', bleed: WOOD_W[1], ...(y > 0.4 ? { hull: true } : { ink: false }), solid: false }, 0, Math.PI / 2, 0);
       // heaped fruit: a wide ring, a smaller one on it, one on top
-      const r = tagId === 'visnja' ? 0.084 : 0.14, heap = [];
-      for (let i = 0; i < 9; i++) heap.push([Math.cos(i * 0.698) * 0.38, 0.5, Math.sin(i * 0.698) * 0.38]);
-      for (let i = 0; i < 5; i++) heap.push([Math.cos(i * 1.257 + 0.3) * 0.19, 0.62, Math.sin(i * 1.257 + 0.3) * 0.19]);
-      heap.push([0, 0.74, 0]);
-      if (tagId === 'visnja') heap.forEach((h, i) => cherry(i).forEach((v, j) => { h[j] = v; }));      // (smaller, so many more of them: the others come at the end)
-      heap.forEach(([x, y, z], i) => A(FRUIT, bx + x, TOWN_Y + y, 56 + z, { tag: tagId, col: i % 4 === 1 && tagId !== 'visnja' ? (tagId === 'kajsija' ? '#f7bb4e' : '#a87442') : col1, bleed: col2, hull: true, orb: tagId }, i, 0, 0, [r, tagId === 'ljesnjak' ? r * 1.12 : r, r]));
+      const r = tagId === 'visnja' ? 0.084 : 0.14, heap = HEAP.map((h) => h.slice());
+      if (tagId !== 'visnja') {      // the apricots and the hazelnuts are each one piece in its own colours (above); the bird stands on them where the fifteen balls of the old heap lay
+        A(tagId === 'kajsija' ? APRICOTS : HAZELNUTS, bx, TOWN_Y, 56, { tag: tagId, ink: false, hull: true, solid: false }); skip(17);
+        heap.forEach(([x, y, z], i) => blk(FRUIT, bx + x, TOWN_Y + y, 56 + z, [r, tagId === 'ljesnjak' ? r * 1.12 : r, r], { tag: tagId, orb: tagId }, i));
+        if (tagId === 'kajsija') for (const [x, y, z] of [[-0.13, 0.7, 0.31], [0.2, 0.65, 0.3]]) blk(FRUIT, bx + x, TOWN_Y + y, 56 + z, [0.13, 0.11, 0.13], { tag: tagId, orb: tagId });      // (the two that are cut open)
+        continue;
+      }
+      heap.forEach((h, i) => cherry(i).forEach((v, j) => { h[j] = v; }));      // (smaller, so many more of them: the others come at the end)
+      heap.forEach(([x, y, z], i) => A(FRUIT, bx + x, TOWN_Y + y, 56 + z, { tag: tagId, col: col1, bleed: col2, hull: true, orb: tagId }, i, 0, 0, r));
       for (const [x, z, a] of [[0.3, 0.32, 0.6], [-0.34, 0.26, -0.7], [0.1, -0.42, 2.9]]) {
-        if (tagId === 'ljesnjak') A(TAPER, bx + x * 1.05, TOWN_Y + 0.6, 56 + z * 1.05, { tag: tagId, col: '#a9bf5c', bleed: '#6c822c', edge: 50, solid: false }, a, 0.5, 0, [0.12, 0.14, 0.12]);
-        else A(small.LEAF, bx + x * 1.15, TOWN_Y + 0.63, 56 + z * 1.15, { tag: tagId, col: '#6fae45', bleed: '#3f7420', solid: false }, a, 0.4, 0, [0.17, 0.02, 0.32]);
-        if (tagId === 'visnja') rod([bx + x * 0.8, TOWN_Y + 0.62, 56 + z * 0.8], [bx + x * 0.6, TOWN_Y + 0.92, 56 + z * 0.8], 0.011, { tag: tagId, col: '#6f8c34', bleed: '#4a6218', solid: false, ink: false });
+        A(small.LEAF, bx + x * 1.15, TOWN_Y + 0.63, 56 + z * 1.15, { tag: tagId, col: '#6fae45', bleed: '#3f7420', solid: false }, a, 0.4, 0, [0.17, 0.02, 0.32]);
+        rod([bx + x * 0.8, TOWN_Y + 0.62, 56 + z * 0.8], [bx + x * 0.6, TOWN_Y + 0.92, 56 + z * 0.8], 0.011, { tag: tagId, col: '#6f8c34', bleed: '#4a6218', solid: false, ink: false });
       }
     }
   });
@@ -874,7 +1113,7 @@ export function buildBihacWorld(scene) {
       box(0.55, 1.4, 0.22, 0, wy, -74.86, { tag: 'osmatracnica', col: '#3a342e', solid: false });
     }
     // Exactly NINE ('devet') stone battlements crowning the south rampart of Stop #9 Bihać!
-    const O9 = { tag: 'devet', col: '#ede4cf', bleed: '#c4b89c', pat: PAT.blocks, ps: 0.7, orb: 'devet' };
+    const O9 = { tag: 'devet', col: '#dfcca2', bleed: '#a98f5c', pat: PAT.blocks, ps: 0.7, orb: 'devet' };      // (a warmer stone than the wall's: they were as pale as the paper)
     for (let i = 0; i < 9; i++) {
       box(1.3, 1.25, 2.1, -10.0 + i * 2.5, HILL_Y + 5.8, -68, O9);
     }
@@ -945,7 +1184,7 @@ export function buildBihacWorld(scene) {
     id: 'smaragd', focus: V(0, 0.4, 6), size: 12.0, tags: ['smaragd'], shot: 'combo',
     at: V(2.4, 4.3, 13.2), stage: 0,
     swim: { p: [2.4, 0, 13.2], r: 10.0 },
-    view: { from: [0.6, 2.1, 2.0], to: [0.8, 1.95, 1.6], look: [1.5, 1.25, -0.8] },      // (the stone itself, the river of its colour behind it)
+    view: { from: [5.95, 1.1, 0.9], to: [5.7, 1.05, -0.1], look: [1.5, 1.3, -0.8] },      // (the stone itself from low over the water, so that it stands against the paper; the river of its colour lies behind and below it)
     wideView: { from: [-16, 18, 44], to: [16, 18, 44], look: [0, 0.5, 6], lookTo: [0, 0.5, -12] },
   });
   orb('ada', [0, 1.8, 6], 6.5, ['ada'], 'close', 4.8, {
@@ -963,19 +1202,19 @@ export function buildBihacWorld(scene) {
   orb('ladja', [-7.5, 0.4, 12], 3.8, ['ladja'], 'close', 1.2, {
     also: ['pramac', 'krma', 'kormilo'],
     at: V(-4.9, 2.4, 12), swim: { p: [-4.9, 0, 12], r: 5.0 },
-    view: { from: [-2.0, 3.8, 17], to: [-12.0, 3.8, 17], look: [-7.5, 0.4, 12] },
+    view: { from: [-0.6, 3.3, 15.2], to: [-1.6, 3.0, 16.6], look: [-7.5, 0.35, 12.1] },      // (from the side, so that its whole length shows: the pointed bow, the seats, the stern with its rudder)
   });
   orb('pramac', [-7.8, 0.75, 9.4], 1.8, ['pramac'], 'close', 1.2, {
     requires: ['ladja'], at: V(-9.7, 2.2, 8.0), swim: { p: [-9.7, 0, 8.0], r: 2.6 },
-    view: { from: [-5.9, 2.2, 5.7], to: [-8.3, 2.3, 5.3], look: [-7.8, 0.75, 9.4] },
+    view: { from: [-5.65, 2.55, 6.2], to: [-5.95, 2.3, 6.9], look: [-7.75, 0.6, 9.9] },      // (from its side: the point drawn up, the stem over it)
   });
   orb('krma', [-7.2, 0.45, 14.4], 1.8, ['krma'], 'close', 1.2, {
     requires: ['ladja'], at: V(-5.1, 2.2, 14.9), swim: { p: [-5.1, 0, 14.9], r: 3.5 },
-    view: { from: [-4.2, 2.5, 16.8], to: [-10.2, 2.5, 16.8], look: [-7.2, 0.45, 14.4] },
+    view: { from: [-3.4, 2.1, 16.0], to: [-4.4, 2.0, 17.2], look: [-7.25, 0.5, 14.3] },      // (from behind and beside it: its board, the seat, the boat going on before it)
   });
   orb('kormilo', [-7.1, 0.45, 15.0], 1.5, ['kormilo'], 'close', 1.2, {
     requires: ['krma'], at: V(-9.0, 2.2, 16.0), swim: { p: [-9.0, 0, 16.0], r: 3.0 },
-    view: { from: [-4.4, 1.9, 16.5], to: [-6.4, 2.0, 17.6], look: [-7.1, 0.5, 15.0] },
+    view: { from: [-3.6, 2.7, 16.2], to: [-4.5, 2.5, 17.3], look: [-7.2, 0.45, 14.5] },      // (from behind and beside the boat, so that its blade shows broad and the boat it steers goes on before it: from straight behind it is a plank)
   });
   orb('regata', [8.5, 0.4, 28], 3.8, ['regata'], 'close', 1.2, {
     also: ['prsluk'],
@@ -1034,7 +1273,7 @@ export function buildBihacWorld(scene) {
   // Zone 3: Kapetanova kula & Fethija Gothic Mosque (11)
   orb('strazar', [22.4, TOWN_Y + 1.1, -5.2], 1.8, ['strazar'], 'close', TOWN_Y + 2.2, {
     near: { p: [20.2, TOWN_Y + 0.2, -5.2], r: 3.8 },
-    view: { from: [15.3, TOWN_Y + 2.6, -2.8], to: [15.3, TOWN_Y + 2.5, -7.4], look: [22.4, TOWN_Y + 1.42, -5.2] },      // (his spear whole)
+    view: { from: [17.5, TOWN_Y + 2.1, -3.4], to: [17.2, TOWN_Y + 2.0, -6.4], look: [22.4, TOWN_Y + 1.5, -5.2] },      // (his halberd whole)
   });
   orb('tamnica', [23.8, TOWN_Y + 1.4, -8.0], 2.6, ['tamnica'], 'close', TOWN_Y + 2.8, {
     near: { p: [20.5, TOWN_Y + 0.2, -8.0], r: 4.2 },
@@ -1074,7 +1313,7 @@ export function buildBihacWorld(scene) {
   });
   orb('svijecnjak', [46.0, TOWN_Y + 1.1, -4.6], 1.6, ['svijecnjak'], 'close', TOWN_Y + 2.0, {
     near: { p: [46.0, TOWN_Y + 0.2, -2.6], r: 3.8 },
-    view: { from: [43.7, TOWN_Y + 1.9, 1.6], to: [45, TOWN_Y + 1.8, 1.9], look: [46, TOWN_Y + 1.1, -4.6] },      // (from its foot to its flames)
+    view: { from: [43.6, TOWN_Y + 1.8, -0.9], to: [44.6, TOWN_Y + 1.7, -0.5], look: [46, TOWN_Y + 1.02, -4.6] },      // (from its foot to its flames)
   });
 
   // Zone 4: Una Riverside Park, Art & Krajina Music (10)
@@ -1085,7 +1324,7 @@ export function buildBihacWorld(scene) {
   });
   orb('skulptura', [30, TOWN_Y + 2.0, 16], 2.4, ['skulptura'], 'close', TOWN_Y + 3.4, {
     near: { p: [30, TOWN_Y + 0.2, 18.8], r: 4.0 },
-    view: { from: [26.8, TOWN_Y + 3.0, 20.5], to: [33.2, TOWN_Y + 3.0, 20.5], look: [30, TOWN_Y + 2.0, 16] },
+    view: { from: [28.0, TOWN_Y + 2.7, 19.3], to: [31.6, TOWN_Y + 2.7, 19.5], look: [30, TOWN_Y + 2.05, 16] },
   });
   orb('platno', [29, TOWN_Y + 1.48, 26.18], 1.6, ['platno'], 'close', TOWN_Y + 2.2, {
     near: { p: [29.9, TOWN_Y + 0.2, 28.4], r: 3.8 },      // (beside the avenue's crowns, not under them)
@@ -1132,7 +1371,7 @@ export function buildBihacWorld(scene) {
   });
   orb('baklja', [-28.8, TOWN_Y + 1.4, 43.2], 1.6, ['baklja'], 'close', TOWN_Y + 2.4, {
     at: V(-27.5, TOWN_Y + 2.2, 42.0), near: { p: [-27.5, TOWN_Y, 42.0], r: 1.2 },
-    view: { from: [-26.1, TOWN_Y + 2, 37.5], to: [-27.8, TOWN_Y + 1.9, 37], look: [-28.8, TOWN_Y + 1.32, 43.2] },      // (from the ground to the tip of the flame)
+    view: { from: [-27.0, TOWN_Y + 1.9, 39.4], to: [-28.0, TOWN_Y + 1.8, 39.0], look: [-28.8, TOWN_Y + 1.28, 43.2] },      // (from the ground to the tip of the flame)
   });
   orb('mapa', [-27.72, TOWN_Y + 0.86, 44.05], 1.3, ['mapa'], 'close', TOWN_Y + 1.5, {
     at: V(-29.2, TOWN_Y + 2.2, 45.0), near: { p: [-29.2, TOWN_Y, 45.0], r: 1.1 },
@@ -1140,7 +1379,7 @@ export function buildBihacWorld(scene) {
   });
   orb('dnevnik', [-27.0, TOWN_Y + 0.90, 44.1], 1.2, ['dnevnik'], 'close', TOWN_Y + 1.5, {
     requires: ['mapa'], at: V(-26.6, TOWN_Y + 2.2, 45.6), near: { p: [-26.6, TOWN_Y, 45.6], r: 1.1 },
-    view: { from: [-25.6, TOWN_Y + 1.9, 46.0], to: [-28.4, TOWN_Y + 1.9, 46.0], look: [-27.0, TOWN_Y + 0.90, 44.1] },
+    view: { from: [-26.3, TOWN_Y + 1.75, 45.35], to: [-27.0, TOWN_Y + 1.75, 45.45], look: [-27.0, TOWN_Y + 0.90, 44.1] },      // (as near as one who writes in it)
   });
   orb('cuturica', [-26.6, TOWN_Y + 1.08, 43.72], 1.2, ['cuturica'], 'close', TOWN_Y + 1.6, {
     at: V(-25.6, TOWN_Y + 2.2, 42.4), near: { p: [-25.6, TOWN_Y, 42.4], r: 1.2 },
@@ -1242,12 +1481,11 @@ export function buildBihacWorld(scene) {
   box(2.6, 0.06, 40, 24, TOWN_Y + 0.02, 29, { tag: 'drvored', col: '#e6d3a6', bleed: '#bb9d66', solid: false });
   // an emerald ('smaragd') on a stone at the tip of the island: the river has its colour
   A(DODE, 1.5, 0.42, -0.8, { tag: 'ada', col: '#9e9b90', bleed: '#757268', hull: true }, 0.7, 0, 0, [0.95, 0.5, 0.8]);
-  b.push(mat4(1.5, 1.22, -0.8, -0.35, 1.05, 0));
+  b.push(mat4(1.5, 1.4, -0.8, 0.3, 0.12, -0.42, 1.15));      // (it stands on its point in a cleft of the stone and leans to the one who looks)
   b.object(() => {
-    const cut = (p) => { const g = turned(p, 8).toNonIndexed(); g.computeVertexNormals(); return g; }, EM = (col, bleed) => ({ tag: 'smaragd', col, bleed, orb: 'smaragd' });
-    A(cut([[0.94, -0.06], [1, 0], [0.66, 0.24]]), 0, 0, 0, EM('#25c58f', '#0f7a55'), Math.PI / 8, 0, 0, [0.62, 0.5, 0.48]);
-    A(cut([[0.66, 0.24], [0, 0.24]]), 0, 0, 0, EM('#7df0c8', '#28b888'), Math.PI / 8, 0, 0, [0.62, 0.5, 0.48]);
-    A(cut([[0, -0.62], [0.3, -0.58], [0.94, -0.06]]), 0, 0, 0, EM('#0f8a60', '#06553a'), Math.PI / 8, 0, 0, [0.62, 0.5, 0.48]);
+    A(GEM, 0, 0, 0, { tag: 'smaragd', solid: false });
+    A(mergeGeometries([GLINT(0.17).translate(0.5, 0.5, 0.05), GLINT(0.1).translate(-0.12, 0.48, 0.5)]), 0, 0, 0, { tag: 'smaragd', ink: false, hull: true, solid: false }); skip(1);
+    blk(GEM, 0, 0, 0, 1, { tag: 'smaragd', orb: 'smaragd' });
   });
   b.pop();
   // leaves the current ('tok') carries along
@@ -1258,12 +1496,7 @@ export function buildBihacWorld(scene) {
     for (let i = 15; i < 44; i++) { const [x, y, z] = cherry(i); A(FRUIT, -28.5 + x, TOWN_Y + y, 56 + z, i % 3 ? VI : { ...VI, col: '#8c0f28' }, i, 0, 0, 0.084); }
     for (const [i, j] of [[0, 3], [5, 8], [1, 9], [10, 7]]) { const p = cherry(i), q = cherry(j), t = [-28.5 + (p[0] + q[0]) / 2, TOWN_Y + Math.max(p[1], q[1]) + 0.36, 56 + (p[2] + q[2]) / 2]; for (const [x, y, z] of [p, q]) rod([-28.5 + x, TOWN_Y + y + 0.06, 56 + z], t, 0.007, SK); }
   });
-  b.object(() => {
-    for (let i = 0; i < 15; i++) {
-      const [x, y, z] = i < 9 ? [Math.cos(i * 0.698) * 0.38, 0.5, Math.sin(i * 0.698) * 0.38] : i < 14 ? [Math.cos((i - 9) * 1.257 + 0.3) * 0.19, 0.62, Math.sin((i - 9) * 1.257 + 0.3) * 0.19] : [0, 0.74, 0], a = Math.atan2(x, z) + (i * 5 % 7 - 3) * 0.3, e = 0.15 + (i % 3) * 0.3;
-      A(CAP, -23.5 + x, TOWN_Y + y, 56 + z, { tag: 'ljesnjak', col: '#e6cd9e', bleed: '#b08c55', solid: false, ink: false }, a, Math.PI / 2 - e, 0, [0.106, 0.158, 0.106]);
-    }
-  });
+  b.object(() => skip(15));      // (the pale caps of the hazelnuts were fifteen pieces here: each nut has its scar now)
   // the holes of the flute ('frula') as one piece, high enough: single ones sank into it here and there
   A(bundle(...[0, 1, 2, 3, 4, 5].map((i) => [CYL, -0.1 + i * 0.068, 0.045, 0, 0, 0, 0, [0.016, 0.036, 0.016]]), [BOX, -0.24, 0.045, 0, 0, 0, 0, [0.045, 0.036, 0.04]]), 36.0, TOWN_Y + 0.54, 26.1, { tag: 'frula', col: '#1c100a', bleed: '#0c0603', ink: false, solid: false }, 0.22);
   // the notebook ('dnevnik') is written in, a pencil lies on it
@@ -1308,6 +1541,15 @@ export function buildBihacWorld(scene) {
       for (const s of [-1, 1]) { b.block(BOX, mat4(-13.0, TOWN_Y + 1.9, sz + s * Z, 0, 0, 0, [2 * (X + OUT), 2.46, 2 * R]), { tag: 'brvnara', orb: 'brvnara', wall: true }); b.block(BOX, mat4(-13.0 + s * X, TOWN_Y + 1.9, sz, 0, 0, 0, [2 * R, 2.46, 2 * (Z + OUT)]), { tag: 'brvnara', orb: 'brvnara', wall: true }); }
     });
   }
+
+  // what makes the three windows Gothic ('gotika'): shafts, moulded arches, hoods and sills round the plain frames
+  A(mergeGeometries([43.2, 46.0, 48.8].map((gx) => GOTHIC.clone().translate(gx, TOWN_Y, -6.42))), 0, 0, 0, { tag: 'gotika', edge: 40, solid: false, jitter: 0.012 });
+  for (const gx of [43.2, 46.0, 48.8]) blk(BOX, gx, TOWN_Y + 3.41, -6.33, [1.78, 4.48, 0.34], { tag: 'gotika', wall: true });      // (the bird does not fly into what stands out of the wall)
+
+  // what makes the door under the tower a dungeon's ('tamnica'): its stones, its rivets and its lock
+  A(DUNGEON, 23.82, TOWN_Y, -8, { tag: 'tamnica', edge: 40, solid: false, jitter: 0.012 }, -Math.PI / 2);
+  for (const s of [-1, 1]) blk(BOX, 23.8, TOWN_Y + 1.31, -8 + s * 1.13, [0.34, 2.62, 0.5], { tag: 'tamnica', wall: true });
+  blk(BOX, 23.8, TOWN_Y + 2.98, -8, [0.34, 0.74, 2.76], { tag: 'tamnica', wall: true });
 
   // Paint sources for all 66 orb tags + sky/sun
   for (const o of orbs) for (const t of o.tags) tag(t).source = o.focus.clone();
