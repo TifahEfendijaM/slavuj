@@ -6,7 +6,7 @@
 //    The platform keeps its sign-in in this same browser storage ('token'); its server address comes in the page's
 //    address as ?api= (kept for the rest of the visit, the map pages included).
 //  - Only words learned by answering count, and a finale reached without skipping: "Skip to the finale" earns no XP.
-import { MAPS, saveKey, progress, markFinished, keep } from './maps/index.js';
+import { MAPS, saveKey, progress, answered, markFinished, keep } from './maps/index.js';
 
 export const PLATFORM = import.meta.env.MODE === 'platform';
 const URL_PATH = '/api/games/slavuj/progress', API_KEY = 'slavuj-api';
@@ -27,16 +27,16 @@ async function call(method, body, ms = 4000) {
 }
 
 // what the account should know of this browser's saves: the words learned by answering, and an earned finale
-const earned = (p) => ({ done: p.learned ?? (p.skipped ? [] : p.done || []), finale: !!p.finale && !p.skipped });
+const earned = (p) => ({ done: answered(p), finale: !!p.finale && !p.skipped });
 const mine = () => Object.fromEntries(MAPS.map((m) => [m.id, earned(progress(m.id))]).filter(([, v]) => v.done.length || v.finale));
 
-// the account's progress into this browser's saves (only ever adds; a town that was started over here stays as empty as the
-// player wanted it: what the account knows of it only counts as learned already)
+// the account's progress into this browser's saves (only ever adds). A town that was started over here stays as empty as the
+// player wanted it: a word that was known here by then only counts as learned already. One learned elsewhere since then comes in
 function absorb(maps) {
   for (const [id, sv] of Object.entries(maps || {})) {
     if (!MAPS.some((m) => m.id === id)) continue;
-    const p = progress(id), done = new Set(p.done || []), learned = new Set(p.learned ?? (p.skipped ? [] : p.done || []));
-    for (const w of sv.done || []) { if (!p.restarted) done.add(w); learned.add(w); }
+    const p = progress(id), done = new Set(p.done || []), learned = new Set(answered(p));
+    for (const w of sv.done || []) { if (!p.restarted || !learned.has(w)) done.add(w); learned.add(w); }
     const next = { ...p, done: [...done], learned: [...learned], finale: !!p.finale || (!p.restarted && !p.skipped && !!sv.finale) };      // (skipped to the finale: it is still to be seen)
     keep(saveKey(id), JSON.stringify(next));
     if (next.finale || sv.finale) markFinished(id);

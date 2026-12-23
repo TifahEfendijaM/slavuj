@@ -3,7 +3,7 @@ import S from './settings.js';
 import { shared, setResolution, tags, tag, SUN_DIR, paintGeo, washMat, addHull } from './paper.js';
 import { BANK } from './world.js';
 import M from './maps/current.js';
-import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, unlocked, progress } from './maps/index.js';
+import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, unlocked, begun, progress, answered } from './maps/index.js';
 import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
@@ -108,14 +108,17 @@ const RENAMED = { asikovanje: 'ljubav' };      // words renamed since a save was
 const validOrbIds = new Set(world.orbs.map((o) => o.id));
 const tidy = (list) => [...new Set((list || []).map((id) => RENAMED[id] || id).filter((id) => validOrbIds.has(id)))];
 save.done = tidy(save.done);
-// the words learned by answering (a save from before this list: all of its words, unless it was skipped to the finale);
-// only these earn XP on the platform (src/platform.js)
-save.learned = tidy(save.learned ?? (save.skipped ? [] : save.done));
-// tell: the player's account hears of it too. The town may be open a second time, in another tab, with more learned there since
-// this one was opened: that is kept as well (unless only one of the two was started over, or skipped to the finale)
-function store(tell = true, alone = fresh) {
-  const had = alone ? {} : progress(M.id), both = !had.restarted === !save.restarted && !had.skipped === !save.skipped, all = (k) => tidy([...(had[k] || []), ...save[k]]);
-  const kept = keep(KEY, JSON.stringify(both ? { ...save, done: all('done'), learned: all('learned'), finale: save.finale || !!had.finale } : save)); if (tell) platform.push(); return kept;
+// the words learned by answering: only these earn XP on the platform (src/platform.js)
+save.learned = tidy(answered(save));
+// the town may be open a second time, in another tab, with more learned there since this one was opened: that is never lost
+const stored = () => (fresh ? {} : progress(M.id)), allLearned = () => tidy([...answered(stored()), ...save.learned]);
+// tell: the player's account hears of it too. What the other tab has comes in as well: all of it, or, if only one of the two was
+// started over or skipped to the finale, the words learned there by answering (into a town that was started over here only those it
+// did not know by then). alone: they are only noted as learned
+function store(tell = true, alone = false) {
+  const had = alone ? {} : stored(), alike = !had.restarted === !save.restarted && !had.skipped === !save.skipped, there = tidy(answered(had));
+  const more = alike ? had.done || [] : save.restarted ? there.filter((id) => !save.learned.includes(id)) : there;
+  const kept = keep(KEY, JSON.stringify({ ...save, done: tidy([...more, ...save.done]), learned: allLearned(), finale: save.finale || (alike && !!had.finale) })); if (tell) platform.push(); return kept;
 }
 if (save.finale) markFinished(M.id);      // (a map finished before this mark existed)
 const painting = new Set();
@@ -266,10 +269,10 @@ function reload() { if (!fresh) return location.reload(); params.delete('fresh')
 // starting over: the town is empty again. What was learned here by answering stays noted beside it, or a signed-in player's
 // account would fill it in again at once (src/platform.js), and so does that it was begun: such a town never locks again
 function restartLevel() {
-  try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
-  if (save.done.length || save.learned.length || save.restarted) keep(KEY, JSON.stringify({ done: [], finale: false, learned: save.learned, restarted: true })); reload();
+  const known = allLearned(), wasBegun = save.done.length || begun(M.id); try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
+  if (wasBegun) keep(KEY, JSON.stringify({ done: [], finale: false, learned: known, restarted: true })); reload();
 }
-// skip to the finale (for players too): everything coloured and every word collected, only the fleur-de-lis and the finale left
+// skip to the finale (for players too): every word collected and coloured, only the fleur-de-lis and the finale left
 function skipToFinale() {
   save = { done: orbs.map((o) => o.id), finale: false, skipped: true, learned: save.learned }; if (store(true, true)) return reload();
   // (a browser that keeps nothing has nothing to load again: the town is coloured as it stands)

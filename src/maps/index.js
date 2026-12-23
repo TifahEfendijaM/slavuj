@@ -51,6 +51,8 @@ const SAVE_VER = { sarajevo: 2, jahorina: 2, jajce: 2, neum: 2, travnik: 2, banj
 export const saveKey = (id) => `slavuj-${id}-${SAVE_VER[id] || 1}` + slot;      // (Mostar's key is the one it always had; Sarajevo uses -2 for a fresh save)
 
 export function progress(id) { try { return JSON.parse(localStorage.getItem(saveKey(id)) || '{}') || {}; } catch (e) { return {}; } }
+// the words of a save that were learned by answering (a save from before this list: all of its words, unless it was skipped to the finale)
+export const answered = (p) => p.learned ?? (p.skipped ? [] : p.done || []);
 // Everything the game keeps goes through here. A browser gives a whole site about five million characters, and the player's own
 // journal photos take over a million in every town. A word that was learned must never be lost because of them, and the site
 // around the game needs room too: all photos together may take so much, then those of the other towns go (every word has a
@@ -77,8 +79,8 @@ export const finished = (id) => { try { if (localStorage.getItem(wonKey(id))) re
 // finished maps (not wip/soon) are all open for now so players can fly straight to any ready town;
 // wip maps stay behind the previous town locally (?unlock opens them too) and are marked soon in builds
 // with a plan: a town opens at its level, and a town the player has already started stays open (begun anew too)
-const started = (id) => finished(id) || (progress(id).done || []).length > 0 || !!progress(id).restarted;
-export const unlocked = (i) => PLAN ? !MAPS[i].soon && (PLAN.open.has(MAPS[i].level) || started(MAPS[i].id))
+export const begun = (id) => finished(id) || (progress(id).done || []).length > 0 || !!progress(id).restarted;
+export const unlocked = (i) => PLAN ? !MAPS[i].soon && (PLAN.open.has(MAPS[i].level) || begun(MAPS[i].id))
   : (!MAPS[i].wip && !MAPS[i].soon) || params.has('unlock') || (i > 0 && finished(MAPS[i - 1].id));
 const asked = MAPS.findIndex((m) => m.id === params.get('map'));
 export const MAP_ID = asked >= 0 && !MAPS[asked].soon && (!PLAN || unlocked(asked)) ? MAPS[asked].id : null;
