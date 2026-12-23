@@ -264,7 +264,7 @@ export function showBosnia() {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (!drag.far && Math.hypot(dx, dy) < 6) return; drag.far = true; el.classList.add('drag'); view.scrollLeft = drag.l - dx; view.scrollTop = drag.t - dy;
   });
   on(window, 'pointerup', () => { el.classList.remove('drag'); if (drag?.far) setTimeout(() => { drag = null; }); else drag = null; });
-  on(view, 'click', (e) => { if (drag?.far) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });
+  on(view, 'click', (e) => { if (drag?.far && (e.detail || !drag.off)) { e.stopPropagation(); e.preventDefault(); } }, { capture: true });      // (no detail: a key was pressed, long after a drag that was let go unheard)
   // back from a town with the browser's back button: the page is as it was left, so it is made anew (more words may be learned by now)
   on(window, 'pagehide', () => { q('.bwipe').classList.remove('on'); });
   on(window, 'pageshow', (e) => { if (!e.persisted) return; live = false; bird.gone(); for (const id of [start, later, rt]) clearTimeout(id); off.abort(); el.remove(); showBosnia(); });

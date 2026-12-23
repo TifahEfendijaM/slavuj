@@ -31,12 +31,13 @@ const earned = (p) => ({ done: answered(p), finale: !!p.finale && !p.skipped });
 const mine = () => Object.fromEntries(MAPS.map((m) => [m.id, earned(progress(m.id))]).filter(([, v]) => v.done.length || v.finale));
 
 // the account's progress into this browser's saves (only ever adds). A town that was started over here stays as empty as the
-// player wanted it: a word that was known here by then only counts as learned already. One learned elsewhere since then comes in
-function absorb(maps) {
+// player wanted it: a word known by then only counts as learned already, one learned elsewhere since then comes in. (over: the
+// town that was started over on the page before this one. The account may know words of it that this browser had not heard of)
+function absorb(maps, over) {
   for (const [id, sv] of Object.entries(maps || {})) {
     if (!MAPS.some((m) => m.id === id)) continue;
     const p = progress(id), done = new Set(p.done || []), learned = new Set(answered(p));
-    for (const w of sv.done || []) { if (!p.restarted || !learned.has(w)) done.add(w); learned.add(w); }
+    for (const w of sv.done || []) { if (!p.restarted || (id !== over && !learned.has(w))) done.add(w); learned.add(w); }
     const next = { ...p, done: [...done], learned: [...learned], finale: !!p.finale || (!p.restarted && !p.skipped && !!sv.finale) };      // (skipped to the finale: it is still to be seen)
     keep(saveKey(id), JSON.stringify(next));
     if (next.finale || sv.finale) markFinished(id);
@@ -45,10 +46,13 @@ function absorb(maps) {
 
 // at the start of every page: bring the account's progress in, and send up what only this browser has (playing
 // before signing in, or on another device). Never holds the game up for long: without an answer it simply goes on.
+const OVER = 'slavuj-over';
+export function startedOver(id) { try { sessionStorage.setItem(OVER, id); } catch (e) { /* no storage */ } }
 export async function pull() {
+  let over = null; try { over = sessionStorage.getItem(OVER); sessionStorage.removeItem(OVER); } catch (e) { /* no storage */ }
   if (!signedIn()) return;
   const got = await call('GET', null, 2500);
-  if (got) absorb(got.maps);
+  if (got) absorb(got.maps, over);
   push(0);
 }
 

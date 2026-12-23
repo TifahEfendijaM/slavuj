@@ -270,7 +270,7 @@ function reload() { if (!fresh) return location.reload(); params.delete('fresh')
 // account would fill it in again at once (src/platform.js), and so does that it was begun: such a town never locks again
 function restartLevel() {
   const known = allLearned(), wasBegun = save.done.length || begun(M.id); try { localStorage.removeItem(PICS); localStorage.removeItem(KEY); } catch (e) { /* */ }
-  if (wasBegun) keep(KEY, JSON.stringify({ done: [], finale: false, learned: known, restarted: true })); reload();
+  if (wasBegun) keep(KEY, JSON.stringify({ done: [], finale: false, learned: known, restarted: true })); platform.startedOver(M.id); reload();
 }
 // skip to the finale (for players too): every word collected and coloured, only the fleur-de-lis and the finale left
 function skipToFinale() {
