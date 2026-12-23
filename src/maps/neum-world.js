@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, paintGeo, washMat, addHull, tag, PAT, shared } from '../paper.js';
 import { beast } from '../fauna.js';
 import * as small from './small.js';
+import * as things from './things.js';
 
 export const SEA_Y = 0.0;
 export const PROM_Y = 2.6;
@@ -185,7 +186,10 @@ export function buildNeumWorld(scene) {
     water: o.water,
     orb: o.orb,
     sway: o.sway,
+    jitter: o.jitter,
   });
+  // pieces that a redrawn thing no longer needs: every piece after it keeps its number, and with it its hair's breadth (see Builder.add)
+  const skip = (n) => { b.nAdd += n; };
   const blk = (x, y, z, sx, sy, sz, data = {}) =>
     b.block(BOX, mat4(x, y, z, data.ry || 0, data.rx || 0, data.rz || 0, [sx, sy, sz]), data);
 
@@ -319,8 +323,8 @@ export function buildNeumWorld(scene) {
   blk(54, 0.72, 22, 1.5, 0.36, 0.8, { wall: true, ry: 0.4 }); blk(64, 0.6, 32, 1.4, 0.6, 1.4, { wall: true }); blk(48, 0.9, 22, 0.84, 0.3, 0.8, { wall: true });      // the crab, the octopus and the fins themselves
 
   // Fluted seashells ('skoljka') at (38, 0.24, 21.5)
-  for (const [dx, dz, ry, col] of [[0, 0, 0.2, '#f4c8be'], [0.65, 0.35, 1.1, '#f8e6d2'], [-0.6, 0.4, -0.7, '#e8b4c4'], [0.25, -0.5, 2.1, '#f2d4b8'], [-0.5, -0.4, 0.8, '#e8c4be']]) {
-    add(beast('scallop', { col, band: '#fff6ec' }), 'skoljka', undefined, mat4(38 + dx, 0.2, 21.5 + dz, ry, 0.1, 0, [1.45, 1.45, 1.45]), { orb: 'skoljka', hull: true, edge: 40, solid: true, wall: false });
+  for (const [dx, dz, ry, col, band] of [[0, 0, 0.2, '#f29a84', '#c95a44'], [0.65, 0.35, 1.1, '#f8c877', '#d08a2c'], [-0.6, 0.4, -0.7, '#ee8fae', '#c2557a'], [0.25, -0.5, 2.1, '#f4b08a', '#c7703f'], [-0.5, -0.4, 0.8, '#e3a0c4', '#b0608e']]) {
+    add(beast('scallop', { col, band }), 'skoljka', undefined, mat4(38 + dx, neumGroundY(38 + dx, 21.5 + dz) + 0.035, 21.5 + dz, ry, 0.1, 0, [1.45, 1.45, 1.45]), { orb: 'skoljka', hull: true, edge: 40, solid: true, wall: false });
   }
 
   // Spiny sea urchins ('jezic') at (58, 0.18, 26)
@@ -337,10 +341,8 @@ export function buildNeumWorld(scene) {
   cyl('maska', '#f2b82a', 46.31, 0.905, 22.03, 0.034, 0.2, { rx: Math.PI / 2, solid: false });      // (the bend to the mouth)
 
   // Yellow swim fins ('peraje') at (48, 0.86, 22)
-  for (const [dx, ry] of [[-0.22, 0.18], [0.22, -0.15]]) {
-    box('peraje', '#f2b82a', 48 + dx, 0.88, 22, 0.28, 0.05, 0.72, { ry, bleed: '#c28c18', solid: false });
-    box('peraje', '#283440', 48 + dx, 0.94, 21.74, 0.20, 0.12, 0.24, { ry, solid: false });
-  }
+  for (const [dx, dz, ry] of [[-0.23, 0, 0.24], [0.23, 0.05, -0.2]]) add(things.FLIPPER, 'peraje', '#ffffff', mat4(48 + dx, 0.855, 22 + dz, ry), { edge: 40, jitter: 0.008 });
+  skip(2);
 
   // ==================== 5. MAIN NEUM BEACH, SAND, PEBBLES & BEACH PROPS ====================
   add(sheet(Array.from({ length: 45 }, (_, i) => { const x = -43 + i * 2, e = 22.6 + 0.45 * Math.sin(x * 0.21) + 0.25 * Math.sin(x * 0.53) - 3.5 * sm((-38 - x) / 6) - 5 * sm((x - 37) / 9); return Array.from({ length: 7 }, (_, j) => { const z = 4 + (e - 4) * j / 6; return [x, neumGroundY(x, z) + 0.06, z]; }); })), 'plaza', '#efe2c2', new THREE.Matrix4(), { bleed: '#d6c49e', noOutline: true, hatch: 0.2, solid: true });
@@ -375,9 +377,8 @@ export function buildNeumWorld(scene) {
   ];
   for (const [tx, tz, col] of TOWELS) {
     const ty = neumGroundY(tx, tz) + 0.12;
-    box('peskir', col, tx, ty, tz, 1.15, 0.05, 2.05, { bleed: '#8a4838', wall: false });
-    box('peskir', '#faf6ee', tx, ty + 0.012, tz - 0.55, 1.21, 0.1, 0.22, { noOutline: true, solid: false });      // (3 cm out on every side: closer it flickered)
-    box('peskir', '#faf6ee', tx, ty + 0.012, tz + 0.55, 1.21, 0.1, 0.22, { noOutline: true, solid: false });
+    add(things.towel(col, '#8a4838'), 'peskir', '#ffffff', mat4(tx, ty - 0.025, tz), { jitter: 0.012 }); skip(2);
+    blk(tx, ty, tz, 1.15, 0.05, 2.05, { wall: false });
   }
   blk(8.42, neumGroundY(8.5, 13.6) + 0.35, 13.34, 0.76, 0.6, 2.1, { wall: true });      // (the man asleep on one of them, from head to toe)
 
@@ -403,17 +404,17 @@ export function buildNeumWorld(scene) {
       cone('dvorac', '#d4a64e', cx + sx, cy + 1.28, cz + sz, 0.32, 0.38);
     }
     const lx = -1.9, lz = 17.8, ly = neumGroundY(lx, lz) + 0.1;
-    cyl('lopatica', '#e8c230', lx + 0.55, ly + 0.22, lz, 0.22, 0.42, { bleed: '#ba981e', solid: true });
-    cyl('lopatica', '#e04234', lx, ly + 0.36, lz, 0.035, 0.62, { rz: -0.32, solid: true });
-    box('lopatica', '#e04234', lx - 0.12, ly + 0.09, lz, 0.24, 0.05, 0.32, { rz: -0.32, bleed: '#aa2c22', solid: false });
+    add(things.BUCKET, 'props', '#ffffff', mat4(lx + 0.62, ly, lz - 0.1, 0.6, 0, 0, [1.35, 1.35, 1.35]), { edge: 40, jitter: 0.008 });      // (the bucket stays a drawing: the word names the spade)
+    b.block(CYL, mat4(lx + 0.62, ly + 0.2, lz - 0.1, 0, 0, 0, [0.21, 0.4, 0.21]), { wall: true });
+    add(things.TOYSPADE, 'lopatica', '#ffffff', mat4(lx, ly - 0.07, lz, 0.55, -0.12, -0.2, [1.3, 1.3, 1.3]), { ink: false, hull: true }); skip(1);
+    blk(lx + 0.08, ly + 0.4, lz, 0.3, 0.86, 0.1, { wall: true, ry: 0.55, rz: -0.2 });
   }
 
   // Air mattress ('dusek') + swim rings ('kolut')
   {
     const mx = -16, mz = 26;
-    box('dusek', '#f26844', mx, 0.14, mz, 1.05, 0.18, 2.05, { ry: 0.22, bleed: '#c44a2a', wall: false, orb: 'dusek' });
-    box('dusek', '#faf6ec', mx, 0.18, mz, 0.36, 0.14, 2.02, { ry: 0.22, noOutline: true, wall: false, orb: 'dusek' });
-    sph('dusek', '#f26844', mx - 0.18, 0.26, mz - 0.82, 0.48, 0.16, 0.24, { ry: 0.22, solid: true, wall: false, orb: 'dusek' });
+    add(things.LILO, 'dusek', '#ffffff', mat4(mx, 0.03, mz, 0.22), { edge: 40 }); skip(2);
+    blk(mx, 0.12, mz, 0.86, 0.2, 1.96, { ry: 0.22, wall: false, orb: 'dusek' });
   }
   add(TORUS, 'kolut', '#f29828', mat4(-6, 0.18, 25, 0, Math.PI / 2, 0, [0.58, 0.58, 0.58]), { bleed: '#c47218', hull: true, solid: true, wall: true });
   add(TORUS, 'kolut', '#3498d8', mat4(-4.5, 0.16, 26.2, 0.4, Math.PI / 2, 0, [0.46, 0.46, 0.46]), { bleed: '#206ea2', hull: true, solid: true, wall: true });
@@ -488,15 +489,15 @@ export function buildNeumWorld(scene) {
     add(VOLLEY, 'odbojka', '#ffffff', mat4(vx - 0.35, vy + 2.98, vz - 0.2, 0.5, 0.3, 0.2, [0.27, 0.27, 0.27]), { ink: false, hull: true, wall: true });
   }
 
-  // Pedal boat ('pedolina')
+  // Pedal boat ('pedolina'): its bow to the left of the picture, so that the floats, the seats with their pedals and the slide all show from the side
   {
-    const px = 26, pz = 32;
-    for (const dx of [-0.72, 0.72]) box('pedolina', '#f2c228', px + dx, 0.22, pz, 0.56, 0.38, 3.3, { bleed: '#c89818', solid: true });
-    box('pedolina', '#f2c228', px, 0.38, pz, 1.9, 0.16, 2.8, { bleed: '#c89818', wall: false, orb: 'pedolina' });
-    box('pedolina', '#faf6ec', px, 0.62, pz - 0.55, 1.35, 0.36, 0.45);
-    box('pedolina', '#2b82c4', px, 1.15, pz + 0.72, 0.68, 0.1, 1.85, { rx: 0.45, bleed: '#1c5a8c' });
-    for (const dx of [-0.32, 0.32]) cyl('pedolina', '#d8e0e6', px + dx, 0.92, pz + 0.12, 0.04, 1.1, { solid: true });
-    blk(px, 0.95, pz + 0.3, 1.35, 0.9, 2.1, { wall: true });      // (no room for a bird between seat and slide)
+    b.push(mat4(26, -0.1, 32, -1.3));
+    add(things.PEDALO, 'pedolina', '#ffffff', mat4(0, 0, 0), { edge: 40 }); skip(6);
+    for (const x of [-0.74, 0.74]) blk(x, 0.24, 0.09, 0.54, 0.48, 3.62, { wall: false, orb: 'pedolina' });      // the floats and the deck: for standing on
+    blk(0, 0.3, -0.38, 1.6, 0.48, 2.54, { wall: false, orb: 'pedolina' });
+    blk(0, 0.95, 0.1, 1.5, 0.84, 1.72, { wall: true });      // (no room for a bird among the seats and the pedals, nor under the slide)
+    blk(0, 1.3, -1.0, 0.72, 1.56, 0.2, { wall: true }); blk(0, 1.05, -1.74, 0.66, 0.3, 1.9, { wall: true, rx: -0.64 }); blk(0, 0.86, -1.4, 0.66, 0.66, 0.8, { wall: true });
+    b.pop();
   }
 
   // ==================== 7. HARBOUR, PIER, BOATS & LIGHTHOUSE ====================
@@ -528,10 +529,15 @@ export function buildNeumWorld(scene) {
   {
     const kx = -55.2, kz = 14, ky = 2.6;
     cyl('props', '#343a40', kx, ky + 0.32, kz, 0.22, 0.64, { solid: true, wall: false, orb: 'konopac' });
-    for (let r = 0; r < 4; r++) {
-      add(TORUS, 'konopac', '#caa464', mat4(kx, ky + 0.12 + r * 0.11, kz, 0, Math.PI / 2, 0, [0.34 + (r === 0 ? 0.18 : 0), 0.34 + (r === 0 ? 0.18 : 0), 0.36]), { bleed: '#9c7a40', hull: true, solid: true, wall: false, orb: 'konopac' });
-    }
-    add(TORUS, 'konopac', '#caa464', mat4(kx - 0.85, ky + 0.10, kz + 0.45, 0, Math.PI / 2, 0, [0.45, 0.45, 0.32]), { bleed: '#9c7a40', hull: true, solid: true, wall: false, orb: 'konopac' });
+    // a coil of two flat layers beside the bollard, the rope led from it twice round the bollard, its end lying on the quay
+    const r = 0.045, cx = kx - 0.95, cz = kz + 0.55, pts = [], t0 = Math.atan2(0.55, -0.95) + 0.6;
+    for (let i = 0; i <= 54; i++) { const t = i / 54, a = t * 9 * Math.PI, q = 0.09 + 0.4 * t; pts.push([cx + Math.cos(a) * q, ky + r, cz + Math.sin(a) * q]); }
+    for (let i = 1; i <= 30; i++) { const t = i / 30, a = (9 + t * 5) * Math.PI, q = 0.44 - 0.2 * t; pts.push([cx + Math.cos(a) * q, ky + r * 2.8, cz + Math.sin(a) * q]); }
+    pts.push([cx + 0.5, ky + r * 2.2, cz - 0.12], [cx + 0.62, ky + r * 1.2, cz - 0.3]);
+    for (let i = 0; i <= 36; i++) { const t = i / 36, a = t0 + t * 4.5 * Math.PI; pts.push([kx + Math.cos(a) * 0.268, ky + 0.07 + 0.2 * t, kz + Math.sin(a) * 0.268]); }
+    { const a = t0 + 4.5 * Math.PI, tx = -Math.sin(a), tz = Math.cos(a), nx = Math.cos(a), nz = Math.sin(a); for (const [f, n, y] of [[0.3, 0.02, 0.16], [0.7, 0.1, r], [1.1, -0.1, r], [1.45, 0.06, r]]) pts.push([kx + nx * (0.268 + n) + tx * f, ky + y, kz + nz * (0.268 + n) + tz * f]); }
+    add(things.rope(pts, r), 'konopac', '#ffffff', mat4(0, 0, 0), { ink: false, hull: true }); skip(4);
+    b.block(CYL, mat4(cx, ky + 0.09, cz, 0, 0, 0, [0.54, 0.18, 0.54]), { wall: false, orb: 'konopac', tag: 'konopac' });
     b.block(CYL, mat4(kx, ky + 0.265, kz, 0, 0, 0, [0.4, 0.53, 0.4]), { orb: 'konopac' });      // (no hole between post and coil)
   }
 
@@ -545,21 +551,19 @@ export function buildNeumWorld(scene) {
   // Motor yacht ('jahta')
   {
     const yx = -47, yz = 24;
-    box('jahta', '#faf8f2', yx, 0.65, yz, 3.2, 1.3, 8.8, { bleed: '#d6d2c8', solid: true });
-    cone('jahta', '#faf8f2', yx, 0.65, yz + 5.6, 1.6, 2.5, { rx: Math.PI / 2 });
-    box('jahta', '#1e5494', yx, 0.72, yz + 0.2, 3.28, 0.22, 8.6, { noOutline: true, solid: false });
-    box('jahta', '#f4f0e8', yx, 1.72, yz - 0.8, 2.4, 1.05, 4.4, { bleed: '#ccc8bc', wall: false, orb: 'jahta' });
-    box('jahta', '#2b4a6a', yx, 1.82, yz + 1.42, 2.15, 0.58, 0.14, { rx: -0.25, solid: false });
-    box('jahta', '#e4d4b4', yx, 1.34, yz + 2.8, 2.4, 0.08, 2.4, { solid: false });
+    add(things.hull({ len: 11.3, beam: 3.3, depth: 1.55, full: 0.42, stern: 0.9, sheer: 0.28, col: '#faf8f2', low: '#d0ccc0', strake: '#1e5494', deck: '#e4d4b4' }), 'jahta', '#ffffff', mat4(yx, -0.22, yz + 1.25), { edge: 40 });
+    add(things.YACHT_TOP, 'jahta', '#ffffff', mat4(yx, 1.33, yz), { edge: 40 }); skip(4);
+    blk(yx, 0.65, yz, 3.2, 1.3, 8.8, { wall: true }); b.block(CONE, mat4(yx, 0.65, yz + 5.6, 0, Math.PI / 2, 0, [1.6, 2.5, 1.6]), { wall: true, tag: 'jahta' });
+    blk(yx, 1.83, yz - 0.7, 2.4, 1.0, 4.6, { wall: false, orb: 'jahta' }); blk(yx, 2.53, yz - 1.6, 2.0, 0.4, 2.2, { wall: false, orb: 'jahta' }); blk(yx, 3.1, yz - 2.55, 2.0, 0.75, 0.4, { wall: true });
   }
 
   // Wooden excursion boat ('brod')
   {
     const bx = -72, bz = 18;
-    box('brod', '#8c5a34', bx, 0.62, bz, 3.6, 1.25, 9.6, { bleed: '#623c20', solid: true });
-    cone('brod', '#8c5a34', bx, 0.62, bz + 6.0, 1.8, 2.6, { rx: Math.PI / 2, solid: true });
+    add(things.hull({ len: 12.1, beam: 3.7, depth: 1.62, full: 0.6, stern: 0.87, sheer: 0.3, col: '#8c5a34', low: '#623c20', strake: '#c44032', deck: '#b98a54' }), 'brod', '#ffffff', mat4(bx, -0.36, bz + 1.25), { edge: 40 }); skip(1);
+    blk(bx, 0.62, bz, 3.6, 1.25, 9.6, { wall: true }); b.block(CONE, mat4(bx, 0.62, bz + 6.0, 0, Math.PI / 2, 0, [1.8, 2.6, 1.8]), { wall: true, tag: 'brod' });
     box('brod', '#faf4e6', bx, 1.32, bz, 3.2, 0.16, 8.8, { wall: false, orb: 'brod' });
-    box('brod', '#c44032', bx, 0.88, bz, 3.68, 0.24, 9.5, { noOutline: true, solid: false });
+    skip(1);      // (its red strake is painted on the hull now)
     for (const dx of [-1.45, 1.45]) for (const dz of [-3.2, 0.2, 3.6]) cyl('brod', '#faf4e6', bx + dx, 2.62, bz + dz, 0.06, 2.54, { solid: true });
     box('brod', '#2b6ea8', bx, 3.92, bz + 0.2, 3.3, 0.14, 7.6, { bleed: '#1c4d78', wall: false, orb: 'brod' });
     add(TORUS, 'brod', '#6e4626', mat4(bx + 0.5, 2.3, bz + 2.5, 0, 0, 0, [0.34, 0.34, 0.26]), { hull: true });
@@ -582,8 +586,8 @@ export function buildNeumWorld(scene) {
       const m = new THREE.Mesh(paintGeo(geo, { col, bleed: bleed || '#d4d0c4', seed: [cx, 4.0, cz], radius: 6, delay: 0, dur: 2, hatch: 0.15 }), washMat('jedro'));
       m.position.set(x, y, z); m.scale.set(sx, sy, sz); addHull(m, 1.2); g.add(m); return m;
     };
-    const hull = HP(BOX, hullCol, 0, 0.42, 0, 2.0, 0.84, 5.8, '#c8c4b8');
-    const bow = HP(CONE, hullCol, 0, 0.42, 3.85, 1.0, 2.1, 0.42, '#c8c4b8'); bow.rotation.x = Math.PI / 2;
+    const hull = HP(things.hull({ len: 7.8, beam: 2.1, depth: 0.93, full: 0.45, stern: 0.88, sheer: 0.22, col: hullCol, low: '#c8c4b8', strake: '#2b6cb0', deck: '#b8864e' }), hullCol, 0, -0.05, 1.0, 1, 1, 1, '#c8c4b8');
+    HP(things.SAIL_CABIN, '#fbf9f3', 0, 0.93, 1.45, 1, 1, 1, '#cfcabd');
     const deck = HP(BOX, '#b8864e', 0, 0.88, -0.2, 1.75, 0.1, 4.8, '#8a6034');
     const mast = HP(CYL, '#d8d4ca', 0, 4.2, 0.4, 0.08, 7.2, 0.08, '#a8a498'), boom = HP(CYL, '#d8d4ca', 0, 1.75, -1.2, 0.06, 3.2, 0.06, '#a8a498'); boom.rotation.x = Math.PI / 2;
     if (orbit.speed > 0) HP(BOX, '#b8864e', -0.56, 1.1, -1.66, 0.52, 0.34, 0.4, '#8a6034');      // (the sailor's bench)
@@ -603,7 +607,7 @@ export function buildNeumWorld(scene) {
     const jib = SP(jibGeo, '#f4f0e4', 0, 0, 0, 1, 1, 1, '#d2ccbc');
     // solid as drawn: a bird can sit on the deck, under the sails (all of it goes when the boat sails off)
     g.updateMatrixWorld(true);
-    const [col, ...rest] = [deck, hull, main, jib, bow, mast, boom].map((m) => b.block(m.geometry, m.matrixWorld, { wall: m !== deck && m !== hull, orb: 'jedrilica' }));
+    const [col, ...rest] = [deck, hull, main, jib, mast, boom].map((m) => b.block(m.geometry, m.matrixWorld, { wall: m !== deck && m !== hull, orb: 'jedrilica' }));
     sailboats.push({ g, home: V(cx, 0.12, cz), ry, orbit, collider: col, active: false }, ...rest.map((collider) => ({ collider, active: false })));
   }
   buildSailboat(-32, 46, 0.65, '#faf8f2', { cx: -24, cz: 54, rx: 14, rz: 10, speed: 0.18 });
@@ -704,31 +708,26 @@ export function buildNeumWorld(scene) {
       blk(tx, ry + 0.49, tz, 1.5, 0.6, 1.1, { wall: true }); b.block(CYL, mat4(tx, ry + 0.34, tz, 0, 0, 0, [0.8, 0.4, 1.18]), { wall: true });      // (no way in under the table and its two chairs; round, so that there is no corner to get caught in)
     }
     const ty = ry + 0.96;
-    for (const [tx, tz] of [[-33.5, -1.5], [-32.98, -1.86], [-36.5, -1.6], [-29.8, -1.6]]) {
-      cyl('tanjir', '#faf8f2', tx, ty + 0.02, tz, 0.22, 0.04, { bleed: '#d2cec4', solid: true, wall: false, orb: 'tanjir' });
-      add(TORUS, 'tanjir', '#2b6cb0', mat4(tx, ty + 0.045, tz, 0, Math.PI / 2, 0, [0.17, 0.17, 0.07]), { bleed: '#1d4c80', noOutline: true, solid: false });
+    for (const [tx, tz, sx, sz] of [[-33.5, -1.5, 1, 1], [-32.98, -1.86, 1, 1], [-36.5, -1.6, 1.5, 1.25], [-29.8, -1.6, 1, 1]]) {      // (the squid lie on a serving dish)
+      add(things.PLATE, 'tanjir', '#ffffff', mat4(tx, ty + 0.002, tz, 0, 0, 0, [sx, 1, sz]), { edge: 40, jitter: 0.004 }); skip(1);
+      b.block(CYL, mat4(tx, ty + 0.025, tz, 0, 0, 0, [0.21 * sx, 0.05, 0.21 * sz]), { wall: false, orb: 'tanjir', tag: 'tanjir' });
     }
     for (const [dx, dz] of [[0, 0], [0.13, -0.27], [-0.17, -0.2]]) {      // (on the corner of the table, with water in them)
       add(GLASS, 'casa', '#e2f5fa', mat4(-32.62 + dx, ty - 0.03, -1.2 + dz), { bleed: '#8cc6dc', hull: true, noOutline: true, solid: true }); cyl('casa', '#7cc4e0', -32.62 + dx, ty + 0.07, -1.2 + dz, 0.062, 0.13, { bleed: '#3f94bc', noOutline: true });
     }
-    cyl('limunada', '#f4dc48', -34.2, ty + 0.20, -4.2, 0.14, 0.38, { bleed: '#d2b420', solid: true, wall: false, orb: 'limunada' });
-    cyl('limunada', '#f4dc48', -33.82, ty + 0.12, -4.05, 0.065, 0.22, { bleed: '#d2b420', solid: true });
-    cyl('limunada', '#f8e664', -34.55, ty + 0.12, -4.3, 0.065, 0.22, { solid: true });
+    add(things.JUG, 'limunada', '#ffffff', mat4(-34.2, ty + 0.004, -4.2, 0.25), { edge: 40, jitter: 0.005 });
+    b.block(CYL, mat4(-34.2, ty + 0.2, -4.2, 0, 0, 0, [0.15, 0.41, 0.15]), { wall: false, orb: 'limunada', tag: 'limunada' });
+    for (const [gx, gz, ry] of [[-33.82, -4.05, 0.5], [-34.55, -4.3, 2.4]]) { add(things.LEMONADE, 'limunada', '#ffffff', mat4(gx, ty + 0.004, gz, ry), { edge: 40, jitter: 0.004 }); b.block(CYL, mat4(gx, ty + 0.12, gz, 0, 0, 0, [0.07, 0.24, 0.07]), { wall: true }); }
     blk(-34.19, ty + 0.12, -4.17, 0.73, 0.22, 0.13, { wall: true, ry: -0.33 });      // (no squeezing in between the pitcher and its glasses)
     for (const [dx, dz, a, x2, z2, a2] of [[-0.2, 0.02, 0.35, -0.34, 0.36, 0.2], [0.14, -0.06, 0.95, 0.02, 0.4, 1.3], [-0.06, -0.27, 0.62, 0.36, 0.3, 2.3]]) {      // (three slices that stand, three small ones that lie before them)
       add(SLICE, 'lubenica', '#ffffff', mat4(-29.8 + dx, ty + 0.02, -1.6 + dz, a, -0.14, 0, [0.36, 0.36, 0.36]), { ink: false, hull: true, solid: true, wall: false, orb: 'lubenica' });
       add(SLICE, 'lubenica', '#ffffff', mat4(-29.8 + x2, ty + 0.05, -1.6 + z2, a2, -Math.PI / 2, 0, [0.2, 0.2, 0.2]).multiply(mat4(0, -0.5, 0)), { ink: false, hull: true });
     }
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      add(TORUS, 'lignje', '#e4b868', mat4(-36.5 + Math.cos(a) * 0.14, ty + 0.07, -1.6 + Math.sin(a) * 0.12, 0, Math.PI / 2, 0, [0.08, 0.08, 0.08]), { bleed: '#b8863c', hull: true });
-    }
-    sph('lignje', '#f4dc44', -36.32, ty + 0.09, -1.46, 0.09, 0.05, 0.07);
+    add(things.CALAMARI, 'lignje', '#ffffff', mat4(-36.5, ty + 0.018, -1.6, 0.3, 0, 0, [1.15, 1.15, 1.15]), { ink: false, hull: true }); skip(5);
     blk(-36.5, ty + 0.06, -1.6, 0.56, 0.18, 0.5, { wall: true });
     blk(-30.5, ty + 0.11, -3.96, 0.8, 0.26, 0.36, { wall: true }); blk(-33.2, ty + 0.11, -1.16, 0.8, 0.26, 0.36, { wall: true });      // squid and the diners' arms: not for sitting on
-    cyl('salata', '#f2ece0', -30.5, ty + 0.09, -4.4, 0.25, 0.16, { bleed: '#c8c0ae', solid: true, wall: false, orb: 'salata' });
-    sph('salata', '#56a646', -30.5, ty + 0.18, -4.4, 0.22, 0.10, 0.22, { bleed: '#387a2c', solid: true, wall: false, orb: 'salata' });
-    for (const [dx, dz] of [[-0.08, 0.06], [0.09, -0.05], [0.02, 0.09]]) sph('salata', '#de3c32', -30.5 + dx, ty + 0.23, -4.4 + dz, 0.055, 0.05, 0.055, { solid: true, wall: false, orb: 'salata' });
+    add(things.SALAD, 'salata', '#ffffff', mat4(-30.5, ty + 0.004, -4.4, 0, 0, 0, [1.15, 1.15, 1.15]), { ink: false, hull: true }); skip(4);
+    b.block(CYL, mat4(-30.5, ty + 0.13, -4.4, 0, 0, 0, [0.3, 0.26, 0.3]), { wall: false, orb: 'salata', tag: 'salata' });
   }
 
   // Postcard rack ('razglednica')
@@ -817,7 +816,7 @@ export function buildNeumWorld(scene) {
     sph('smokva', '#5a9a48', fx - 1.1, fy + 3.2, fz + 0.9, 1.7, 1.3, 1.6, { noOutline: true, solid: true, wall: false, orb: 'smokva' });
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * Math.PI * 2;
-      sph('smokva', '#6a2e6c', fx + Math.cos(a) * 2.6, fy + 2.8 + (k % 2) * 0.7, fz + Math.sin(a) * 2.42, 0.20, 0.26, 0.20, { bleed: '#441a46' });
+      add(things.FIG, 'smokva', '#ffffff', mat4(fx + Math.cos(a) * 2.7, fy + 2.4 + (k % 2) * 0.75, fz + Math.sin(a) * 2.52, a, 0, 0, [0.56, 0.56, 0.56]), { edge: 40 });
     }
   }
 
@@ -833,11 +832,8 @@ export function buildNeumWorld(scene) {
 
   for (let i = 0; i < 8; i++) {
     const lx = 8 + i * 1.85, lz = -35.5 + (i % 2) * 1.4, ly = neumGroundY(lx, lz);
-    sph('lavanda', '#6a8a5e', lx, ly + 0.35, lz, 0.72, 0.42, 0.68, { bleed: '#4a6840', solid: true });
-    for (let k = 0; k < 5; k++) {
-      const a = (k / 5) * Math.PI * 2;
-      cyl('lavanda', '#8a58c2', lx + Math.cos(a) * 0.36, ly + 0.76, lz + Math.sin(a) * 0.34, 0.08, 0.55, { bleed: '#66389c', solid: true, hex: true, hull: k % 2 === 0 });
-    }
+    add(things.LAVENDER, 'lavanda', '#ffffff', mat4(lx, ly + 0.02, lz, i * 1.7, 0, 0, [1.12, 1.05, 1.12]), { ink: false, hull: true, inkFade: true }); skip(5);
+    b.block(SPH, mat4(lx, ly + 0.35, lz, 0, 0, 0, [0.72, 0.42, 0.68]), { wall: true, tag: 'lavanda' }); b.block(CYL, mat4(lx, ly + 0.7, lz, 0, 0, 0, [0.6, 0.6, 0.6]), { wall: true, tag: 'lavanda' });
   }
 
   {
@@ -874,7 +870,7 @@ export function buildNeumWorld(scene) {
     { kind: 'neuNap', tag: 'spavati', x: 8.5, y: neumGroundY(8.5, 13.6) + 0.18, z: 13.6, ry: 0.15, trunks: true, top: '#e2b290', bottom: '#2b8a78', sport: true },
     { kind: 'neuRead', tag: 'citati', x: -11.0, y: neumGroundY(-11, 12.6) + 0.12, z: 12.6, ry: 0.2, woman: true, scarfChoice: 'no', top: '#f2c248', bottom: '#2e689c', sport: true, bookTag: 'knjiga', sunHatTag: 'sesir' },
     { kind: 'neuFan', tag: 'vruce', x: 16.2, y: neumGroundY(16.2, 11.4) + 0.08, z: 11.4, ry: 0.3, top: '#faf6ec', bottom: '#4a7ca8', sport: true },
-    { kind: 'neuSnorkel', tag: 'roniti', x: 42, y: -0.08, z: 29, ry: 0.8, trunks: true, top: '#d8a482', bottom: '#2460a2', sport: true, maskTag: 'maska', finTag: 'peraje', orbit: { cx: 43, cz: 30, rx: 3.2, rz: 2.2, speed: 0.24 } },
+    { kind: 'neuSnorkel', tag: 'roniti', x: 42, y: -0.08, z: 29, ry: 0.8, trunks: true, top: '#d8a482', bottom: '#2460a2', sport: true, maskTag: 'maska', finTag: 'peraje', fin: things.FLIPPER, orbit: { cx: 43, cz: 30, rx: 3.2, rz: 2.2, speed: 0.24 } },
     { kind: 'neuLifeguard', tag: 'spasilac', x: 28, y: neumGroundY(28, 9.5) + 2.82, z: 9.5, ry: 0.1, top: '#e24034', bottom: '#1e3c68', sport: true },
     { kind: 'neuVolley', tag: 'skakati', x: 22.2, y: neumGroundY(22.2, 16) + 0.08, z: 16, ry: Math.PI / 2, jump: true, top: '#f2b828', bottom: '#264a78', sport: true },
     { kind: 'neuVolley', tag: 'odbojka', x: 25.8, y: neumGroundY(25.8, 16) + 0.08, z: 16, ry: -Math.PI / 2, woman: true, scarfChoice: 'no', top: '#2ca49c', bottom: '#264a78', sport: true },
@@ -1048,6 +1044,26 @@ export function buildNeumWorld(scene) {
     add(new THREE.SphereGeometry(1, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2), 'nar', '#d2343a', m, { bleed: '#961c26', ...line, wall: true }); add(tinted(l), 'nar', '#ffffff', m, flat);
   }
 
+  // tanjir: the fork and the knife beside each plate stay a drawing; limunada: a lemon and half a lemon before the jug
+  {
+    const ty = PROM_Y + 0.96;
+    for (const [tx, tz] of [[-33.5, -1.5], [-32.98, -1.86]]) { add(small.FORK, 'props', '#dfe3e6', mat4(tx - 0.2, ty + 0.007, tz + 0.21, 0.75, 0, 0, [0.045, 0.008, 0.2]), { jitter: 0.003 }); add(small.KNIFE, 'props', '#dfe3e6', mat4(tx + 0.2, ty + 0.007, tz - 0.21, 0.75, 0, 0, [0.035, 0.008, 0.21]), { jitter: 0.003 }); }
+    add(things.LEMONS, 'limunada', '#ffffff', mat4(-34.12, ty + 0.004, -3.86, 0.2, 0, 0, [1.15, 1.15, 1.15]), { edge: 40, jitter: 0.004 }); blk(-34.12, ty + 0.06, -3.86, 0.34, 0.12, 0.16, { wall: true });
+  }
+
+  // smokva: broad lobed leaves all over the crown towards the one who looks, and one fig cut open
+  {
+    const l = [], fx = 34, fz = -26, y0 = neumGroundY(fx, fz) + 3.6, n = new THREE.Vector3(), t = new THREE.Vector3(), x = new THREE.Vector3(), look = V(4.5, 1.9, 11.9).normalize();
+    for (let i = 0; i < 90; i++) {
+      const h = 1 - (i + 0.5) / 45, a = i * 2.39996, r = Math.sqrt(1 - h * h); n.set(Math.cos(a) * r, h, Math.sin(a) * r); if (n.dot(look) < 0.05 || i % 3 === 2) continue;
+      t.set(0, -1, 0).addScaledVector(n, n.y).normalize(); if (!(t.lengthSq() > 0.5)) t.set(1, 0, 0); x.crossVectors(n, t);      // (the leaf lies on the crown, its tip hanging down)
+      const m = new THREE.Matrix4().makeBasis(x, n, t).setPosition(fx + n.x * 2.84, y0 + n.y * 2.04, fz + n.z * 2.64).multiply(mat4(0, 0, 0, (i % 5 - 2) * 0.25, 0, 0, [0.95, 0.95, 0.95]));
+      l.push([things.FIGLEAF.clone().applyMatrix4(m)]);
+    }
+    add(mergeGeometries(l.map(([g]) => g)), 'smokva', '#ffffff', new THREE.Matrix4(), { edge: 40, jitter: 0.012, inkFade: true });
+    add(things.FIGHALF, 'smokva', '#ffffff', mat4(fx + 1.15, y0 - 1.05, fz + 2.72, 0.36, -0.12, 0, [1.05, 1.05, 1.05]), line);
+  }
+
   // ulica: the houses along the lane, each a little higher than the one before
   [['#f3cf8d', '#c99b52', '#3f7f86'], ['#eeb29c', '#c07a62', '#4d7d4a'], ['#b5d2e2', '#7ea3b8', '#a5583a']].forEach(([col, low, shut], i) => {
     const x = -22.85, z = -14.9 - i * 4.15, y = neumGroundY(-18, z) + 0.2, top = y + 4.1 + (i % 2) * 0.7, on = (c, dy, dz, h, w, d = 0.1, bl) => box('ulica', c, x + 2 + d / 2 - 0.03, y + dy, z + dz, d, h, w, { bleed: bl, solid: false });
@@ -1082,13 +1098,20 @@ export function buildNeumWorld(scene) {
   set('odbojka', { view: seen([20, 7.4, 27.8], [21.5, 6.8, 26.8], [24, 2.0, 16]) });
   set('suncati', { shot: 'wide', wideView: seen([-22.4, 4.2, 18.9], [-22.4, 4.2, 18.4], [-22.2, 2.3, 9.6]) });      // (from the shore: the two on their loungers, the parasol between them)
   set('lezaljka', { view: seen([0.7, 4.3, 13.8], [-0.2, 3.8, 13.1], [-3.4, 1.75, 10.3]) });      // (one of them, whole)
-  set('roniti', { view: seen([37.6, 3.2, 35], [39.8, 3.0, 36.4], [42.4, 0.1, 29.6]) });
   set('bova', { view: seen([-15.8, 2.6, 41.6], [-15, 2.4, 41], [-8.4, 0.4, 37.2]) });      // (along their line)
   set('delfin', { view: seen([-12, 3.9, 45.8], [-10.8, 3.5, 47.2], [-9.8, 1.1, 57]) });
   set('sljunak', { at: V(15.3, 3.4, 17.3), near: { p: [15.3, 1.3, 17.3], r: 4.8 }, view: seen([14.2, 4.6, 22.6], [15, 3.6, 21.2], [15.3, 0.8, 17.4]) });
   set('maslina', { view: seen([-29.6, 13.8, -23], [-30.6, 12.8, -24.8], [-36, 9.8, -34]) });
   set('razglednica', { view: seen([-13.6, 5.0, 1.5], [-13.2, 4.8, 0.7], [-16, 3.85, -1.5]) });
   set('nar', { view: seen([-20.8, 11.4, -25.8], [-21.6, 10.8, -27], [-25, 8.9, -34]) });
+  set('dusek', { view: seen([-16.7, 3.0, 29.3], [-15.7, 2.9, 29.4], [-16, 0.2, 26]) });      // (these two are small: from nearer by)
+  set('skoljka', { view: seen([37.0, 1.5, 23.1], [37.7, 1.45, 23.3], [38, 0.28, 21.55]) });
+  set('vruce', { view: seen([18.3, 3.5, 14.5], [17.5, 3.4, 15.0], [16.2, 2.55, 11.4]) });
+  set('roniti', { view: seen([39.4, 2.5, 33.0], [40.6, 2.4, 33.8], [42.3, 0.1, 29.7]) });
+  set('spasilac', { view: seen([31.9, 6.9, 13.6], [31.0, 6.8, 14.2], [28, 5.75, 9.6]) });      // (the man himself, from before him; the tower round him)
+  set('limunada', { view: seen([-34.75, 4.5, -2.45], [-34.0, 4.4, -2.4], [-34.18, 3.74, -4.12]) });      // (these three stand on a table: seen from as near as a guest sits)
+  set('lignje', { view: seen([-36.95, 4.45, -0.05], [-36.3, 4.35, 0.0], [-36.5, 3.62, -1.6]) });
+  set('salata', { view: seen([-29.75, 4.45, -2.75], [-29.2, 4.35, -3.1], [-30.5, 3.7, -4.4]) });
   set('lubenica', { at: V(-30.35, 4.9, -2.0), view: seen([-27.9, 4.7, 0.9], [-28.3, 4.35, 0.2], [-29.75, 3.72, -1.6]) });      // (the bird behind the slices, not on them)
 
   // Register paint sources for every orb tag & sky/sun

@@ -614,9 +614,9 @@ export function createPeople(scene, world, R) {
       BP.weld(bk, part(G.box, '#f6f1e4', -0.11, 0, 0, [0.2, 0.26, 0.02], [0, 0.22, 0], '#dcd4c0'), part(G.box, '#f6f1e4', 0.11, 0, 0, [0.2, 0.26, 0.02], [0, -0.22, 0], '#dcd4c0'), part(G.box, o.bookCol || '#2b78a8', 0, 0, -0.014, [0.42, 0.28, 0.012], undefined, '#1b5478'));
     }
     if (o.kind === 'neuFan') {
-      const fn = p.fan = grp(arms[1].el, 0, -0.32, 0.06);
-      const blade = P(G.disc, '#e8684a', fn, 0, 0, 0, '#b84830'); blade.scale.set(0.18, 0.14, 0.015);
-      rod(P, fn, [0, -0.12, 0], [0, 0.02, 0], 0.012, '#7a5430');
+      const fn = p.fan = grp(arms[1].el, 0, -0.32, 0.06); fn.rotation.x = 1.8;      // (upright before his face, however the forearm lies) an open folding fan, its sticks showing on both sides of the paper; and the sweat runs off him
+      P.weld(fn, part(small.FAN, '#e8684a', 0, 0.13, 0, [0.4, 0.012, 0.26], [Math.PI / 2, 0, 0], '#b84830'), [-2, -1, 0, 1, 2].map((i) => part(G.box, '#fbe9c8', Math.sin(i * 0.4) * 0.125, 0.005 + Math.cos(i * 0.4) * 0.125, 0, [0.012, 0.25, 0.022], [0, 0, -i * 0.4], '#c9a66c')), part(G.rod, '#7a5430', 0, -0.03, 0, [0.014, 0.1, 0.014]));
+      P.weld(head, [[0.17, 0.08, 0.06], [0.21, -0.03, 0.0], [-0.17, 0.04, 0.07], [-0.2, -0.08, 0.02], [0.09, 0.19, 0.04]].map(([x, y, z]) => part(G.ball, '#6fc3ee', x, y, z, [0.024, 0.042, 0.024], undefined, '#2f8fc4')));
     }
     if (o.kind === 'neuSnorkel') {
       root.rotation.order = 'YXZ';
@@ -624,10 +624,11 @@ export function createPeople(scene, world, R) {
       hips.position.set(0, 0.45, 0);
       const MP = o.maskTag ? painter(o.maskTag, pos, undefined, false, o.maskAt) : P;
       const mk = MP(G.box, '#2b86c4', head, 0, 0.02, 0.135, '#1c5e8c'); mk.scale.set(0.19, 0.095, 0.05);
-      rod(MP, head, [0.12, 0.02, 0.10], [0.16, 0.36, -0.04], 0.016, '#f2b82a');
+      rod(MP, head, [0.04, -0.07, 0.13], [0.12, -0.03, 0.09], 0.016, '#f2b82a'); rod(MP, head, [0.12, -0.03, 0.09], [0.135, 0.05, -0.33], 0.016, '#f2b82a');      // (the snorkel: from the mouth round the cheek and up out of the water)
       const FP = o.finTag ? painter(o.finTag, pos, undefined, false, o.finAt) : P;
       for (const l of legs) {
-        const fin = FP(G.box, '#f2b82a', l.knee, 0, -0.50, 0.14, '#c48d18'); fin.scale.set(0.15, 0.03, 0.44);
+        if (o.fin) { const fin = FP(o.fin, '#f2b82a', l.knee, 0, -0.63, -0.06, '#c48d18'); fin.rotation.x = Math.PI / 2 + 0.4; fin.scale.setScalar(0.8); }      // (the town's own drawing of a fin: its blade trails behind the foot and breaks the water)
+        else { const fin = FP(G.box, '#f2b82a', l.knee, 0, -0.50, 0.14, '#c48d18'); fin.scale.set(0.15, 0.03, 0.44); }
       }
       if (o.orbit) p.orbit = o.orbit;
     }
