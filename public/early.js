@@ -19,8 +19,10 @@ if (/[?&]map=[^&]/.test(location.search)) document.documentElement.classList.add
 // The page's own script, or a file it cannot do without, did not come: a weak line, or a page from before a new version. For all
 // the other files src/boot.js sees to that, but here it is missing itself. As there: the page is loaded again once, and after
 // that the button says so and tries again.
+// Only the game's own files count. The site around it may put a script of its own into the page (Cloudflare's visit counter on
+// easybosnian is a module too), and many a browser blocks that one: the game loaded itself again and again there.
 addEventListener('error', (e) => {
-  if (e.target.tagName !== 'SCRIPT' || e.target.type !== 'module') return;
+  if (e.target.tagName !== 'SCRIPT' || e.target.type !== 'module' || !e.target.src.startsWith(new URL('.', location.href).href)) return;
   let again = true; try { again = sessionStorage.getItem('slavuj-reloaded') === '1'; sessionStorage.setItem('slavuj-reloaded', '1'); } catch (e) {}
   if (!again) { location.reload(); return; }
   const say = () => {
