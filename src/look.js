@@ -27,7 +27,7 @@ export function createDraw(renderer) {
     resize(w, h) {
       if (look.style !== 'pixel') return;
       const lw = Math.max(1, Math.round(w / PIX)), lh = Math.max(1, Math.round(h / PIX));
-      rt.setSize(lw, lh); setResolution(lw * 1.15, lh * 1.15, 1);      // (outlines come out about one and a half of its pixels wide: thinner ones break up)
+      rt.setSize(lw, lh); setResolution(w, h, 1, PIX);      // (outlines come out one to two of its pixels wide: thinner ones break up)
     },
   };
 }

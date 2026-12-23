@@ -44,7 +44,7 @@ export default townModule({
     shots: [
       { t0: 0, t1: 7, from: V(-40, 22, -6), to: V(-10, 24, -10), lookFrom: V(-24, 8, 36), lookTo: V(-24, 6, 30) },
       { t0: 7, t1: 13.4, from: V(-40, 20, -20), to: V(-44, 22, -40), lookFrom: V(-70, 10, -60), lookTo: V(-70, 10, -70) },
-      { t0: 13.4, t1: 22, from: V(-20, 12, -30), to: V(30, 14, -26), lookFrom: V(0, 1, -64), lookTo: V(56, 8, -46) },
+      { t0: 13.4, t1: 22, from: V(-20, 12, -37), to: V(30, 14, -28), lookFrom: V(0, 1, -64), lookTo: V(56, 8, -46) },
       { t0: 22, t1: 26, from: V(70, 22, -10), to: V(80, 26, 0), lookFrom: V(110, 3, 60), lookTo: V(120, 3, 90) },
     ],
     cry: 'church-bell',

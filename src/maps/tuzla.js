@@ -113,8 +113,8 @@ export default {
       { t0: 7.0, t1: 14.0, from: V(-26, 16, -24), to: V(-34, 14, 22), lookFrom: V(-46, 6, -6), lookTo: V(-24, 3, 34) },
       // 14 to 20.5 s: climax sweep over turquoise Pannonian Lakes, terraced salt waterfalls & Soni trg
       { t0: 14.0, t1: 20.5, from: V(-30, 12, 48), to: V(22, 15, 44), lookFrom: V(-6, 2, 34), lookTo: V(4, 5, -6) },
-      // 20.5 to 26 s: sweeping past the University, sevdah music pavilion & pulling wide over Tuzla
-      { t0: 20.5, t1: 26.0, from: V(58, 16, 22), to: V(28, 26, -42), lookFrom: V(42, 6, 4), lookTo: V(-8, 4, 20) },
+      // 20.5 to 26 s: the University and the sevdah music pavilion, then back over the lakes until all of Tuzla lies in the picture
+      { t0: 20.5, t1: 26.0, from: V(56, 14, 28), to: V(14, 26, 74), lookFrom: V(42, 5, 2), lookTo: V(0, 5, -8) },
     ],
     climax(ctx) {
       sparkles?.show();

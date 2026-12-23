@@ -47,6 +47,7 @@ export default {
     smooth: 6, diveFovBoost: 12 },
   bird: { scale: 0.5, blue: '#2466e8', blueDark: '#1a4fc0', yellow: '#ffc61a' },
   orb: { hoverHeight: 2, size: 0.5 },   // how high an orb floats above its object, and how big it is
+  guide: { near: 70 },   // the edge arrow to the nearest orb shows only while no orb is in view within this many metres
   cutscene: {
     closeDuration: 8.6,    // seconds, when one object is coloured
     wideDuration: 9.5,    // seconds, when colour spreads over many objects (close look first, then wide)

@@ -1,8 +1,11 @@
 // Travnik (summer): 3D storybook world built to Mostar/Sarajevo/Jajce standards.
 // North is -z (Stari Grad Travnik & Mount Vlašić), South is +z (Lašva River valley), Plava voda spring at (0, 0).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, PAT, tag, rng, shared, paintGeo, washMat, addHull } from '../paper.js';
+import * as small from './small.js';
 import S from '../settings.js';
+import { beast, jointed, moving } from '../fauna.js';
 
 export const TOWN_Y = 4.0;
 export const PLAVA_WATER_Y = 1.6;
@@ -24,12 +27,55 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(1, 1, 1, 8);
 const CYL12 = new THREE.CylinderGeometry(1, 1, 1, 12);
 const CYL16 = new THREE.CylinderGeometry(1, 1, 1, 16);
-const CONE4 = new THREE.ConeGeometry(1, 1, 4);
 const CONE8 = new THREE.ConeGeometry(1, 1, 8);
 const ICO = new THREE.IcosahedronGeometry(1, 1);
+const PUFF = new THREE.SphereGeometry(1, 8, 5);      // (a cloud is made of these)
 const DODE = new THREE.DodecahedronGeometry(1, 0);
 const SPHERE = new THREE.SphereGeometry(1, 10, 8);
+const SPOT = new THREE.OctahedronGeometry(1, 0);
+const PANE = new THREE.PlaneGeometry(1, 1);
 const HEMI = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2);
+const HORN = new THREE.TorusGeometry(1, 0.2, 5, 9, Math.PI * 1.25);
+// a hill of radius 1 and height 1: a soft top and slopes that run out into the meadow, a little uneven
+const HILL = (() => {
+  const N = 20, g = new THREE.LatheGeometry([1, 0.84, 0.67, 0.5, 0.33, 0.17, 0].map((r) => new THREE.Vector2(r, Math.cos(r * Math.PI / 2) ** 1.7)), N), p = g.attributes.position, m = p.count / (N + 1);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), r = Math.hypot(x, z), k = 1 + 0.09 * r * Math.sin(2 * a + 1) + 0.05 * r * Math.sin(5 * a), up = 1 + 0.5 * r * (1 - r) * Math.sin(3 * a + 2); p.setXYZ(i, x * k, p.getY(i) * up, z * k); }
+  g.computeVertexNormals();
+  const n = g.attributes.normal, v = new THREE.Vector3(), w = new THREE.Vector3();
+  for (let j = 0; j < m; j++) { const e = N * m + j; v.fromBufferAttribute(n, j).add(w.fromBufferAttribute(n, e)).normalize(); n.setXYZ(j, v.x, v.y, v.z); n.setXYZ(e, v.x, v.y, v.z); }      // (no seam)
+  return g;
+})();
+// the rock under the fortress: a flat top of radius 1 at height 1, rough sides that get wider towards the ground
+const CRAG = (() => {
+  const N = 13, RINGS = [[1, 1], [0.8, 1.04], [0.56, 1.1], [0.3, 1.2], [0, 1.27]], p = [], up = [0, 1, 0];
+  const at = (i, j) => { const k = i % N, a = (k + (j ? 0.3 * Math.sin(k * 5 + j * 2) : 0)) / N * Math.PI * 2, r = RINGS[j][1] * (j ? 1 + 0.06 * Math.sin(k * 2.4 + j * 1.9) + 0.04 * Math.sin(k * 4.1 + j * 3.3) : 1); return [Math.cos(a) * r, RINGS[j][0] + (j && j < 4 ? 0.045 * Math.sin(k * 3 + j) : 0), Math.sin(a) * r]; };
+  for (let i = 0; i < N; i++) { p.push(...up, ...at(i + 1, 0), ...at(i, 0)); for (let j = 0; j < 4; j++) p.push(...at(i, j), ...at(i + 1, j), ...at(i, j + 1), ...at(i + 1, j), ...at(i + 1, j + 1), ...at(i, j + 1)); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g;
+})();
+const FOAM = (() => { const s = new THREE.Shape(), N = 5; s.moveTo(-0.5, 0); for (let i = 0; i < N; i++) s.quadraticCurveTo(-0.5 + (i + 0.5) / N, 0.55 + (i % 2) * 0.35, -0.5 + (i + 1) / N, i < N - 1 ? 0.12 : 0); for (let i = N - 1; i >= 0; i--) s.quadraticCurveTo(-0.5 + (i + 0.4) / N, -0.5 - (i % 3) * 0.2, -0.5 + i / N, i ? -0.1 : 0); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 3 }).rotateX(Math.PI / 2).translate(0, 0.5, 0); })();      // (a wavy band of foam across a stream)
+const DOME = new THREE.SphereGeometry(1, 7, 2, 0, Math.PI * 2, 0, Math.PI / 2);      // (a pebble of which one sees only the upper half)
+// a round thing that lies flat, never quite round: the stones on the bottom of clear water, and the water
+const round = (a, k) => 1 + 0.08 * Math.sin(2 * a + k) + 0.05 * Math.sin(3 * a + k * 2.3);
+const puddle = (n, k) => { const g = new THREE.CircleGeometry(1, n).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 1; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), f = round(Math.atan2(z, x), k); p.setXYZ(i, x * f, 0, z * f); } return g; };
+const POOL = puddle(40, 1), STONES = [0.4, 2.1, 4].map((k) => puddle(10, k));
+const tube = (pts, n, r, m = 6) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((v) => new THREE.Vector3(...v))), n, r, m);
+const lathe = (profile, n) => new THREE.LatheGeometry(profile.map((v) => new THREE.Vector2(...v)), n);
+const all = (list) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));      // several pieces of one colour as one
+const TEAPOT = all([lathe([[0, 0], [0.15, 0], [0.22, 0.09], [0.23, 0.18], [0.16, 0.3], [0.09, 0.34], [0, 0.36]], 11), new THREE.IcosahedronGeometry(0.045, 0).translate(0, 0.39, 0), tube([[0.17, 0.1, 0], [0.3, 0.16, 0], [0.38, 0.32, 0]], 4, 0.034, 5), tube([[-0.16, 0.28, 0], [-0.34, 0.27, 0], [-0.35, 0.1, 0], [-0.19, 0.08, 0]], 7, 0.024, 5)]);
+const JUG = all([lathe([[0, 0], [0.13, 0], [0.17, 0.08], [0.16, 0.24], [0.115, 0.36], [0.145, 0.46], [0, 0.44]], 11), tube([[-0.11, 0.38, 0], [-0.27, 0.36, 0], [-0.28, 0.14, 0], [-0.15, 0.1, 0]], 7, 0.024, 5)]);
+// n pointed strands in a ring: r from the middle, leaning out by t, each w wide, l long and d thick
+const SPIKE = new THREE.ConeGeometry(1, 1, 4, 1, true), tips = (n, r, t, y, w, l, d, a0 = 0) => Array.from({ length: n }, (_, i) => SPIKE.clone().scale(w, l, d).translate(0, l / 2, 0).rotateX(t).translate(0, y, r).rotateY(a0 + (i / n) * Math.PI * 2));
+const STRAW = mergeGeometries([...tips(9, 0.12, 2.3, 4.12, 0.26, 1.05, 0.07), ...tips(12, 0.72, 2.42, 3.4, 0.34, 1.25, 0.08, 0.3), ...tips(15, 1.33, 2.54, 2.5, 0.36, 1.25, 0.08), ...tips(18, 1.86, 2.68, 1.55, 0.36, 1.2, 0.08, 0.2)]);      // the hay of a stack, combed down in four rows
+const CUKE = lathe([[0.03, -0.5], [0.62, -0.46], [1, -0.28], [0.96, 0.28], [0.55, 0.46], [0.03, 0.5]], 8), STALK = mergeGeometries(tips(5, 0.012, 1.3, 0, 0.035, 0.11, 0.012));      // a cucumber; the green star on a tomato
+const BELL = lathe([[0.02, 0], [0.7, 0], [0.8, 0.04], [0.62, 0.24], [0.5, 0.56], [0.42, 0.82], [0.24, 0.97], [0.02, 1]], 12);
+// half a pair of scissors, lying flat: its blade with the shank, and the ring for the finger (k: which half)
+const HALF = [1, -1].map((k) => { const s = new THREE.Shape(); [[0.38, 0.004], [0.05, 0.036], [-0.05, 0.03], [-0.19, -0.014], [-0.18, -0.046], [-0.05, -0.008], [0.05, -0.012]].forEach(([x, y], i) => (i ? s.lineTo(x, y * k) : s.moveTo(x, y * k))); s.closePath(); return [new THREE.ExtrudeGeometry(s, { depth: 0.022, bevelEnabled: false }).rotateX(Math.PI / 2), new THREE.TorusGeometry(0.07, 0.019, 5, 12).scale(1.2, 0.95, 1).rotateX(Math.PI / 2).translate(-0.255, -0.011, -0.05 * k)]; });
+const CAN = lathe([[0, 0], [0.25, 0], [0.28, 0.05], [0.28, 0.58], [0.15, 0.78], [0.15, 0.9], [0.2, 0.97], [0.16, 0.97], [0.13, 0.88]], 12);      // a milk can
+const BERRY = all(Array.from({ length: 9 }, (_, i) => { const y = 1 - (i + 0.5) / 4.5, r = Math.sqrt(1 - y * y), a = i * 2.4; return new THREE.IcosahedronGeometry(0.42, 0).translate(Math.cos(a) * r * 0.66, y * 0.72, Math.sin(a) * r * 0.66); }));
+// a figure of the clock, .17 wide and .3 high, made of strokes
+const STROKE = { a: [0, 0.15, 0], b: [0.085, 0.075, 1], c: [0.085, -0.075, 1], d: [0, -0.15, 0], e: [-0.085, -0.075, 1], f: [-0.085, 0.075, 1], g: [0, 0, 0] };
+const figure = (strokes, x = 0) => [...strokes].map((k) => { const [u, v, up] = STROKE[k]; return new THREE.BoxGeometry(up ? 0.052 : 0.222, up ? 0.2 : 0.052, 0.1).translate(u + x, v, 0); });
+const HOURS = { 0: all([...figure('bc', -0.17), ...figure('abged', 0.12)]), 3: all(figure('abgcd')), 6: all(figure('afgedc')), 9: all(figure('abcdfg')) };
 
 function hipRoofGeo(w, d, h) {
   const g = new THREE.ConeGeometry(1, h, 4);
@@ -40,7 +86,7 @@ function hipRoofGeo(w, d, h) {
 }
 
 function dynMesh(geo, tagName, col, bleed, parent, x = 0, y = 0, z = 0, s = 1, hull = 1.4) {
-  const seed = parent ? [parent.position.x, parent.position.y, parent.position.z] : [0, 0, 0];
+  const seed = parent ? parent.getWorldPosition(new THREE.Vector3()).toArray() : [0, 0, 0];      // (where it is in the town, also inside a group that is itself in a group: from there its colour spreads)
   const g = paintGeo(geo, { col, bleed: bleed || col, seed, radius: 12, dur: 2.8, hatch: 0.45 });
   const m = new THREE.Mesh(g, washMat(tagName));
   m.position.set(x, y, z);
@@ -50,7 +96,6 @@ function dynMesh(geo, tagName, col, bleed, parent, x = 0, y = 0, z = 0, s = 1, h
   if (parent) parent.add(m);
   return m;
 }
-
 export function travnikGroundY(x, z) {
   // Lašva River flowing west-to-east at z = 48..66
   if (z >= 48 && z <= 66) return 0;
@@ -70,6 +115,7 @@ export function buildTravnikWorld(scene) {
   const rr = (lo, hi) => lo + R() * (hi - lo);
   const A = (geo, x, y, z, o, ry = 0, rx = 0, rz = 0, s = 1) => b.add(geo, mat4(x, y, z, ry, rx, rz, s), o);
   const box = (w, h, d, x, y, z, o, ry = 0, rx = 0, rz = 0) => A(BOX, x, y, z, o, ry, rx, rz, [w, h, d]);
+  const pane = (w, h, x, y, z, o, ry = 0) => A(PANE, x, y, z, { solid: false, shadow: false, jitter: 0.012, ...o }, ry, 0, 0, [w, h, 1]);      // (a window or a door: one sheet a little before its wall, drawn with four lines)
   const slab = (x0, x1, z0, z1, o, y = TOWN_Y + 0.04, h = 0.08) => box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, y, (z0 + z1) / 2, o);
 
   // Warm, crisp highland summer light for Travnik
@@ -112,12 +158,12 @@ export function buildTravnikWorld(scene) {
     for (const r0 of [29, 30]) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + 0.7, 48), inkM); m.position.z = -0.5; g.add(m); }
     scene.add(g);
   }
-  for (const [x, y, z, s] of [[-155, 80, -135, 8], [135, 82, -145, 9], [165, 72, 75, 7], [-165, 70, 88, 8], [-10, 86, -205, 9], [45, 78, 195, 8]]) {
+  for (const [x, y, z, s] of [[-150, 112, -190, 8], [140, 114, -200, 9], [190, 100, 60, 7], [-195, 98, 70, 8], [-20, 124, -280, 10], [40, 104, 230, 8]]) {
     clouds.push({ c: V(x, y, z), r: 4.0 * s });
     const dr = -rr(14, 34);
     b.object(() => {
       for (const [ox, oy, oz, r] of [[-2.0, 0, 0, 1.4], [-0.5, 0.5, 0.2, 1.9], [1.0, 0.45, -0.2, 2.0], [2.3, 0, 0, 1.4], [0.2, -0.2, 0.5, 1.7]])
-        A(ICO, x + ox * s, y + oy * s, z + oz * s, { tag: 'hills', col: '#ffffff', bleed: '#e4eef5', hull: true, hatch: 0.3, solid: false, sway: dr }, 0, 0, 0, [r * s, 0.58 * r * s, r * s]);
+        A(PUFF, x + ox * s, y + oy * s, z + oz * s, { tag: 'hills', col: '#ffffff', bleed: '#e4eef5', hull: true, hatch: 0.3, solid: false, sway: dr }, 0, 0, 0, [r * s, 0.58 * r * s, r * s]);
     });
   }
 
@@ -140,13 +186,21 @@ export function buildTravnikWorld(scene) {
   // South bank Lašva meadow & farmstead (x = -115..115, z = 66..118)
   box(230, 6, 52, 0, TOWN_Y - 3, 92, VALLEY_M);
 
+  // The land goes on to the hills all round the town (a hand lower than the town, its streets lie on it), with room for the river, the stream and the crag
+  const FIELD = { ...HILL_M, ink: false };
+  box(1500, 4, 1500, 0, -4.8, 0, FIELD);      // (as far as the eye reaches: the land must not end while one looks)
+  for (const s of [-1, 1]) { box(136, 6, 69.6, s * 183, TOWN_Y - 3.1, 12.6, FIELD); box(160, 6, 230, s * 171, TOWN_Y - 3.1, -136, FIELD); box(136, 6, 52, s * 183, TOWN_Y - 3.1, 92.8, { ...VALLEY_M, ink: false }); }
+  box(182.4, 6, 178, 0, TOWN_Y - 3.1, -162, FIELD); box(45, 6, 52, 0, TOWN_Y - 3.1, -47.6, FIELD); box(12.4, 6, 7, 0, TOWN_Y - 3.1, -18.9, FIELD);
+  box(502, 6, 134, 0, TOWN_Y - 3.1, 184.6, { ...VALLEY_M, ink: false });
+
   // Lašva River bed & emerald water (z = 48..66, y = 0)
-  box(260, 2, 22, 0, -1.6, 57, { tag: 'valley', col: '#58786a', bleed: '#3e5c50', ink: false });
-  box(260, 0.1, 18.6, 0, -0.05, 57, { tag: 'valley', col: '#459e8a', bleed: '#2f7d6c', pat: PAT.water, hatch: 0, water: true, ink: false });
+  box(502, 2, 22, 0, -1.6, 57, { tag: 'valley', col: '#58786a', bleed: '#3e5c50', ink: false });
+  box(502, 0.1, 18.6, 0, -0.05, 57, { tag: 'valley', col: '#459e8a', bleed: '#2f7d6c', pat: PAT.water, hatch: 0, water: true, ink: false });
   // Lašva stone embankments (z = 48 & z = 66)
   box(110, 4.5, 1.4, -61, 1.85, 48.0, EMB_M);
   box(110, 4.5, 1.4, 61, 1.85, 48.0, EMB_M);
   box(230, 4.5, 1.4, 0, 1.85, 66.0, EMB_M);
+  for (const s of [-1, 1]) for (const z of [48, 66]) box(136, 4.3, 1.4, s * 183, 1.75, z, { ...EMB_M, col: GRASS[1], bleed: '#3f6a2a', pat: PAT.grass, ink: false });
 
   // Stone bridge over Lašva River at x = 0 connecting Plava voda / town to south bank farmstead
   b.object(() => {
@@ -167,24 +221,27 @@ export function buildTravnikWorld(scene) {
   // Retaining stone wall along z = -22
   box(70, 10.2, 1.4, -57, 9.0, -22.2, EMB_M);
   box(70, 10.2, 1.4, 57, 9.0, -22.2, EMB_M);
+  for (const s of [-1, 1]) box(1.4, 10.1, 51.9, s * 22.3, 8.9, -47.55, EMB_M);
 
   // Stari Grad Travnik rocky limestone crag directly north of Plava voda (top y = FORT_Y = 26.0, centred at (0, -48))
-  A(CYL16, 0, 13.0, -48, { tag: 'hills', col: '#9e9b8e', bleed: '#7a776c', pat: PAT.blocks, ps: 0.45 }, 0, 0, 0, [23, 26, 20]);
+  A(CRAG, 0, 0, -48, { tag: 'hills', col: '#b0a999', bleed: '#7f7869', edge: 50 }, 0, 0, 0, [23, 26, 20]);
   A(CYL16, 0, 25.6, -48, { tag: 'hills', col: GRASS[0], bleed: GRASS[1], pat: PAT.grass }, 0, 0, 0, [19.5, 0.8, 16.5]);
 
   // Iconic arched stone viaduct ramp connecting north-east foothill (y=14) up to Stari Grad fortress gate (y=26)
-  for (let i = 0; i < 6; i++) {
-    box(3.4, 1.0, 2.8, 18.5 + i * 1.6, 24.5 - i * 1.8, -42 + i * 2.2, { tag: 'town', col: STONE_W[0], bleed: STONE_W[1], pat: PAT.blocks, ps: 0.6 });
-  }
+  b.object(() => {      // (the steps lie on one solid ramp that stands on the terrace and leans on the crag)
+    const ST = { tag: 'town', col: STONE_W[0], bleed: STONE_W[1], pat: PAT.blocks, ps: 0.6 }, a = Math.atan2(9.5, 12.0), N = 14, s = new THREE.Shape([[0, 3.6], [6.2, 3.6], [6.2, 13.6], [16.0, 13.6], [16.0, 13.7], [0, 25.2]].map((q) => new THREE.Vector2(...q)));
+    for (let i = 0; i < N; i++) { const t = i / (N - 1); box(3.4, 1.0, 1.3, 20 + 9.5 * t, 25.45 - 11.35 * t, -40 + 12 * t, ST, a); }
+    A(new THREE.ExtrudeGeometry(s, { depth: 3.1, bevelEnabled: false }).translate(0, 0, -1.55), 20, 0, -40, ST, a - Math.PI / 2);
+  });
 
   // Towering Mount Vlašić green alpine range rising behind Travnik ('hills')
-  for (const [hx, hy, hz, rx, ry, rz] of [
-    [-95, 36, -135, 78, 54, 55], [0, 44, -148, 86, 66, 56], [98, 38, -132, 76, 56, 54],
-    [-155, 22, -25, 46, 34, 85], [155, 22, -15, 46, 34, 85], [-115, 18, 140, 72, 28, 46],
-    [15, 20, 150, 82, 30, 44], [125, 18, 136, 70, 28, 46],
-  ]) {
-    A(DODE, hx, hy, hz, { tag: 'hills', col: '#5a9444', bleed: '#3e702c', hull: true, solid: false }, rr(0, 3), 0, 0, [rx, ry, rz]);
-  }
+  // (their slopes come down behind the terraces and beside the town, the last two close the river's valley)
+  [
+    [-108, -158, 122, 118, 82], [-6, -186, 128, 132, 96], [110, -154, 122, 116, 86],
+    [-216, -34, 106, 80, 58], [216, -30, 106, 78, 58], [-128, 162, 104, 82, 38],
+    [12, 184, 122, 72, 42], [134, 164, 104, 82, 40], [-296, 57, 74, 66, 50], [296, 57, 74, 66, 50],
+  ].forEach(([hx, hz, rx, rz, h], i) => A(HILL, hx, TOWN_Y - 1.2, hz, { tag: 'hills', col: i % 2 ? '#64a04c' : '#5a9444', bleed: '#3e702c', pat: PAT.grass, hull: true }, i % 2 ? Math.PI : 0, 0, 0, [rx, h, rz]));
+  for (let i = 0; i < 8; i++) R();      // (what is scattered below stays where it was)
 
   // ==================== 3. ZONE 1: PLAVA VODA SPRING & RIVERSIDE CAFÉS (9 words) ====================
   // STAGE 0 (FIRST WORD!): 'plava' (blue turquoise water of Plava voda spring + stepped cascades)
@@ -192,23 +249,31 @@ export function buildTravnikWorld(scene) {
     const PL = { tag: 'plava', col: '#2fb8d4', bleed: '#1989a8', pat: PAT.water, hatch: 0, water: true, ink: false, orb: 'plava' };
     box(11.6, 0.12, 60.0, 0, PLAVA_WATER_Y - 0.06, 18, PL);
     // White-cyan foaming spring cascades stepping down along the stream & pouring into Lašva
-    for (const cz of [-6, 8, 24, 47.4]) {
-      box(11.2, cz > 45 ? 1.7 : 0.45, 1.1, 0, cz > 45 ? 0.85 : PLAVA_WATER_Y + 0.06, cz, {
-        tag: 'plava', col: '#dff8fc', bleed: '#9ae2f0', hatch: 0, solid: false,
-      });
-    }
+    const FM = { tag: 'plava', col: '#e9fbfe', bleed: '#9ae2f0', hatch: 0, solid: false };
+    for (const [cz, d, a] of [[-10.4, 1.7, 0], [-7.6, 0.8, Math.PI], [8, 0.9, 0], [24, 0.9, Math.PI]]) A(FOAM, 0, PLAVA_WATER_Y + 0.03, cz, { ...FM, hull: true }, a, 0, 0, [cz < -9 ? 6.4 : 10.9, 0.1, d]);
+    box(11.2, 1.7, 1.1, 0, 0.85, 47.4, FM);
     // Spring source cave-arch under the fortress crag at (0, 2.2, -12.5)
-    A(DODE, 0, 3.2, -14.2, { tag: 'valley', col: '#9e9a8e', bleed: '#787468', hull: true }, 0, 0, 0, [6.5, 3.4, 3.2]);
+    const RK = { tag: 'valley', col: '#a8a396', bleed: '#787468', hull: true };
+    for (const [x, y, z, w, h, d, a] of [[0, 5.0, -18.2, 6.9, 4.3, 4.4, 0.3], [-5.0, 3.5, -14.5, 2.9, 2.7, 2.5, 1.1], [5.1, 3.3, -14.7, 2.8, 2.5, 2.6, 2.0], [-7.3, 4.2, -16.9, 2.0, 1.5, 1.8, 0.4], [7.6, 4.1, -17.4, 1.8, 1.3, 1.9, 2.6]]) A(DODE, x, y, z, RK, a, 0, 0, [w, h, d]);
+    for (const [x, y, w, h] of [[-2.35, 2.5, 1.0, 1.7], [2.4, 2.4, 1.0, 1.6]]) A(DODE, x, y, -12.9, RK, x, 0, 0, [w, h, 0.9]);
+    A(DODE, 0, 2.7, -15.2, RK, 0.5, 0, 0, [6.6, 3.3, 2.3]);
+    A(CYL16, 0, 1.55, -13.25, { tag: 'valley', col: '#2f3d42', bleed: '#1b2529', hatch: 1.6 }, 0, Math.PI / 2, 0, [2.2, 1.0, 2.0]);      // (the dark mouth the water comes out of)
   });
 
-  // Crystal clear riverbed stones visible under the spring ('bistra') at (0, 1.35, -3)
+  // The clear water of the spring ('bistra'): where it comes out of the rock one sees every stone on the bottom. A pool of pale
+  // water lies on the stream, and in it, flat, the stones as they look from above, each with its shadow
   b.object(() => {
-    const BS = { tag: 'bistra', col: '#8ce3f0', bleed: '#54b9cc', hull: true, solid: false, orb: 'bistra' };
-    for (let i = 0; i < 12; i++) {
-      const sx = -3.8 + (i % 4) * 2.5 + (R() - 0.5) * 0.5;
-      const sz = -6.5 + Math.floor(i / 4) * 2.2 + (R() - 0.5) * 0.4;
-      A(ICO, sx, PLAVA_WATER_Y - 0.02, sz, BS, 0, 0, 0, [0.55, 0.22, 0.48]);
-    }
+    const BS = { tag: 'bistra', solid: false, hatch: 0, hull: false, orb: 'bistra' }, cz = -3.8, W = PLAVA_WATER_Y, lie = [];
+    const TONES = [['#c3bca9', '#8f8976'], ['#93a7ac', '#66808a'], ['#dccdaa', '#ad9c78'], ['#b09a84', '#80705c'], ['#d6dfda', '#9db0ae'], ['#86a096', '#5c7a72']];
+    A(POOL, 0, W + 0.026, cz, { ...BS, ink: false, col: '#5fcfdc', bleed: '#2fb0c6' }, 0, 0, 0, [4.85, 1, 3.15]); A(POOL, 0, W + 0.05, cz, { ...BS, ink: false, col: '#abeeee', bleed: '#74d3dc' }, 0, 0, 0, [4.45, 1, 2.8]);
+    const free = (x, z, r) => { const u = x / 4.45, v = (z - cz) / 2.8; return Math.hypot(u, v) < 0.97 * round(Math.atan2(v, u), 1) - r / 2.8 && lie.every(([X, Z, q]) => Math.hypot(X - x, Z - z) > q + r + 0.04); };
+    const lay = (x, z, r) => { if (free(x, z, r)) lie.push([x, z, r]); };
+    for (let i = 0; i < 12; i++) lay(-3 + (i % 4) * 2 + (R() - 0.5) * 0.9, cz - 1.6 + Math.floor(i / 4) * 1.6 + (R() - 0.5) * 0.7, 0.42 + 0.1 * Math.sin(i * 5));
+    for (let i = 0; i < 700; i++) { const a = i * 2.39996, d = Math.sqrt(((i * 11) % 700) / 700) * round(a, 1); lay(Math.cos(a) * d * 4.45, cz + Math.sin(a) * d * 2.8, 0.36 - 0.2 * (i / 700)); }      // (smaller ones wherever there is still room)
+    lie.forEach(([x, z, r], i) => {
+      const g = STONES[i % 3], [col, bleed] = TONES[(i * 5 + (i >> 2)) % 6], ry = i * 1.7, s = [r, 1, r * (0.78 + 0.1 * Math.sin(i * 3))];
+      A(g, x + 0.045, W + 0.074, z + 0.06, { ...BS, ink: false, col: '#58bccb', bleed: '#3a9cb0' }, ry, 0, 0, s); A(g, x, W + 0.098, z, { ...BS, col, bleed, jitter: 0.012 }, ry, 0, 0, s);
+    });
   });
 
   // Animated swimming trout ('pastrmka') in Plava voda around (0, PLAVA_WATER_Y - 0.05, 3.5)
@@ -217,8 +282,7 @@ export function buildTravnikWorld(scene) {
     const tx = -2.2 + i * 1.45, tz = 2.0 + (i % 2) * 3.0;
     tg.position.set(tx, PLAVA_WATER_Y + 0.06, tz);
     scene.add(tg);
-    dynMesh(ICO, 'pastrmka', '#6a8f88', '#3c5e58', tg, 0, 0, 0, [0.14, 0.14, 0.44], 1.1);
-    dynMesh(CONE4, 'pastrmka', '#4a6e68', '#2e4a45', tg, 0, 0, -0.46, [0.10, 0.24, 0.08], 1.0).rotation.x = -Math.PI / 2;
+    moving('fish', {}, 'pastrmka', tg, 1.7);
     trouts.push({ g: tg, home: V(tx, PLAVA_WATER_Y + 0.06, tz), rx: 1.1, rz: 1.8, speed: 0.75 + i * 0.15, phase: i * 1.6 });
   }
 
@@ -241,7 +305,7 @@ export function buildTravnikWorld(scene) {
     const SC = { tag: 'secija', orb: 'secija' };
     box(1.1, 0.45, 3.6, -9.8, TOWN_Y + 0.48, 8.0, { ...SC, col: WOOD_D[0], bleed: WOOD_D[1] });
     box(1.0, 0.20, 3.4, -9.8, TOWN_Y + 0.78, 8.0, { ...SC, col: '#b83c32', bleed: '#8c2820', pat: PAT.kilim });
-    for (const cz of [6.8, 8.0, 9.2]) box(0.32, 0.48, 0.85, -10.15, TOWN_Y + 1.06, cz, { ...SC, col: '#d48d32', bleed: '#a6691e', hull: true });
+    for (const cz of [6.8, 8.0, 9.2]) box(0.32, 0.48, 0.85, -10.1, TOWN_Y + 1.06, cz, { ...SC, col: '#d48d32', bleed: '#a6691e', hull: true });
   });
 
   // Colourful parasols ('suncobran') shading the café tables on both terraces
@@ -263,11 +327,14 @@ export function buildTravnikWorld(scene) {
   // Teapot ('cajnik') & cool lemonade ('limunada') on the east terrace café tables + waitress ('konobarica')
   b.object(() => {
     // Ceramic teapot on east table (7.8, TOWN_Y + 1.0, 7.6)
-    A(SPHERE, 7.65, TOWN_Y + 1.18, 7.55, { tag: 'cajnik', col: '#d45b3b', bleed: '#a33c22', hull: true, orb: 'cajnik' }, 0, 0, 0, [0.22, 0.18, 0.22]);
-    A(CYL, 7.90, TOWN_Y + 1.24, 7.55, { tag: 'cajnik', col: '#d45b3b', bleed: '#a33c22' }, 0, 0, -0.7, [0.04, 0.26, 0.04]);
+    // (both stand on the free side of the table, before the pole of the parasol)
+    A(TEAPOT, 8.2, TOWN_Y + 0.995, 7.6, { tag: 'cajnik', col: '#d45b3b', bleed: '#a33c22', hull: true, orb: 'cajnik' }, -1.35);
     // Pitcher & glasses of yellow lemonade on east south table (7.8, TOWN_Y + 1.0, 16.2)
-    A(CYL12, 7.68, TOWN_Y + 1.24, 16.15, { tag: 'limunada', col: '#f5df42', bleed: '#cfb51d', hull: true, orb: 'limunada' }, 0, 0, 0, [0.16, 0.42, 0.16]);
-    A(CYL12, 8.05, TOWN_Y + 1.14, 16.30, { tag: 'limunada', col: '#faea64', bleed: '#d6c032', hull: true }, 0, 0, 0, [0.09, 0.24, 0.09]);
+    const LM = { tag: 'limunada', col: '#f5df42', bleed: '#cfb51d', hull: true, orb: 'limunada' };
+    A(JUG, 8.13, TOWN_Y + 0.995, 16.02, LM, 1.35);
+    A(lathe([[0, 0], [0.065, 0], [0.092, 0.26], [0, 0.24]], 9), 8.24, TOWN_Y + 0.995, 16.46, { ...LM, col: '#faea64' });
+    A(CYL12, 8.25, TOWN_Y + 1.27, 16.54, { ...LM, col: '#ffc926', bleed: '#d99510', shadow: false }, 0, 0, Math.PI / 2, [0.078, 0.02, 0.078]);      // (a slice of lemon on the glass)
+    A(CYL, 8.22, TOWN_Y + 1.27, 16.42, { ...LM, col: '#d9483b', bleed: '#a32c22', hull: false, ink: false, shadow: false }, 0, -0.3, 0, [0.013, 0.34, 0.013]);
   });
   people.push({ kind: 'trvWaitress', x: 9.2, y: TOWN_Y + 0.28, z: 12.0, ry: -Math.PI / 2, tag: 'konobarica', woman: true });
 
@@ -331,17 +398,20 @@ export function buildTravnikWorld(scene) {
     // Colourful thread spools ('konac') & metal scissors ('makaze') beside the tailor (-26.0, 18.6)
     const KN_C = [['#e04a42', '#b03028'], ['#468cc4', '#2d6899'], ['#f0c638', '#c49b1e']];
     for (let i = 0; i < 3; i++) {
-      A(CYL12, -26.8 + i * 0.34, TOWN_Y + 1.02, 18.5, { tag: 'konac', col: KN_C[i][0], bleed: KN_C[i][1], orb: 'konac' }, 0, 0, 0, [0.11, 0.24, 0.11]);
+      A(CYL12, -26.8 + i * 0.34, TOWN_Y + 1.02, 18.5, { tag: 'konac', col: KN_C[i][0], bleed: KN_C[i][1], hull: true, orb: 'konac' }, 0, 0, 0, [0.11, 0.24, 0.11]);
+      for (const y of [0.905, 1.15]) A(CYL12, -26.8 + i * 0.34, TOWN_Y + y, 18.5, { tag: 'konac', col: '#c99a5e', bleed: '#94692f', hull: true, shadow: false }, 0, 0, 0, [0.14, 0.035, 0.14]);
     }
     // Scissors ('makaze') resting on counter (-25.2, 18.6)
-    box(0.55, 0.05, 0.08, -25.2, TOWN_Y + 0.92, 18.6, { tag: 'makaze', col: '#9aa2ab', bleed: '#6d757d', orb: 'makaze' }, 0.35);
-    box(0.55, 0.05, 0.08, -25.2, TOWN_Y + 0.93, 18.6, { tag: 'makaze', col: '#9aa2ab', bleed: '#6d757d' }, -0.35);
+    for (const [i, a] of [[0, -0.27], [1, 0.27]]) { A(HALF[i][0], -25.24, TOWN_Y + 0.92 + i * 0.025, 18.6, { tag: 'makaze', col: '#a9b2bc', bleed: '#69727b', orb: 'makaze', jitter: 0.004 }, a); A(HALF[i][1], -25.24, TOWN_Y + 0.92 + i * 0.004, 18.6, { tag: 'makaze', col: '#c9462f', bleed: '#8f2a1c', hull: true, orb: 'makaze' }, a); }
+    A(CYL, -25.24, TOWN_Y + 0.947, 18.6, { tag: 'makaze', col: '#5b636b', bleed: '#3d444a', solid: false, ink: false }, 0, 0, 0, [0.02, 0.02, 0.02]);      // (the screw that holds them)
     // Handmade leather bag ('torba') on east counter (-21.8, 18.6)
     box(0.52, 0.56, 0.24, -21.9, TOWN_Y + 1.18, 18.6, { tag: 'torba', col: '#8c4b28', bleed: '#633218', orb: 'torba' });
     A(new THREE.TorusGeometry(0.18, 0.035, 6, 10, Math.PI), -21.9, TOWN_Y + 1.46, 18.6, { tag: 'torba', col: '#633218', bleed: '#45210e' });
     // Embroidered slippers ('papuce') on bench (-20.4, 18.6)
     for (const sx of [-0.16, 0.16]) {
       A(ICO, -20.5 + sx, TOWN_Y + 0.96, 18.6, { tag: 'papuce', col: '#c93e52', bleed: '#962638', hull: true, orb: 'papuce' }, 0, 0, 0, [0.11, 0.08, 0.24]);
+      A(ICO, -20.5 + sx, TOWN_Y + 1.013, 18.53, { tag: 'papuce', col: '#4f1420', bleed: '#300a12', ink: false, solid: false }, 0, 0.12, 0, [0.078, 0.022, 0.14]);
+      A(SPOT, -20.5 + sx, TOWN_Y + 1.03, 18.735, { tag: 'papuce', col: '#f7d163', bleed: '#cf9d25', ink: false, solid: false }, 0, 0, 0, 0.036);
     }
     // Silver jewellery ('nakit') display stand at (-18.6, 18.6)
     box(0.95, 0.72, 0.75, -18.6, TOWN_Y + 0.36, 18.6, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
@@ -364,13 +434,18 @@ export function buildTravnikWorld(scene) {
       A(CYL16, cx, TOWN_Y + 12.0, cz + 1.94, { tag: 'town', col: '#2b2824', bleed: '#1a1815', solid: false }, 0, Math.PI / 2, 0, [1.28, 0.12, 1.28]);
     });
     if (mainDial) {
+      // A stone ledge under the dial: here the bird stands to open the hands and the numbers (the roof is too steep, the street too far below)
+      b.object(() => {
+        box(3.6, 0.28, 1.6, cx, TOWN_Y + 9.86, cz + 2.6, TW);
+        for (const s of [-1.25, 1.25]) box(0.36, 0.62, 1.05, cx + s, TOWN_Y + 9.42, cz + 2.35, TW);
+      });
       // Golden numerals ('broj') around the dial
       b.object(() => {
         for (let k = 0; k < 12; k++) {
           const a = (k / 12) * Math.PI * 2;
-          box(0.18, 0.26, 0.10, cx + Math.sin(a) * 0.96, TOWN_Y + 12.0 + Math.cos(a) * 0.96, cz + 2.02, {
-            tag: 'broj', col: '#f5cc42', bleed: '#c99e1e', solid: false, orb: 'broj',
-          });
+          const BR = { tag: 'broj', col: '#f5cc42', bleed: '#c99e1e', solid: false, shadow: false, orb: 'broj' };
+          if (HOURS[k]) A(HOURS[k], cx + Math.sin(a) * 0.95, TOWN_Y + 12.0 + Math.cos(a) * 0.95, cz + 2.02, { ...BR, hull: true }, 0, 0, 0, [1.15, 1.15, 1]);
+          else box(0.1, 0.24, 0.10, cx + Math.sin(a) * 0.99, TOWN_Y + 12.0 + Math.cos(a) * 0.99, cz + 2.02, { ...BR, hull: true }, 0, 0, -a);
         }
       });
       // Animated golden clock hands ('kazaljka')
@@ -428,6 +503,8 @@ export function buildTravnikWorld(scene) {
     box(8.8, 2.6, 6.8, -66, TOWN_Y + 1.3, -4, { tag: 'town', col: STONE_G[0], bleed: STONE_G[1], pat: PAT.blocks, ps: 0.7 });
     box(9.2, 3.2, 7.2, -66, TOWN_Y + 4.2, -4, HS);
     A(hipRoofGeo(10.2, 8.2, 3.0), -66, TOWN_Y + 5.8, -4, { tag: 'town', col: TILE[0], bleed: TILE[1], pat: PAT.roof });
+    for (const x of [-3.4, 3.4]) pane(0.95, 1.3, -66 + x, TOWN_Y + 4.3, -0.34, { tag: 'town', col: '#55646e', bleed: '#333f47' });
+    for (const [x, y, w, h] of [[0, 4.15, 1.1, 2.0], [0, 1.1, 1.3, 2.2], [-2.9, 1.5, 0.9, 1.0], [2.9, 1.5, 0.9, 1.0]]) pane(w, h, -66 + x, TOWN_Y + y, y > 3 ? -0.34 : -0.54, { tag: 'town', col: w > 1 ? WOOD_D[0] : '#55646e', bleed: w > 1 ? WOOD_D[1] : '#333f47' });
     // Carved wooden Bosnian balcony ('balkon') jutting out on the south front
     const BK = { tag: 'balkon', col: WOOD_W[0], bleed: WOOD_W[1], pat: PAT.planks, ps: 3, orb: 'balkon' };
     box(4.6, 0.28, 2.0, -66, TOWN_Y + 3.0, 0.4, BK);
@@ -435,11 +512,16 @@ export function buildTravnikWorld(scene) {
     for (const sx of [-2.22, 2.22]) box(0.16, 1.0, 2.0, -66 + sx, TOWN_Y + 3.6, 0.4, { ...BK, wall: true });
   });
   // Writer's courtyard table in front of Ivo Andrić's house at (-66, TOWN_Y, 3.4)
-  box(2.0, 0.85, 1.1, -66, TOWN_Y + 0.42, 3.4, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+  // (a table on two sides: the writer's knees are under it)
+  box(2.0, 0.12, 1.1, -66, TOWN_Y + 0.785, 3.4, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+  for (const s of [-0.84, 0.84]) box(0.12, 0.74, 0.92, -66 + s, TOWN_Y + 0.36, 3.4, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1] });
+  box(1.54, 0.12, 0.08, -66, TOWN_Y + 0.3, 3.5, { tag: 'props', col: WOOD_D[0], bleed: WOOD_D[1], hull: true });
   people.push({ kind: 'trvWriter', x: -66.0, y: TOWN_Y + 0.04, z: 2.4, ry: 0, tag: 'pisac' });
   b.object(() => {
     // Ink bottle ('tinta')
     A(CYL12, -65.4, TOWN_Y + 0.96, 3.35, { tag: 'tinta', col: '#1f3263', bleed: '#121e3d', hull: true, orb: 'tinta' }, 0, 0, 0, [0.13, 0.24, 0.13]);
+    // A goose feather to write with ('pero') stands in it
+    for (const [w, l, z, col, bleed] of [[0.25, 0.72, 3.335, '#8aa6cf', '#4f73a6'], [0.19, 0.68, 3.355, '#f4f7fc', '#9db4d6']]) A(small.QUILL, -65.52, TOWN_Y + 1.36, z, { tag: 'pero', col, bleed, hull: true, orb: 'pero' }, -Math.PI / 2, -Math.PI / 2 + 0.33, Math.PI / 2, [w, 0.018, l]);
     // Folded letter with red wax seal ('pismo')
     box(0.55, 0.04, 0.40, -66.3, TOWN_Y + 0.88, 3.35, { tag: 'pismo', col: '#faf4e6', bleed: '#dfd6c2', orb: 'pismo' }, 0.12);
     A(CYL12, -66.3, TOWN_Y + 0.91, 3.35, { tag: 'pismo', col: '#c92e2e', bleed: '#8f1b1b' }, 0, 0, 0, [0.09, 0.04, 0.09]);
@@ -471,11 +553,15 @@ export function buildTravnikWorld(scene) {
     // Creamy kajmak bowl ('kajmak') & yogurt glass ('jogurt')
     A(CYL12, 25.8, TOWN_Y + 1.02, 25.5, { tag: 'kajmak', col: '#fff7d9', bleed: '#e3d5a8', hull: true, orb: 'kajmak' }, 0, 0, 0, [0.24, 0.18, 0.24]);
     A(CYL12, 26.4, TOWN_Y + 1.12, 25.6, { tag: 'jogurt', col: '#fafcff', bleed: '#dce3eb', hull: true, orb: 'jogurt' }, 0, 0, 0, [0.13, 0.36, 0.13]);
+    A(CYL12, 26.4, TOWN_Y + 1.16, 25.6, { tag: 'jogurt', col: '#5f93cf', bleed: '#3b6ba6', ink: false, solid: false, shadow: false }, 0, 0, 0, [0.146, 0.1, 0.146]);
     // Ceramic plate ('tanjir'), spoon ('kasika'), fork ('viljuska') & knife ('noz') at (27.4, TOWN_Y + 0.96, 26.2)
-    A(CYL16, 27.4, TOWN_Y + 0.96, 26.2, { tag: 'tanjir', col: '#f7f5f0', bleed: '#d6d2c8', orb: 'tanjir' }, 0, 0, 0, [0.34, 0.05, 0.34]);
-    box(0.08, 0.04, 0.42, 26.88, TOWN_Y + 0.96, 26.2, { tag: 'viljuska', col: '#bfc5cc', bleed: '#8d949c', orb: 'viljuska' });
-    box(0.07, 0.04, 0.44, 27.88, TOWN_Y + 0.96, 26.2, { tag: 'noz', col: '#cfd4db', bleed: '#989fa8', orb: 'noz' });
-    box(0.10, 0.04, 0.40, 28.12, TOWN_Y + 0.96, 26.2, { tag: 'kasika', col: '#c7ccd4', bleed: '#9197a0', orb: 'kasika' });
+    const PT = { tag: 'tanjir', col: '#fbfaf6', bleed: '#a9b4c4', orb: 'tanjir' }, STEEL = { col: '#aebccb', bleed: '#5f7389', hull: true };
+    A(CYL16, 27.35, TOWN_Y + 0.965, 26.2, { ...PT, hull: true }, 0, 0, 0, [0.38, 0.05, 0.38]);
+    A(CYL16, 27.35, TOWN_Y + 0.975, 26.2, { ...PT, col: '#4f79ad', bleed: '#35588a', ink: false }, 0, 0, 0, [0.345, 0.05, 0.345]);
+    A(CYL16, 27.35, TOWN_Y + 0.985, 26.2, PT, 0, 0, 0, [0.31, 0.05, 0.31]);
+    A(small.FORK, 26.8, TOWN_Y + 0.97, 26.22, { ...STEEL, tag: 'viljuska', orb: 'viljuska' }, Math.PI, 0, 0, [0.17, 0.045, 0.66]);
+    A(small.KNIFE, 27.87, TOWN_Y + 0.97, 26.22, { ...STEEL, tag: 'noz', orb: 'noz' }, Math.PI, 0, 0, [0.1, 0.045, 0.7]);
+    A(small.SPOON, 28.12, TOWN_Y + 0.97, 26.22, { ...STEEL, tag: 'kasika', orb: 'kasika' }, Math.PI, 0, 0, [0.18, 0.045, 0.64]);
   });
 
   // Summer vegetable crates beside the food plaza: tomatoes ('paradajz') & cucumbers ('krastavac') at (34, TOWN_Y, 20)
@@ -486,10 +572,9 @@ export function buildTravnikWorld(scene) {
       A(SPHERE, 32.95 + (i % 3) * 0.45, TOWN_Y + 0.64, 19.75 + Math.floor(i / 3) * 0.48, {
         tag: 'paradajz', col: '#de352b', bleed: '#a82018', hull: true, orb: 'paradajz',
       }, 0, 0, 0, 0.19);
-      A(CYL, 34.95 + (i % 3) * 0.42, TOWN_Y + 0.64, 19.78 + Math.floor(i / 3) * 0.42, {
-        tag: 'krastavac', col: '#3d8f3b', bleed: '#276626', hull: true, orb: 'krastavac',
-      }, 0.2, Math.PI / 2, 0, [0.09, 0.48, 0.09]);
+      A(STALK, 32.95 + (i % 3) * 0.45, TOWN_Y + 0.822, 19.75 + Math.floor(i / 3) * 0.48, { tag: 'paradajz', col: '#4d8f3a', bleed: '#2f6626', solid: false, jitter: 0.004 }, i);
     }
+    for (let i = 0; i < 8; i++) A(CUKE, 34.92 + (i % 4) * 0.32, TOWN_Y + 0.63, 19.75 + Math.floor(i / 4) * 0.5, { tag: 'krastavac', col: '#4a9a40', bleed: '#276626', hull: true, orb: 'krastavac' }, 0.12 * Math.sin(i * 2.7), Math.PI / 2, 0, [0.085, 0.46, 0.085]);
   });
 
   // Scenic Bosnian town houses flanking east & west plazas ('town')
@@ -498,6 +583,11 @@ export function buildTravnikWorld(scene) {
       box(w, 1.4, d, hx, TOWN_Y + 0.7, hz, { tag: 'town', col: STONE_G[0], bleed: STONE_G[1], pat: PAT.blocks, ps: 0.7 }, ry);
       box(w + 0.4, h, d + 0.4, hx, TOWN_Y + 1.4 + h / 2, hz, { tag: 'town', col: LIME[0], bleed: LIME[1] }, ry);
       A(hipRoofGeo(w + 1.1, d + 1.1, 2.8), hx, TOWN_Y + 1.4 + h, hz, { tag: 'town', col: TILE[0], bleed: TILE[1], pat: PAT.roof }, ry);
+      b.push(mat4(hx, TOWN_Y, hz, ry));
+      const WN = { tag: 'town', col: '#55646e', bleed: '#333f47' }, DR = { tag: 'town', col: WOOD_D[0], bleed: WOOD_D[1] };
+      for (const s of [-1, 1]) { for (const x of [-0.31, 0, 0.31]) if (x || s < 0) pane(0.8, 1.15, x * w, 1.4 + h * 0.52, s * (d / 2 + 0.26), WN, s < 0 ? Math.PI : 0); pane(0.8, 1.15, s * (w / 2 + 0.26), 1.4 + h * 0.52, 0, WN, s * Math.PI / 2); }
+      box(1.15, 2.2, 0.32, 0, 1.1, d / 2 + 0.15, DR); box(0.75, 1.9, 0.75, w * 0.24, 1.4 + h + 1.7, -d * 0.12, { tag: 'town', col: LIME[1], bleed: STONE_G[1], hull: true });
+      b.pop();
     });
   }
   buildTownHouse(24, -4, 7.2, 5.8, 3.2, 0.05);
@@ -509,10 +599,11 @@ export function buildTravnikWorld(scene) {
   // Smooth river gravel bar ('sljunak') along the south Lašva edge at (-16, 0.15, 64.5)
   b.object(() => {
     const SL = { tag: 'sljunak', col: '#cdc8bc', bleed: '#a39e92', hull: true, orb: 'sljunak' };
-    box(10.0, 0.32, 3.2, -16, 0.16, 64.5, SL);
-    for (let i = 0; i < 10; i++) {
-      A(ICO, -20.2 + i * 0.92, 0.36, 64.2 + (i % 2) * 0.7, SL, 0, 0, 0, [0.32, 0.16, 0.28]);
-    }
+    A(new THREE.SphereGeometry(1, 14, 3, 0, Math.PI * 2, 0, Math.PI / 2), -16, -0.1, 64.5, SL, 0, 0, 0, [5.5, 0.5, 2.0]);
+    // pebbles of many sizes and colours, side by side all over it
+    const TONES = [['#bdb6a6', '#8f8976'], ['#8f9ba1', '#646f76'], ['#d9d0b8', '#aca184'], ['#a58d76', '#77634f'], ['#dcdfd8', '#a3aca6'], ['#7f8780', '#59615b']], lie = [];
+    for (let i = 0; i < 420; i++) { const a = i * 2.39996, d = Math.sqrt(((i * 11) % 420) / 420), x = Math.cos(a) * d * 5.1, z = Math.sin(a) * d * 1.75, r = 0.36 - 0.2 * (i / 420); if (lie.every(([X, Z, q]) => Math.hypot(X - x, Z - z) > (q + r) * 0.92)) lie.push([x, z, r]); }
+    lie.forEach(([x, z, r], i) => { const [col, bleed] = TONES[(i * 5 + (i >> 2)) % 6]; A(DOME, -16 + x, 0.5 * Math.sqrt(Math.max(0, 1 - (x / 5.5) ** 2 - (z / 2) ** 2)) - 0.15, 64.5 + z, { ...SL, col, bleed, solid: false, shadow: false }, i * 1.7, 0, 0, [r, r * 0.7, r * 0.8]); });
   });
 
   // Broad Bosnian oak trees ('hrast') & white-barked birch trees ('breza') on the south valley bank
@@ -536,36 +627,33 @@ export function buildTravnikWorld(scene) {
   // Tall golden haystack ('sijeno') on the south valley meadow at (-8, TOWN_Y, 82)
   b.object(() => {
     const SJ = { tag: 'sijeno', col: '#e3bd4c', bleed: '#b89226', hull: true, orb: 'sijeno' };
-    A(CYL12, -8, TOWN_Y + 1.3, 82, SJ, 0, 0, 0, [2.2, 2.6, 2.2]);
-    A(CONE8, -8, TOWN_Y + 3.4, 82, SJ, 0, 0, 0, [2.4, 2.0, 2.4]);
+    // (built round a pole, as they are in Bosnia: broad at the belly, pointed at the top)
+    A(lathe([[0, 0], [2.2, 0], [2.32, 0.4], [2.1, 1.2], [1.55, 2.2], [0.95, 3.1], [0.4, 3.8], [0, 4.15]], 11), -8, TOWN_Y - 0.02, 82, { ...SJ, col: '#d3a637', bleed: '#9c7418' });
+    A(STRAW, -8, TOWN_Y, 82, { ...SJ, solid: false, shadow: false });
+    A(CYL, -8, TOWN_Y + 4.5, 82, { tag: 'sijeno', col: WOOD_D[0], bleed: WOOD_D[1], hull: true }, 0, 0, 0, [0.07, 1.1, 0.07]);
   });
 
   // Farmyard birds: white goose ('guska'), proud rooster ('pijetao'), hen ('kokos') & eggs ('jaje') at (12..22, TOWN_Y, 74..80)
   // Goose ('guska')
   {
-    const gg = new THREE.Group(); gg.position.set(11, TOWN_Y + 0.04, 74); scene.add(gg);
-    dynMesh(ICO, 'guska', '#ffffff', '#dce2e8', gg, 0, 0.45, 0, [0.28, 0.26, 0.44], 1.2);
-    const hd = dynMesh(CYL, 'guska', '#ffffff', '#dce2e8', gg, 0, 0.85, 0.30, [0.08, 0.55, 0.08], 1.1);
-    dynMesh(CONE4, 'guska', '#e88b2c', '#b86614', gg, 0, 1.12, 0.45, [0.06, 0.20, 0.06], 1.0).rotation.x = Math.PI / 2;
-    farmBirds.push({ g: gg, head: hd, ry: 0.4, phase: 0 });
+    const gg = new THREE.Group(); gg.position.set(11, TOWN_Y + 0.04, 74); gg.rotation.y = Math.PI - 0.95; scene.add(gg);
+    const hd = jointed('goose', {}, 'neck', 'guska', gg, 1.15);
+    farmBirds.push({ g: gg, head: hd, ry: gg.rotation.y, phase: 0 });
   }
   // Rooster ('pijetao')
   {
-    const rg = new THREE.Group(); rg.position.set(16, TOWN_Y + 0.04, 76); scene.add(rg);
-    dynMesh(ICO, 'pijetao', '#b84b2c', '#822f18', rg, 0, 0.40, 0, [0.22, 0.22, 0.34], 1.2);
-    dynMesh(ICO, 'pijetao', '#284a3d', '#183027', rg, 0, 0.52, -0.34, [0.14, 0.28, 0.24], 1.1);
-    const hd = dynMesh(SPHERE, 'pijetao', '#d46a34', '#9e471c', rg, 0, 0.72, 0.24, 0.13, 1.1);
-    dynMesh(BOX, 'pijetao', '#de2b2b', '#a31616', rg, 0, 0.88, 0.24, [0.06, 0.14, 0.22], 1.0);
-    farmBirds.push({ g: rg, head: hd, ry: -0.5, phase: 1.8 });
+    const rg = new THREE.Group(); rg.position.set(16, TOWN_Y + 0.04, 76); rg.rotation.y = Math.PI + 1.0; scene.add(rg);
+    const hd = jointed('rooster', {}, 'hd', 'pijetao', rg, 1.1);
+    farmBirds.push({ g: rg, head: hd, ry: rg.rotation.y, phase: 1.8 });
   }
   // Hen ('kokos') & straw basket with white eggs ('jaje')
   b.object(() => {
-    A(ICO, 20.0, TOWN_Y + 0.36, 75.5, { tag: 'kokos', col: '#d49e62', bleed: '#a6743c', hull: true, orb: 'kokos' }, 0, 0, 0, [0.24, 0.22, 0.34]);
-    A(SPHERE, 20.0, TOWN_Y + 0.62, 75.8, { tag: 'kokos', col: '#e0ab6e', bleed: '#b07e46', hull: true }, 0, 0, 0, 0.13);
+    A(beast('rooster', { hen: true }), 20, TOWN_Y, 75.5, { tag: 'kokos', orb: 'kokos', hull: true }, Math.PI - 0.75, 0, 0, 1.15);      // (she stands across the view)
+    for (const [x, z] of [[11, 74], [16, 76]]) b.block(BOX, mat4(x, TOWN_Y + 0.5, z, 0, 0, 0, [0.7, 1.0, 0.9]));      // (the goose and the rooster move: one plain block each, so that the bird stands beside them)
     // Straw nest + eggs ('jaje') at (21.6, TOWN_Y, 75.8)
     A(CYL12, 21.6, TOWN_Y + 0.18, 75.8, { tag: 'props', col: '#cfa854', bleed: '#a37f32' }, 0, 0, 0, [0.55, 0.26, 0.55]);
     for (const [ex, ez] of [[21.45, 75.7], [21.75, 75.72], [21.60, 75.95]]) {
-      A(SPHERE, ex, TOWN_Y + 0.36, ez, { tag: 'jaje', col: '#fcf9f0', bleed: '#dfd9c8', hull: true, orb: 'jaje' }, 0, 0, 0, [0.11, 0.15, 0.11]);
+      A(SPHERE, ex, TOWN_Y + 0.36, ez, { tag: 'jaje', col: '#f0cfa4', bleed: '#c8965f', hull: true, orb: 'jaje' }, 0, 0, 0, [0.11, 0.15, 0.11]);
     }
   });
 
@@ -583,7 +671,13 @@ export function buildTravnikWorld(scene) {
     for (let x = -52; x <= -40; x += 3) for (const z of [-36, -48]) box(0.24, 1.3, 0.24, x, FOOTHILL_Y + 0.65, z, TR);
   });
 
-  // Shepherd ('pastir') with curved staff ('stap') standing beside the sheepfold
+  // Shepherd ('pastir') with curved staff ('stap') standing beside the sheepfold; a second staff leans on the fence, where one sees all of it
+  b.object(() => {
+    const SF = { tag: 'stap', col: '#b0713a', bleed: '#6f4120', hull: true, orb: 'stap' };
+    b.push(mat4(-39.55, FOOTHILL_Y, -38.4, 0, 0, 0.17));
+    A(CYL, 0, 0.8, 0, SF, 0, 0, 0, [0.045, 1.6, 0.045]); A(HORN, -0.19, 1.59, 0, SF, 0, 0, 0, [0.19, 0.19, 0.19]);
+    b.pop();
+  });
   people.push({ kind: 'trvShepherd', x: -38.0, y: FOOTHILL_Y + 0.04, z: -40.5, ry: -Math.PI / 2, tag: 'pastir' });
 
   // Vlašić sheep flock ('stado') + brass bell ('zvonce') on the lead sheep!
@@ -591,13 +685,11 @@ export function buildTravnikWorld(scene) {
     const SH_POS = [[-43, -40], [-46, -42], [-49, -40], [-45, -45], [-48, -44]];
     for (let i = 0; i < SH_POS.length; i++) {
       const [sx, sz] = SH_POS[i];
-      A(ICO, sx, FOOTHILL_Y + 0.68, sz, { tag: 'stado', col: '#f7f4eb', bleed: '#dad4c5', hull: true, orb: 'stado' }, 0, 0, 0, [0.42, 0.36, 0.62]);
-      A(SPHERE, sx + 0.52, FOOTHILL_Y + 0.85, sz, { tag: 'stado', col: '#4a433d', bleed: '#2e2925', hull: true }, 0, 0, 0, [0.20, 0.18, 0.18]);
-      for (const lx of [-0.24, 0.24]) for (const lz of [-0.18, 0.18])
-        A(CYL, sx + lx, FOOTHILL_Y + 0.32, sz + lz, { tag: 'stado', col: '#3d3732', bleed: '#24201d' }, 0, 0, 0, [0.06, 0.64, 0.06]);
+      A(beast('sheep'), sx, FOOTHILL_Y, sz, { tag: 'stado', orb: 'stado', hull: true }, Math.PI / 2 + [0, 0.5, -0.4, 0.8, -0.2][i], 0, 0, 1.1);
     }
     // Brass sheep bell ('zvonce') hanging beneath the lead sheep's neck at (-42.5, FOOTHILL_Y + 0.64, -40)
-    A(CONE8, -42.45, FOOTHILL_Y + 0.60, -40.0, { tag: 'zvonce', col: '#e8bc38', bleed: '#b58b18', hull: true, orb: 'zvonce' }, 0, 0, 0, [0.16, 0.24, 0.16]);
+    A(BELL, -42.45, FOOTHILL_Y + 0.47, -40.0, { tag: 'zvonce', col: '#e8bc38', bleed: '#b58b18', hull: true, orb: 'zvonce' }, 0, 0, 0, [0.165, 0.24, 0.165]);
+    A(ICO, -42.45, FOOTHILL_Y + 0.465, -40.0, { tag: 'zvonce', col: '#8a6a1c', bleed: '#5e4710', solid: false }, 0, 0, 0, 0.04);      // (its clapper)
   });
 
   // Vlašić cheese barrel ('bacva') & gleaming milk churn ('mlijeko') at (-34, FOOTHILL_Y, -35)
@@ -605,20 +697,27 @@ export function buildTravnikWorld(scene) {
     A(CYL12, -34.5, FOOTHILL_Y + 0.62, -35.0, { tag: 'bacva', col: '#9c6c3b', bleed: '#734b24', pat: PAT.planks, ps: 4, orb: 'bacva' }, 0, 0, 0, [0.55, 1.24, 0.55]);
     for (const hy of [0.35, 0.90]) A(new THREE.TorusGeometry(0.56, 0.04, 6, 14), -34.5, FOOTHILL_Y + hy, -35.0, { tag: 'bacva', col: '#4a4d52', bleed: '#2e3033' }, 0, Math.PI / 2, 0);
     // Milk churn & fresh white milk ('mlijeko') at (-32.8, FOOTHILL_Y, -35.0)
-    A(CYL12, -32.8, FOOTHILL_Y + 0.48, -35.0, { tag: 'mlijeko', col: '#cfd6de', bleed: '#9ea6b0', orb: 'mlijeko' }, 0, 0, 0, [0.28, 0.96, 0.28]);
-    A(CYL12, -32.8, FOOTHILL_Y + 0.96, -35.0, { tag: 'mlijeko', col: '#ffffff', bleed: '#e8edf2' }, 0, 0, 0, [0.24, 0.06, 0.24]);
+    A(CAN, -32.8, FOOTHILL_Y - 0.01, -35.0, { tag: 'mlijeko', col: '#a9bccd', bleed: '#6f8aa3', hull: true, twoSided: true, orb: 'mlijeko' });
+    // (a wooden pail of milk beside the can; the pail itself stays drawn)
+    const MK = { tag: 'mlijeko', col: '#fdfeff', bleed: '#cfdcea', ink: false, shadow: false };
+    A(new THREE.CylinderGeometry(0.33, 0.26, 0.42, 12), -32.1, FOOTHILL_Y + 0.2, -34.7, { tag: 'props', col: '#b77b3f', bleed: '#7f4f22', hull: true });
+    A(CYL12, -32.1, FOOTHILL_Y + 0.42, -34.7, MK, 0, 0, 0, [0.285, 0.03, 0.285]); A(CYL12, -32.8, FOOTHILL_Y + 0.9, -35.0, MK, 0, 0, 0, [0.145, 0.03, 0.145]);
   });
 
   // Wild blackberries ('kupina') & woodland mushrooms ('gljiva') on the NE Vlašić foothill terrace (x = 34..46, z = -34..-42, y = FOOTHILL_Y)
   b.object(() => {
     A(ICO, 36, FOOTHILL_Y + 0.75, -34, { tag: 'hills', col: '#3e7032', bleed: '#284f1f', hull: true }, 0, 0, 0, [1.5, 0.95, 1.4]);
-    for (const [kx, ky, kz] of [[35.2, 1.1, -33.0], [36.1, 1.25, -32.9], [36.8, 0.95, -33.1], [35.6, 0.85, -32.8], [36.4, 1.15, -33.3]]) {
-      A(ICO, kx, FOOTHILL_Y + ky, kz, { tag: 'kupina', col: '#331d3d', bleed: '#1c0d24', hull: true, orb: 'kupina' }, 0, 0, 0, 0.16);
+    for (const [az, el] of [[-0.95, 0.5], [-0.42, 0.18], [-0.2, 0.75], [0.3, 0.35], [0.95, 0.5]]) {
+      const kx = 36 + 1.54 * Math.cos(el) * Math.sin(az), ky = FOOTHILL_Y + 0.75 + 0.98 * Math.sin(el), kz = -34 + 1.44 * Math.cos(el) * Math.cos(az);
+      A(BERRY, kx, ky, kz, { tag: 'kupina', col: '#4a2459', bleed: '#24102f', hull: true, shadow: false, orb: 'kupina' }, az, 0, 0, [0.185, 0.21, 0.185]);
+      A(CONE8, kx, ky + 0.2, kz, { tag: 'kupina', col: '#4c8f3a', bleed: '#2f6a26', ink: false, solid: false, shadow: false }, az, 0, 0, [0.14, 0.07, 0.14]);
     }
     // Woodland mushrooms ('gljiva') at (43, FOOTHILL_Y, -36)
     for (const [gx, gz, sc] of [[42.4, -36.0, 1.1], [43.3, -35.4, 0.85], [43.0, -36.8, 0.95]]) {
-      A(CYL, gx, FOOTHILL_Y + 0.28 * sc, gz, { tag: 'gljiva', col: '#f5eedc', bleed: '#d6ccb4', orb: 'gljiva' }, 0, 0, 0, [0.11 * sc, 0.56 * sc, 0.11 * sc]);
+      A(CYL, gx, FOOTHILL_Y + 0.28 * sc, gz, { tag: 'gljiva', col: '#f5eedc', bleed: '#d6ccb4', hull: true, orb: 'gljiva' }, 0, 0, 0, [0.11 * sc, 0.56 * sc, 0.11 * sc]);
       A(HEMI, gx, FOOTHILL_Y + 0.52 * sc, gz, { tag: 'gljiva', col: '#c94c2e', bleed: '#96321a', hull: true }, 0, 0, 0, [0.38 * sc, 0.28 * sc, 0.38 * sc]);
+      A(CYL12, gx, FOOTHILL_Y + 0.52 * sc, gz, { tag: 'gljiva', col: '#efe0c2', bleed: '#c9b48e', ink: false }, 0, 0, 0, [0.35 * sc, 0.05, 0.35 * sc]);      // (closed underneath, on its stem)
+      for (const [a, u] of [[0.4, 0.75], [1.7, 0.45], [2.9, 0.85], [4.1, 0.5], [5.2, 0.8]]) A(SPOT, gx + Math.cos(a) * 0.36 * sc * Math.sin(u), FOOTHILL_Y + (0.52 + 0.275 * Math.cos(u)) * sc, gz + Math.sin(a) * 0.36 * sc * Math.sin(u), { tag: 'gljiva', col: '#fbf4e4', bleed: '#e0d3b8', ink: false, solid: false }, a, 0, 0, [0.055 * sc, 0.035 * sc, 0.055 * sc]);
     }
   });
 
@@ -647,6 +746,9 @@ export function buildTravnikWorld(scene) {
   b.object(() => {
     box(6.5, 4.0, 5.4, 6, FORT_Y + 2.0, -50, { tag: 'muzej', col: '#eee6d4', bleed: '#ccc0a8', pat: PAT.blocks, ps: 0.7, orb: 'muzej' });
     A(hipRoofGeo(7.5, 6.4, 2.4), 6, FORT_Y + 4.0, -50, { tag: 'muzej', col: '#a34a2c', bleed: '#7d341c', pat: PAT.roof });
+    for (const [x, y, w, h] of [[0, 1.3, 1.5, 2.6], [-2.1, 2.0, 0.95, 1.5], [2.1, 2.0, 0.95, 1.5]]) pane(w, h, 6 + x, FORT_Y + y, -47.2, { tag: 'muzej', col: x ? '#4d6270' : '#7a4a28', bleed: x ? '#2f3e48' : '#4d2c14' });
+    for (const s of [-1, 1]) A(CYL, 6 + s * 1.15, FORT_Y + 1.5, -46.9, { tag: 'muzej', col: '#f4eedf', bleed: '#cfc4ad', hull: true }, 0, 0, 0, [0.17, 3.0, 0.17]);
+    box(3.0, 0.45, 0.9, 6, FORT_Y + 3.1, -46.95, { tag: 'muzej', col: '#f4eedf', bleed: '#cfc4ad', hull: true });
   });
 
   // Ceremonial crimson-and-gold banner ('barjak') flying atop the keep tower (-5, FORT_Y + 15.2, -52)
@@ -680,9 +782,9 @@ export function buildTravnikWorld(scene) {
   // Zone 1: Plava voda Spring & Riverside Cafés (9)
   orbs.push({
     id: 'plava', focus: V(0, 1.8, 4), size: 9.0, tags: ['plava'], shot: 'combo',
-    at: V(0, 3.6, 4), stage: 0,
+    at: V(-2.4, 3.8, 2.2), stage: 0,
     swim: { p: [0, PLAVA_WATER_Y, 4], r: 10.0 },
-    view: { from: [0, 7.5, 22], to: [0, 8.5, 16], look: [0, 1.8, 0] },
+    view: { from: [3.4, 8.2, 9.8], to: [-1.8, 7.4, 8.6], look: [0, 1.4, -4.6] },      // (the spring and its water, with the footbridge behind the camera)
     wideView: { from: [12, 14, 34], to: [-12, 14, 34], look: [0, 2.0, 10], lookTo: [0, 2.0, -4] },
   });
   orb('bistra', [0, 1.7, -3.5], 4.5, ['bistra'], 'close', 2.2, {
@@ -699,20 +801,20 @@ export function buildTravnikWorld(scene) {
   });
   orb('secija', [-9.8, TOWN_Y + 0.9, 8.0], 2.6, ['secija'], 'close', TOWN_Y + 1.8, {
     near: { p: [-8.5, TOWN_Y + 0.3, 8.0], r: 3.8 },
-    view: { from: [-5.8, TOWN_Y + 2.6, 10.5], to: [-5.8, TOWN_Y + 2.6, 5.5], look: [-9.8, TOWN_Y + 0.9, 8.0] },
+    view: { from: [-6.4, TOWN_Y + 2.6, 12.2], to: [-7.4, TOWN_Y + 2.7, 12.7], look: [-9.9, TOWN_Y + 0.75, 8.0] },      // (along it: the table and the parasol's pole stand in front of it)
   });
   orb('suncobran', [7.8, TOWN_Y + 3.0, 16.2], 3.6, ['suncobran'], 'combo', TOWN_Y + 4.4, {
     at: V(7.8, TOWN_Y + 5.0, 16.2), near: { p: [7.8, TOWN_Y + 0.3, 16.2], r: 5.5 },
     view: { from: [3.0, TOWN_Y + 4.5, 22.0], to: [12.5, TOWN_Y + 4.5, 22.0], look: [7.8, TOWN_Y + 2.6, 16.2] },
-    wideView: { from: [0, TOWN_Y + 9.0, 26.0], to: [0, TOWN_Y + 9.5, 20.0], look: [0, TOWN_Y + 2.5, 12.0], lookTo: [0, TOWN_Y + 2.5, 12.0] },
+    wideView: { from: [-1, TOWN_Y + 6.5, 33], to: [1.5, TOWN_Y + 7.5, 33], look: [0, TOWN_Y + 2.2, 12], lookTo: [0, TOWN_Y + 2.2, 12] },      // (all four of them, to the end)
   });
-  orb('cajnik', [7.75, TOWN_Y + 1.2, 7.55], 1.3, ['cajnik'], 'close', TOWN_Y + 1.9, {
+  orb('cajnik', [8.2, TOWN_Y + 1.2, 7.6], 1.3, ['cajnik'], 'close', TOWN_Y + 1.9, {
     near: { p: [9.0, TOWN_Y + 0.3, 7.55], r: 3.6 },
-    view: { from: [9.8, TOWN_Y + 2.0, 9.4], to: [9.8, TOWN_Y + 2.0, 5.8], look: [7.75, TOWN_Y + 1.2, 7.55] },
+    view: { from: [10.0, TOWN_Y + 1.85, 9.0], to: [10.2, TOWN_Y + 1.85, 6.6], look: [8.15, TOWN_Y + 1.15, 7.6] },
   });
-  orb('limunada', [7.85, TOWN_Y + 1.2, 16.2], 1.3, ['limunada'], 'close', TOWN_Y + 1.9, {
+  orb('limunada', [8.15, TOWN_Y + 1.2, 16.2], 1.3, ['limunada'], 'close', TOWN_Y + 1.9, {
     near: { p: [9.2, TOWN_Y + 0.3, 16.2], r: 3.6 },
-    view: { from: [10.0, TOWN_Y + 2.0, 18.0], to: [10.0, TOWN_Y + 2.0, 14.5], look: [7.85, TOWN_Y + 1.2, 16.2] },
+    view: { from: [10.0, TOWN_Y + 1.85, 17.5], to: [10.2, TOWN_Y + 1.85, 15.1], look: [8.15, TOWN_Y + 1.17, 16.2] },
   });
   orb('konobarica', [9.2, TOWN_Y + 1.2, 12.0], 1.8, ['konobarica'], 'close', TOWN_Y + 2.4, {
     near: { p: [9.2, TOWN_Y + 0.3, 12.0], r: 3.8 },
@@ -747,19 +849,19 @@ export function buildTravnikWorld(scene) {
   });
   orb('konac', [-26.45, TOWN_Y + 1.05, 18.5], 1.2, ['konac'], 'close', TOWN_Y + 1.7, {
     requires: ['krojac'], near: { p: [-26.45, TOWN_Y + 0.2, 20.5], r: 3.6 },
-    view: { from: [-24.8, TOWN_Y + 1.9, 20.8], to: [-28.0, TOWN_Y + 1.9, 20.8], look: [-26.45, TOWN_Y + 1.05, 18.5] },
+    view: { from: [-28.4, TOWN_Y + 1.75, 19.5], to: [-27.7, TOWN_Y + 1.8, 20.1], look: [-26.5, TOWN_Y + 1.0, 18.5] },
   });
-  orb('makaze', [-25.2, TOWN_Y + 0.95, 18.6], 1.2, ['makaze'], 'close', TOWN_Y + 1.6, {
-    requires: ['krojac'], near: { p: [-25.2, TOWN_Y + 0.2, 20.5], r: 3.6 },
-    view: { from: [-23.8, TOWN_Y + 1.9, 20.6], to: [-26.6, TOWN_Y + 1.9, 20.6], look: [-25.2, TOWN_Y + 0.95, 18.6] },
+  orb('makaze', [-25.2, TOWN_Y + 0.95, 18.6], 1.2, ['makaze'], 'close', TOWN_Y + 1.6, {      // (the bird stands beside them, and the camera keeps clear of the tailor's head)
+    requires: ['krojac'], at: V(-24.76, TOWN_Y + 1.6 + S.orb.hoverHeight, 18.6), near: { p: [-25.2, TOWN_Y + 0.2, 20.5], r: 3.6 },
+    view: { from: [-24.5, TOWN_Y + 1.85, 20.2], to: [-25.15, TOWN_Y + 1.85, 20.3], look: [-25.2, TOWN_Y + 0.95, 18.6] },
   });
   orb('torba', [-21.9, TOWN_Y + 1.25, 18.6], 1.4, ['torba'], 'close', TOWN_Y + 1.9, {
     near: { p: [-21.9, TOWN_Y + 0.2, 20.5], r: 3.6 },
     view: { from: [-20.2, TOWN_Y + 2.0, 21.0], to: [-23.5, TOWN_Y + 2.0, 21.0], look: [-21.9, TOWN_Y + 1.25, 18.6] },
   });
   orb('papuce', [-20.5, TOWN_Y + 1.0, 18.6], 1.2, ['papuce'], 'close', TOWN_Y + 1.6, {
-    near: { p: [-20.5, TOWN_Y + 0.2, 20.5], r: 3.6 },
-    view: { from: [-19.0, TOWN_Y + 1.9, 20.8], to: [-22.0, TOWN_Y + 1.9, 20.8], look: [-20.5, TOWN_Y + 1.0, 18.6] },
+    at: V(-20.02, TOWN_Y + 1.6 + S.orb.hoverHeight, 18.6), near: { p: [-20.5, TOWN_Y + 0.2, 20.5], r: 3.6 },
+    view: { from: [-20.3, TOWN_Y + 1.9, 20.8], to: [-22.0, TOWN_Y + 1.9, 20.6], look: [-20.5, TOWN_Y + 1.0, 18.6] },
   });
   orb('nakit', [-18.6, TOWN_Y + 0.85, 18.6], 1.3, ['nakit'], 'close', TOWN_Y + 1.5, {
     near: { p: [-18.6, TOWN_Y + 0.2, 20.4], r: 3.6 },
@@ -767,21 +869,21 @@ export function buildTravnikWorld(scene) {
   });
   orb('krojac', [-26.0, TOWN_Y + 1.0, 20.0], 1.8, ['krojac'], 'close', TOWN_Y + 2.1, {
     near: { p: [-26.0, TOWN_Y + 0.2, 21.8], r: 3.8 },
-    view: { from: [-23.4, TOWN_Y + 2.3, 22.8], to: [-28.6, TOWN_Y + 2.3, 22.8], look: [-26.0, TOWN_Y + 1.0, 20.0] },
+    view: { from: [-28.75, 6.71, 18.06], to: [-29.35, 6.71, 18.9], look: [-26, 4.84, 19.99] },      // (from the front, he looks at his counter)
   });
 
   // Zone 3: Clock Towers, Medresa, Ivo Andrić House & Turbe (11)
   orb('kazaljka', [-52, TOWN_Y + 12.0, 18.06], 2.4, ['kazaljka'], 'close', TOWN_Y + 12.5, {
-    at: V(-52, TOWN_Y + 12.0, 20.6), near: { p: [-52, TOWN_Y + 10.0, 20.6], r: 6.5 },
+    at: V(-52, TOWN_Y + 12.0, 20.6), near: { p: [-52, TOWN_Y + 10.0, 18.65], r: 2.4 },
     view: { from: [-49.5, TOWN_Y + 12.4, 23.0], to: [-54.5, TOWN_Y + 12.4, 23.0], look: [-52, TOWN_Y + 12.0, 18.06] },
   });
   orb('broj', [-52, TOWN_Y + 12.0, 18.02], 2.6, ['broj'], 'close', TOWN_Y + 13.8, {
-    requires: ['kazaljka'], at: V(-52, TOWN_Y + 14.0, 20.6), near: { p: [-52, TOWN_Y + 10.0, 20.6], r: 7.0 },
+    requires: ['kazaljka'], at: V(-52, TOWN_Y + 14.0, 20.6), near: { p: [-52, TOWN_Y + 10.0, 18.65], r: 2.4 },
     view: { from: [-49.0, TOWN_Y + 12.6, 23.5], to: [-55.0, TOWN_Y + 12.6, 23.5], look: [-52, TOWN_Y + 12.0, 18.02] },
   });
   orb('turbe', [-46, TOWN_Y + 2.8, 30], 5.5, ['turbe'], 'close', TOWN_Y + 6.5, {
     at: V(-46, TOWN_Y + 2.4, 35.0), near: { p: [-46, TOWN_Y + 0.2, 35.0], r: 4.8 },
-    view: { from: [-38, TOWN_Y + 5.2, 39], to: [-54, TOWN_Y + 5.2, 39], look: [-46, TOWN_Y + 2.8, 30] },
+    view: { from: [-37.5, TOWN_Y + 5.2, 38], to: [-49, TOWN_Y + 5.4, 40.5], look: [-46, TOWN_Y + 2.8, 30] },      // (short of the tree in the southwest)
   });
   orb('natpis', [-46, TOWN_Y + 3.65, 32.75], 2.0, ['natpis'], 'close', TOWN_Y + 4.4, {
     requires: ['turbe'], at: V(-46, TOWN_Y + 3.65, 34.8), near: { p: [-46, TOWN_Y + 0.2, 34.8], r: 5.5 },
@@ -801,25 +903,25 @@ export function buildTravnikWorld(scene) {
   });
   orb('pisac', [-66.0, TOWN_Y + 1.0, 2.4], 1.8, ['pisac'], 'close', TOWN_Y + 2.1, {
     near: { p: [-66.0, TOWN_Y + 0.2, 5.0], r: 4.0 },
-    view: { from: [-63.2, TOWN_Y + 2.3, 6.2], to: [-68.8, TOWN_Y + 2.3, 6.2], look: [-66.0, TOWN_Y + 1.0, 2.6] },
+    view: { from: [-68.3, TOWN_Y + 1.95, 5.3], to: [-66.7, TOWN_Y + 1.9, 5.8], look: [-65.9, TOWN_Y + 1.0, 2.7] },      // (the quill stays beside his face)
   });
-  orb('pero', [-65.9, TOWN_Y + 1.15, 2.9], 1.2, ['pero'], 'close', TOWN_Y + 1.9, {
-    requires: ['pisac'], near: { p: [-66.0, TOWN_Y + 0.2, 5.0], r: 4.0 },
-    view: { from: [-64.4, TOWN_Y + 1.9, 5.2], to: [-67.4, TOWN_Y + 1.9, 5.2], look: [-65.9, TOWN_Y + 1.15, 2.9] },
+  orb('pero', [-65.5, TOWN_Y + 1.36, 3.35], 1.2, ['pero'], 'close', TOWN_Y + 1.9, {
+    requires: ['pisac'], at: V(-64.1, TOWN_Y + 1.9 + S.orb.hoverHeight, 3.1), near: { p: [-66.0, TOWN_Y + 0.2, 5.0], r: 4.0 },
+    view: { from: [-67.0, TOWN_Y + 1.9, 5.4], to: [-65.0, TOWN_Y + 1.8, 5.5], look: [-65.5, TOWN_Y + 1.3, 3.3] },
   });
   orb('tinta', [-65.4, TOWN_Y + 0.96, 3.35], 1.2, ['tinta'], 'close', TOWN_Y + 1.5, {
-    requires: ['pisac'], near: { p: [-65.4, TOWN_Y + 0.2, 5.0], r: 3.8 },
-    view: { from: [-63.8, TOWN_Y + 1.7, 5.2], to: [-66.8, TOWN_Y + 1.7, 5.2], look: [-65.4, TOWN_Y + 0.96, 3.35] },
+    requires: ['pisac'], at: V(-65.1, TOWN_Y + 1.5 + S.orb.hoverHeight, 3.45), near: { p: [-65.4, TOWN_Y + 0.2, 5.0], r: 3.8 },
+    view: { from: [-66.9, TOWN_Y + 1.7, 5.0], to: [-65.6, TOWN_Y + 1.7, 5.3], look: [-65.4, TOWN_Y + 0.96, 3.35] },
   });
   orb('pismo', [-66.3, TOWN_Y + 0.92, 3.35], 1.2, ['pismo'], 'close', TOWN_Y + 1.5, {
-    requires: ['pisac'], near: { p: [-66.3, TOWN_Y + 0.2, 5.0], r: 3.8 },
-    view: { from: [-64.8, TOWN_Y + 1.8, 5.0], to: [-67.8, TOWN_Y + 1.8, 5.0], look: [-66.3, TOWN_Y + 0.92, 3.35] },
+    requires: ['pisac'], at: V(-66.8, TOWN_Y + 1.5 + S.orb.hoverHeight, 3.3), near: { p: [-66.3, TOWN_Y + 0.2, 5.0], r: 3.8 },
+    view: { from: [-65.2, TOWN_Y + 1.85, 4.9], to: [-66.6, TOWN_Y + 1.85, 5.0], look: [-66.3, TOWN_Y + 0.92, 3.35] },
   });
 
   // Zone 4: Travnik Food Plaza (14: grill + dining table + cutlery + veggies)
   orb('rostilj', [26, TOWN_Y + 0.7, 18], 2.8, ['rostilj'], 'close', TOWN_Y + 1.5, {
     near: { p: [26, TOWN_Y + 0.2, 20.0], r: 4.0 },
-    view: { from: [23.0, TOWN_Y + 2.4, 21.8], to: [29.0, TOWN_Y + 2.4, 21.8], look: [26, TOWN_Y + 0.8, 18] },
+    view: { from: [23.4, TOWN_Y + 3.3, 22.7], to: [26.4, TOWN_Y + 3.3, 22.7], look: [26, TOWN_Y + 1.0, 17.8] },      // (farther round the smoke would stand in front of the cook's face)
   });
   orb('zar', [26, TOWN_Y + 1.05, 18], 2.2, ['zar'], 'close', TOWN_Y + 1.6, {
     requires: ['rostilj'], near: { p: [26, TOWN_Y + 0.2, 20.0], r: 4.0 },
@@ -827,7 +929,7 @@ export function buildTravnikWorld(scene) {
   });
   orb('kuhar', [25.0, TOWN_Y + 1.2, 16.8], 1.8, ['kuhar'], 'close', TOWN_Y + 2.4, {
     near: { p: [25.0, TOWN_Y + 0.2, 20.0], r: 4.2 },
-    view: { from: [22.4, TOWN_Y + 2.5, 20.6], to: [27.4, TOWN_Y + 2.5, 20.6], look: [25.0, TOWN_Y + 1.2, 16.8] },
+    view: { from: [22.4, TOWN_Y + 2.5, 20.6], to: [25.9, TOWN_Y + 2.5, 20.6], look: [25.0, TOWN_Y + 1.2, 16.8] },
   });
   orb('kuhati', [27.2, TOWN_Y + 1.15, 16.8], 1.8, ['kuhati'], 'close', TOWN_Y + 2.4, {
     requires: ['kuhar'], near: { p: [27.2, TOWN_Y + 0.2, 20.0], r: 4.2 },
@@ -842,27 +944,28 @@ export function buildTravnikWorld(scene) {
     view: { from: [23.2, TOWN_Y + 2.1, 28.0], to: [26.0, TOWN_Y + 2.1, 28.0], look: [24.6, TOWN_Y + 1.08, 25.8] },
   });
   orb('kajmak', [25.8, TOWN_Y + 1.05, 25.5], 1.2, ['kajmak'], 'close', TOWN_Y + 1.6, {
-    near: { p: [25.8, TOWN_Y + 0.2, 28.0], r: 3.8 },
+    at: V(25.4, TOWN_Y + 1.6 + S.orb.hoverHeight, 25.12), near: { p: [25.8, TOWN_Y + 0.2, 28.0], r: 3.8 },
     view: { from: [24.4, TOWN_Y + 2.0, 27.8], to: [27.2, TOWN_Y + 2.0, 27.8], look: [25.8, TOWN_Y + 1.05, 25.5] },
   });
   orb('jogurt', [26.4, TOWN_Y + 1.15, 25.6], 1.2, ['jogurt'], 'close', TOWN_Y + 1.7, {
     near: { p: [26.4, TOWN_Y + 0.2, 28.0], r: 3.8 },
     view: { from: [25.0, TOWN_Y + 2.0, 27.8], to: [27.8, TOWN_Y + 2.0, 27.8], look: [26.4, TOWN_Y + 1.15, 25.6] },
   });
-  orb('tanjir', [27.4, TOWN_Y + 0.98, 26.2], 1.3, ['tanjir'], 'close', TOWN_Y + 1.6, {
-    near: { p: [27.4, TOWN_Y + 0.2, 28.2], r: 3.8 },
+  // (the bird stands on the far side of the table behind the plate and the cutlery, so that it hides none of them)
+  orb('tanjir', [27.35, TOWN_Y + 0.98, 26.2], 1.3, ['tanjir'], 'close', TOWN_Y + 1.6, {
+    at: V(27.35, TOWN_Y + 1.6 + S.orb.hoverHeight, 25.3), near: { p: [27.4, TOWN_Y + 0.2, 28.2], r: 3.8 },
     view: { from: [26.0, TOWN_Y + 2.1, 28.5], to: [28.8, TOWN_Y + 2.1, 28.5], look: [27.4, TOWN_Y + 0.98, 26.2] },
   });
   orb('kasika', [28.12, TOWN_Y + 0.98, 26.2], 1.1, ['kasika'], 'close', TOWN_Y + 1.6, {
-    requires: ['tanjir'], near: { p: [28.1, TOWN_Y + 0.2, 28.2], r: 3.8 },
+    requires: ['tanjir'], at: V(28.15, TOWN_Y + 1.6 + S.orb.hoverHeight, 25.3), near: { p: [28.1, TOWN_Y + 0.2, 28.2], r: 3.8 },
     view: { from: [27.0, TOWN_Y + 1.9, 28.2], to: [29.2, TOWN_Y + 1.9, 28.2], look: [28.12, TOWN_Y + 0.98, 26.2] },
   });
-  orb('viljuska', [26.88, TOWN_Y + 0.98, 26.2], 1.1, ['viljuska'], 'close', TOWN_Y + 1.6, {
-    requires: ['tanjir'], near: { p: [26.9, TOWN_Y + 0.2, 28.2], r: 3.8 },
+  orb('viljuska', [26.8, TOWN_Y + 0.98, 26.2], 1.1, ['viljuska'], 'close', TOWN_Y + 1.6, {
+    requires: ['tanjir'], at: V(26.75, TOWN_Y + 1.6 + S.orb.hoverHeight, 25.3), near: { p: [26.9, TOWN_Y + 0.2, 28.2], r: 3.8 },
     view: { from: [25.6, TOWN_Y + 1.9, 28.2], to: [28.0, TOWN_Y + 1.9, 28.2], look: [26.88, TOWN_Y + 0.98, 26.2] },
   });
   orb('noz', [27.88, TOWN_Y + 0.98, 26.2], 1.1, ['noz'], 'close', TOWN_Y + 1.6, {
-    requires: ['tanjir'], near: { p: [27.9, TOWN_Y + 0.2, 28.2], r: 3.8 },
+    requires: ['tanjir'], at: V(27.45, TOWN_Y + 1.6 + S.orb.hoverHeight, 25.3), near: { p: [27.9, TOWN_Y + 0.2, 28.2], r: 3.8 },
     view: { from: [26.8, TOWN_Y + 1.9, 28.2], to: [29.0, TOWN_Y + 1.9, 28.2], look: [27.88, TOWN_Y + 0.98, 26.2] },
   });
   orb('paradajz', [33.4, TOWN_Y + 0.65, 20.0], 1.6, ['paradajz'], 'close', TOWN_Y + 1.3, {
@@ -894,30 +997,30 @@ export function buildTravnikWorld(scene) {
     view: { from: [-14, TOWN_Y + 4.2, 74], to: [-2, TOWN_Y + 4.2, 74], look: [-8, TOWN_Y + 2.0, 82] },
   });
   orb('guska', [11, TOWN_Y + 0.65, 74], 1.6, ['guska'], 'close', TOWN_Y + 1.4, {
-    near: { p: [11, TOWN_Y + 0.2, 71.8], r: 3.6 },
-    view: { from: [8.4, TOWN_Y + 2.0, 71.0], to: [13.6, TOWN_Y + 2.0, 71.0], look: [11, TOWN_Y + 0.65, 74] },
+    at: V(12.5, TOWN_Y + 1.4 + S.orb.hoverHeight, 74.7), near: { p: [11, TOWN_Y + 0.2, 71.8], r: 3.6 },
+    view: { from: [8.8, TOWN_Y + 1.7, 71.2], to: [12.6, TOWN_Y + 1.6, 71.0], look: [11.1, TOWN_Y + 0.65, 74] },
   });
   orb('pijetao', [16, TOWN_Y + 0.55, 76], 1.5, ['pijetao'], 'close', TOWN_Y + 1.3, {
-    near: { p: [16, TOWN_Y + 0.2, 73.8], r: 3.6 },
-    view: { from: [13.4, TOWN_Y + 1.9, 73.0], to: [18.6, TOWN_Y + 1.9, 73.0], look: [16, TOWN_Y + 0.55, 76] },
+    at: V(17.5, TOWN_Y + 1.3 + S.orb.hoverHeight, 76.8), near: { p: [16, TOWN_Y + 0.2, 73.8], r: 3.6 },
+    view: { from: [13.6, TOWN_Y + 1.6, 73.2], to: [17.4, TOWN_Y + 1.5, 73.0], look: [16.1, TOWN_Y + 0.55, 76] },
   });
   orb('kokos', [20.0, TOWN_Y + 0.45, 75.5], 1.4, ['kokos'], 'close', TOWN_Y + 1.1, {
-    near: { p: [20.0, TOWN_Y + 0.2, 73.6], r: 3.6 },
-    view: { from: [17.8, TOWN_Y + 1.8, 72.8], to: [22.2, TOWN_Y + 1.8, 72.8], look: [20.0, TOWN_Y + 0.45, 75.5] },
+    at: V(18.6, TOWN_Y + 1.1 + S.orb.hoverHeight, 76.2), near: { p: [20.0, TOWN_Y + 0.2, 73.6], r: 3.6 },
+    view: { from: [21.8, TOWN_Y + 1.5, 72.9], to: [18.8, TOWN_Y + 1.4, 72.9], look: [19.95, TOWN_Y + 0.45, 75.5] },
   });
   orb('jaje', [21.6, TOWN_Y + 0.35, 75.8], 1.2, ['jaje'], 'close', TOWN_Y + 0.9, {
-    requires: ['kokos'], near: { p: [21.6, TOWN_Y + 0.2, 74.0], r: 3.4 },
+    requires: ['kokos'], at: V(22.9, TOWN_Y + 0.9 + S.orb.hoverHeight, 76.4), near: { p: [21.6, TOWN_Y + 0.2, 74.0], r: 3.4 },
     view: { from: [20.0, TOWN_Y + 1.6, 73.6], to: [23.2, TOWN_Y + 1.6, 73.6], look: [21.6, TOWN_Y + 0.35, 75.8] },
   });
 
   // Zone 6: Mount Vlašić Foothills & Shepherds (9)
   orb('pastir', [-38.0, FOOTHILL_Y + 1.1, -40.5], 1.8, ['pastir'], 'close', FOOTHILL_Y + 2.2, {
     near: { p: [-36.0, FOOTHILL_Y + 0.2, -40.5], r: 3.8 },
-    view: { from: [-34.0, FOOTHILL_Y + 2.4, -37.5], to: [-34.0, FOOTHILL_Y + 2.4, -43.5], look: [-38.0, FOOTHILL_Y + 1.1, -40.5] },
+    view: { from: [-41.8, 15.98, -39.93], to: [-41.28, 15.98, -38.49], look: [-38.01, 15.28, -40.5] },      // (from the front, he watches his flock)
   });
-  orb('stap', [-38.0, FOOTHILL_Y + 1.0, -40.2], 1.8, ['stap'], 'close', FOOTHILL_Y + 2.0, {
-    requires: ['pastir'], near: { p: [-36.0, FOOTHILL_Y + 0.2, -40.2], r: 3.8 },
-    view: { from: [-34.5, FOOTHILL_Y + 2.2, -38.0], to: [-34.5, FOOTHILL_Y + 2.2, -42.5], look: [-38.0, FOOTHILL_Y + 1.0, -40.2] },
+  orb('stap', [-39.7, FOOTHILL_Y + 1.0, -38.4], 1.8, ['stap'], 'close', FOOTHILL_Y + 2.0, {
+    requires: ['pastir'], at: V(-37.3, FOOTHILL_Y + 2.0 + S.orb.hoverHeight, -38.6), near: { p: [-36.0, FOOTHILL_Y + 0.2, -39.2], r: 3.8 },
+    view: { from: [-37.4, FOOTHILL_Y + 1.8, -34.9], to: [-39.4, FOOTHILL_Y + 1.6, -34.8], look: [-39.5, FOOTHILL_Y + 0.95, -38.4] },
   });
   orb('stado', [-46, FOOTHILL_Y + 0.8, -42], 6.5, ['stado'], 'close', FOOTHILL_Y + 1.6, {
     near: { p: [-46, FOOTHILL_Y + 0.2, -34.5], r: 5.5 },
@@ -929,7 +1032,7 @@ export function buildTravnikWorld(scene) {
   });
   orb('zvonce', [-42.45, FOOTHILL_Y + 0.65, -40.0], 1.2, ['zvonce'], 'close', FOOTHILL_Y + 1.4, {
     requires: ['stado'], near: { p: [-40.5, FOOTHILL_Y + 0.2, -37.5], r: 4.0 },
-    view: { from: [-40.2, FOOTHILL_Y + 1.8, -38.2], to: [-43.6, FOOTHILL_Y + 1.8, -37.6], look: [-42.45, FOOTHILL_Y + 0.65, -40.0] },
+    view: { from: [-40.5, FOOTHILL_Y + 1.5, -38.0], to: [-41.6, FOOTHILL_Y + 1.3, -38.45], look: [-42.45, FOOTHILL_Y + 0.72, -40.05] },      // (the sheep from its side, its whole head over the bell)
   });
   orb('bacva', [-34.5, FOOTHILL_Y + 0.7, -35.0], 1.8, ['bacva'], 'close', FOOTHILL_Y + 1.6, {
     near: { p: [-34.5, FOOTHILL_Y + 0.2, -33.2], r: 3.8 },
@@ -937,7 +1040,7 @@ export function buildTravnikWorld(scene) {
   });
   orb('mlijeko', [-32.8, FOOTHILL_Y + 0.6, -35.0], 1.5, ['mlijeko'], 'close', FOOTHILL_Y + 1.4, {
     near: { p: [-32.8, FOOTHILL_Y + 0.2, -33.2], r: 3.6 },
-    view: { from: [-30.6, FOOTHILL_Y + 2.0, -32.4], to: [-35.0, FOOTHILL_Y + 2.0, -32.4], look: [-32.8, FOOTHILL_Y + 0.6, -35.0] },
+    view: { from: [-30.4, FOOTHILL_Y + 2.0, -32.0], to: [-34.6, FOOTHILL_Y + 2.0, -32.0], look: [-32.55, FOOTHILL_Y + 0.42, -34.9] },
   });
   orb('kupina', [36, FOOTHILL_Y + 1.0, -33.0], 2.2, ['kupina'], 'close', FOOTHILL_Y + 1.8, {
     near: { p: [36, FOOTHILL_Y + 0.2, -31.2], r: 3.8 },
@@ -963,7 +1066,7 @@ export function buildTravnikWorld(scene) {
   });
   orb('vezir', [2.0, FORT_Y + 1.1, -40.0], 1.8, ['vezir'], 'close', FORT_Y + 2.3, {
     near: { p: [2.0, FORT_Y + 0.2, -41.5], r: 3.8 },
-    view: { from: [-1.0, FORT_Y + 2.5, -43.0], to: [5.0, FORT_Y + 2.5, -43.0], look: [2.0, FORT_Y + 1.1, -40.0] },
+    view: { from: [4.4, 27.98, -37.75], to: [5.3, 27.98, -38.6], look: [2, 27.28, -39.99] },      // (from the front)
   });
   // Stage 2 (LAST WORD): 'zidine' on Stari Grad Travnik fortress
   orb('zidine', [0, FORT_Y + 4.5, -48], 16.0, ['zidine'], 'combo', FORT_Y + 1.0, {

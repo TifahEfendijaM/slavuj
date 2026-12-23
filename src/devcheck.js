@@ -1,10 +1,11 @@
 // Dev only (never imported by the game). From the console on a town (?map=<id>&slot=test&fresh):
 //   const c = await import('/src/devcheck.js');
 //   await c.check()          -> every orb's cameras, landing spots, triggers, orbs inside things, people clipping
-//   await c.photos(id)       -> colours each word in turn and saves its journal photo to assets/photos/<id>/
+//   c.openable()             -> the bird flies at every word and lands: which words does it not open? (then reload the page)
+//   await c.photos(id)       -> colours each word in turn, only what it names, and saves its journal photo to assets/photos/<id>/
 //   await c.finalePhoto(id)  -> (on a finished save) the finale word's photo
-//   await c.art(id, from, look) -> renders the journal painting (assets/journal-<id>.webp via the dev server; move it there)
-const g = () => window.__game;
+//   await c.art(id, from, look) -> renders the journal painting with the edges of a brush (assets/journal-<id>.webp via the dev server; move it there); the eight rendered ones know their view
+const g = () => window.__game, xyz = (p) => (p.isVector3 ? p.toArray() : p);      // (some maps write a place as a vector, most as three numbers)
 
 export async function check() {
   const G = g(), { flight, orbs } = G, V = (x, y, z) => new flight.pos.constructor(x, y, z), D = V(0, -1, 0);
@@ -13,7 +14,7 @@ export async function check() {
     const d = o.def, probs = [];
     if (d.swim) { const h = flight.cast(V(d.swim.p[0], d.swim.p[1] + 6, d.swim.p[2]), D, 12); if (!h || !h.object.userData.water) probs.push('swim spot not on water'); }
     else if (d.near) {
-      const p = d.near.p, h = flight.cast(V(p[0], p[1] + 1.2, p[2]), D, 4);
+      const p = xyz(d.near.p), h = flight.cast(V(p[0], p[1] + 1.2, p[2]), D, 4);
       if (!h) probs.push('nothing under near spot');
       else { if (!flight.landable(h)) probs.push('near spot not landable: ' + h.object.userData.tag); if (Math.abs(h.point.y - p[1]) > 0.5) probs.push(`near y ${p[1].toFixed(2)} vs surface ${h.point.y.toFixed(2)} (${h.object.userData.tag})`); }
     } else {
@@ -31,7 +32,7 @@ export async function check() {
   for (const o of orbs) {
     const d = o.def;
     if (d.swim) { flight.pos.set(d.swim.p[0], d.swim.p[1], d.swim.p[2]); flight.mode = 'swim'; flight.waterY = d.swim.p[1]; }
-    else if (d.near) { flight.pos.set(...d.near.p); flight.mode = 'perched'; flight.landedOn = null; }
+    else if (d.near) { flight.pos.set(...xyz(d.near.p)); flight.mode = 'perched'; flight.landedOn = null; }
     else continue;
     const got = G.orbHere(); if (got !== o) trigger[d.id] = got?.def.id || null;
   }
@@ -48,12 +49,37 @@ export async function check() {
   return { shots, land, trigger, inside, clip: [...new Set(clip)], unpaintedTags: unpainted };
 }
 
+// check() looks at places; this one flies. For each word on its own the bird comes from 12 sides, 13 m away (if hardly any of those ways is free: from lower, from higher, from nearer by), steers at the landing
+// ring (without a ring: at the thing itself), lands and rests a moment. Named is every word it opened from fewer than half of its ways, with [opened, ways, where]. {} is what a town should give.
+// (Travnik's clock numbers had such places, all of them under the tower's roof, where nobody could fly in: check() was content, and the town could never be finished.)
+export function openable() {
+  const G = g(), F = G.flight, V = F.pos.constructor, { spots } = G.scene.getObjectByName('effects').userData, idle = { dx: 0, dy: 0, turn: 0, tilt: 0, walk: 0, flap: false, dive: false, takeoff: false, pointer: null }, out = {};
+  const ray = (from, x, y, z, far) => F.cast(from.clone(), new V(x, y, z).normalize(), far);
+  for (const o of G.orbs) {
+    for (const a of G.orbs) a.alive = a === o;
+    const d = o.def, m = d.swim || d.near, s = spots.find(o, 1e9), T = s ? s.p.clone() : m ? new V(...xyz(m.p)) : d.at.clone(); if (!s) { const h = ray(new V(T.x, T.y + 0.5, T.z), 0, -1, 0, 60); if (h) T.copy(h.point); }
+    const start = (a, far, up) => { const p = T.clone().add(new V(Math.sin(a) * far, up, Math.cos(a) * far)), to = T.clone().setY(T.y + 0.6).sub(p); return ray(p, to.x, to.y, to.z, to.length() - 0.3) || ray(p, 0, 1, 0, 0.4) || ray(p, 0, -1, 0, 0.5) ? null : { p, a, tip: -Math.min(0.61, Math.atan2(up, far)) }; };
+    let ways = []; for (const [far, up] of [[11.5, 6.1], [12.7, 2.4], [9.5, 9], [5.5, 11.8], [2.3, 12.8], [7.5, 1.4], [6.4, 3.2], [5, 5], [2.5, 6.5], [4, 0.9], [3.2, 2]]) { const n = far === 11.5 ? 12 : 24; for (let i = 0; i < n; i++) ways.push(start((i / n) * 6.283, far, up)); ways = ways.filter(Boolean); if (ways.length > (far === 11.5 ? 2 : 5)) break; }
+    let good = 0; for (const { p, a, tip } of ways) {
+      Object.assign(F, { mode: 'flying', feet: null, hop: null, landedOn: null, landEase: null, power: false, diving: false, flare: 0, lift: 0, roll: 0, walk: 0, speed: 9, yaw: a + Math.PI, camYaw: a + Math.PI, pitch: tip, mousePitch: tip, grace: 0 }); F.pos.copy(p); F.vel.set(0, 0, 0);
+      for (let i = 0; i < 480 && F.mode === 'flying'; i++) { const x = T.x - F.pos.x, z = T.z - F.pos.z, h = Math.hypot(x, z); if (h > 5 || (h > 0.8 && Math.sin(F.yaw) * x + Math.cos(F.yaw) * z > 0)) F.camYaw = Math.atan2(x, z); F.mousePitch = Math.max(-0.61, Math.min(0.35, Math.atan2(T.y + 0.17 - F.pos.y, Math.max(0.4, h)))); F.update(1 / 60, idle); }
+      if (F.mode !== 'flying') { G.orbHere(); for (let i = 0; i < 40; i++) F.update(1 / 60, idle); if (G.orbHere() === o) good++; }
+    }
+    if (good < ways.length / 2 || !ways.length) out[d.id] = [good, ways.length, T.toArray().map((v) => +v.toFixed(1)).join(', ')];
+  }
+  F.events.length = 0; return out;
+}
+
 function sizeFor(w, h) { const G = g(), r = G.renderer, cam = G.camera; r.setPixelRatio(1); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
 async function post(map, id, data) { return (await fetch(`/__photo?map=${map}&id=${id}`, { method: 'POST', body: data })).ok; }
 
 export async function photos(map, only = null) {      // only: a list of word ids to redo (default: every orb)
   const G = g(); sizeFor(1260, 840); const saved = [];
-  for (const o of G.orbs) { if (only && !only.includes(o.def.id)) continue; o.alive = true; G.finish(o.def.id); if (await post(map, o.def.id, G.snapshot(o.def.id))) saved.push(o.def.id); }
+  for (const o of G.orbs) {
+    if (only && !only.includes(o.def.id)) continue; o.alive = true; G.finish(o.def.id); G.step(0.02);
+    for (const n in G.tags) if (n !== 'bird' && !o.def.tags.includes(n)) G.tags[n].uT.value = -1e4;      // (on a photo only what its word names is in colour: that is what a learner has to see at a glance)
+    if (await post(map, o.def.id, G.snapshot(o.def.id))) saved.push(o.def.id);
+  }
   return saved.length;
 }
 export async function finalePhoto(map) {
@@ -61,10 +87,25 @@ export async function finalePhoto(map) {
   const word = Object.keys(G.tags).length && (await import('/src/maps/current.js')).default.finale.word;
   return post(map, word, G.snapshot(word));
 }
-export async function art(map, from, look) {
-  const G = g(), r = G.renderer, cam = G.camera; sizeFor(1024, 576); G.bird.root.visible = false; for (const o of G.orbs) o.vis.visible = false;
-  cam.fov = 50; cam.updateProjectionMatrix(); cam.position.set(...from); cam.lookAt(...look); cam.updateMatrixWorld(); r.render(G.scene, cam);
-  const data = r.domElement.toDataURL('image/webp', 0.86);
+// where the rendered paintings are seen from (the other towns have a drawn one)
+const ART = {
+  bijambare: [[36, 16, 50], [0, 8, -40]], blagaj: [[30, 13, 10], [2, 9, -42]], brcko: [[-40, 14, -3], [-24, 7.6, 36]], konjic: [[-24, 7, 26], [8, 5, -4]],
+  perucica: [[-10, 14, 84], [-30, 16, -20]], stolac: [[24, 7, -14], [-30, 9, 18]], trebevic: [[17, 13, -56], [27, -21, -124]], visoko: [[40, 20, 70], [0, 30, -110]],
+};
+// the living town in all its colours, on white paper with the edges of a brush: long dry strokes at the left and the right, short dabs above and below (the journal turns that white into its own paper)
+export async function art(map, from = ART[map]?.[0], look = ART[map]?.[1]) {
+  const G = g(), cam = G.camera, W = 1024, H = 576; sizeFor(1536, 864); G.start(); for (const n in G.tags) G.tags[n].uT.value = 1e4; G.shared.uLife.value = G.shared.uSun.value = 1; for (const o of G.orbs) o.alive = o.vis.visible = false;
+  G.view(...from, ...look); cam.fov = 47; cam.updateProjectionMatrix(); G.step(1.2); G.bird.root.visible = false; G.step(1 / 60);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(G.renderer.domElement, 0, 0, W, H);
+  const pic = x.getImageData(0, 0, W, H), p = pic.data, T = Float32Array.from({ length: 1024 }, ((s) => () => { s = (s * 16807) % 2147483647; return s / 2147483647; })(4711)), at = (m, k) => T[(m * 57 + k * 113) & 1023];
+  const noise = (u, v) => { const i = Math.floor(u), j = Math.floor(v), a = u - i, d = v - j, e = a * a * (3 - 2 * a), h = d * d * (3 - 2 * d); return (at(i, j) * (1 - e) + at(i + 1, j) * e) * (1 - h) + (at(i, j + 1) * (1 - e) + at(i + 1, j + 1) * e) * h; };
+  const side = (y, k) => 10 + 58 * noise(k * 7 + 3, y / 46) + 20 * noise(k * 11 + 9, y / 13) + 9 * noise(k * 5 + 1, y / 3.1), row = (i, k) => 5 + 30 * noise(i / 88, k * 7 + 2) + 13 * noise(i / 23, k * 9 + 5);
+  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) {
+    const cut = Math.max(0, 1 - (Math.min(i, W - i) / W / 0.13 + Math.min(y, H - y) / H / 0.2)) * 60, lr = Math.min(i - side(y, 0), W - i - side(y, 1)), tb = Math.min(y - row(i, 0), H - y - row(i, 1)), dry = noise(i / 70, y / 2.3) * 0.7 + noise(i / 4, y / 2) * 0.3;
+    const a = Math.min(1, Math.max(0, (lr - cut) / 22 - dry * 0.9 + 0.35)) * Math.min(1, Math.max(0, (tb - cut * 0.6) / 5 - noise(i / 3, y / 3) * 0.8 + 0.4)), k = (y * W + i) * 4;
+    for (let n = 0; n < 3; n++) p[k + n] = 255 - (255 - p[k + n]) * a;
+  }
+  x.putImageData(pic, 0, 0); const data = c.toDataURL('image/webp', 0.86);
   await post(map, 'journaltmp', data.replace('data:image/webp', 'data:image/jpeg'));
   return data;
 }

@@ -123,8 +123,8 @@ export default {
       [9.5, -24, 14, 24],
       [13.0, -30, 12, -2],
       [16.0, -6, 14, -18],
-      [19.0, 26, 15, -22],
-      [22.5, 52, 16, -24],
+      [19.0, 27, 17, -15],      // (south of the church and its bell tower)
+      [22.5, 50, 17, -14],
       [26.0, 18, 22, 8],
     ],
     shots: [
@@ -132,10 +132,10 @@ export default {
       { t0: 0, t1: 7.5, from: V(26, 40, 100), to: V(24, 34, 72), lookFrom: V(0, 30, 92), lookTo: V(-14, 6, 10) },
       // 7.5 to 14 s: gliding over the Vrbas, moving dajak boats, arched green bridge & Kastel fortress concert
       { t0: 7.5, t1: 14, from: V(20, 14, 42), to: V(-22, 15, 30), lookFrom: V(-6, 3, 24), lookTo: V(-34, 6, -4) },
-      // 14 to 21 s: climax sweep over Ferhadija, Banski dvor, Gospodska ulica & blossoming green avenues
-      { t0: 14, t1: 21, from: V(-14, 16, 4), to: V(36, 18, 2), lookFrom: V(10, 8, -24), lookTo: V(52, 7, -26) },
+      // 14 to 21 s: climax sweep between Ferhadija and the houses: Gospodska ulica, Banski dvor, the great church & the green avenues
+      { t0: 14, t1: 21, from: V(-9, 15, -11), to: V(22, 17, -8), lookFrom: V(-3, 7, -34), lookTo: V(44, 9, -27) },
       // 21 to 26 s: pulling wide over Park Petar Kočić, the 7 chestnut trees & the emerald Vrbas
-      { t0: 21, t1: 26, from: V(64, 22, 14), to: V(28, 30, 56), lookFrom: V(42, 7, -26), lookTo: V(-8, 6, -12) },
+      { t0: 21, t1: 26, from: V(64, 22, 14), to: V(28, 30, 56), lookFrom: V(42, 7, -26), lookTo: V(0, 5, -10) },
     ],
     climax(ctx) {
       blossoms?.show();

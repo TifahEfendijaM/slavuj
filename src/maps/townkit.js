@@ -17,6 +17,7 @@ export function mat4(x, y, z, ry = 0, rx = 0, rz = 0, s = 1) {
   );
 }
 
+const WINDOW = new THREE.PlaneGeometry(1, 1);
 export const G = {
   BOX: new THREE.BoxGeometry(1, 1, 1),
   CYL: new THREE.CylinderGeometry(1, 1, 1, 8),
@@ -66,7 +67,7 @@ export function portalGeo(w, h, openW, sideH, archH, depth) {
 }
 // a moving piece (boat, fish, bird): its colour baked in, painted with tagName
 export function dynMesh(geo, tagName, col, bleed, parent, x = 0, y = 0, z = 0, s = 1, hull = 1.3) {
-  const seed = parent ? [parent.position.x, parent.position.y, parent.position.z] : [0, 0, 0];
+  const seed = parent ? parent.getWorldPosition(new THREE.Vector3()).toArray() : [0, 0, 0];      // (where it is in the town, also inside a group that is itself in a group: from there its colour spreads)
   const g = paintGeo(geo, { col, bleed: bleed || col, seed, radius: 12, dur: 2.8, hatch: 0.45 });
   const m = new THREE.Mesh(g, washMat(tagName));
   m.position.set(x, y, z);
@@ -143,6 +144,7 @@ export function town(scene, o) {
       const RM = { tag: extraTagRoof || t, col: rc[0], bleed: rc[1], pat: PAT.roof, ps: roof === 'slab' ? 1.5 : 1, ...(orb && !extraTagRoof ? { orb } : {}) };
       if (gable) A(gableRoofGeo(w + 1.2, d + 1.2, 2.4), 0, top, 0, RM); else A(hipRoofGeo(w + 1.2, d + 1.2, 2.6), 0, top, 0, RM);
       for (let f = 0; f < floors; f++) for (const ox of [-w * 0.27, w * 0.27]) box(0.95, 1.1, 0.2, ox, base + h * f + h * 0.55, d / 2 + 0.2, M(['#4a3525', '#33241a'], { solid: false }));
+      for (let f = 0; f < floors; f++) for (const [ox, oz, a] of [[-w * 0.27, -1, Math.PI], [w * 0.27, -1, Math.PI], [-1, 0, -Math.PI / 2], [1, 0, Math.PI / 2]]) A(WINDOW, oz ? ox : ox * (w / 2 + 0.19), base + h * f + h * 0.55, oz * (d / 2 + 0.19), M(['#4a3525', '#33241a'], { solid: false }), a, 0, 0, [0.9, 1.05, 1]);      // (the other sides: flat ones, for whoever flies by)
       if (door) box(1.1, Math.min(2.1, h * 0.8), 0.2, 0, base + Math.min(2.1, h * 0.8) / 2 - 0.05, d / 2 + 0.2, M(['#3d2818', '#2a1b10'], { solid: false }));
     });
     b.pop();

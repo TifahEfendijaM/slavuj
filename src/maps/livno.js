@@ -43,6 +43,9 @@ function updateLivno(dt, time, life, ctx) {
     }
   }
 
+  // (the bird goes out of a horse's way)
+  for (const h of world.wildHorses || []) if (alive) world.movers.push({ x: h.g.position.x, y: h.home.y, z: h.g.position.z, fx: Math.sin(h.g.rotation.y), fz: Math.cos(h.g.rotation.y), r: 1.1, h: 2.3, v: 1.2 });
+
   // Griffon vulture ('sup') spreading wings gently on its limestone perch
   if (alive && world.vulture) {
     const s = Math.sin(time * 1.2);
@@ -143,8 +146,8 @@ export default {
       [26.5, -22, 20, 50],
     ],
     shots: [
-      { t0: 0, t1: 7.5, from: V(44, 38, -68), to: V(4, 34, -64), lookFrom: V(24, 20, -48), lookTo: V(0, 8, -16) },
-      { t0: 7.5, t1: 14.0, from: V(-12, 16, 32), to: V(-38, 14, 26), lookFrom: V(-28, 6, 14), lookTo: V(-38, 6, -4) },
+      { t0: 0, t1: 7.5, from: V(4, 37, -14), to: V(26, 25, 14), lookFrom: V(24, 29, -48), lookTo: V(-2, 12, -26) },
+      { t0: 7.5, t1: 14.0, from: V(-12, 16, 32), to: V(-38, 13, 33), lookFrom: V(-28, 6, 14), lookTo: V(-37, 4, 0) },
       { t0: 14.0, t1: 22.0, from: V(10, 12, 28), to: V(36, 14, 24), lookFrom: V(24, 6, 12), lookTo: V(0, 6, -15) },
       { t0: 22.0, t1: 26, from: V(-26, 20, 48), to: V(-12, 22, 52), lookFrom: V(4, 10, -16), lookTo: V(4, 16, -44) },
     ],

@@ -128,8 +128,8 @@ export default {
     if (waterY < 0.8) {
       if (pos.z < 48.8) pos.z = 48.8;
       if (pos.z > 65.2) pos.z = 65.2;
-      if (pos.x < -115) pos.x = -115;
-      if (pos.x > 115) pos.x = 115;
+      if (pos.x < -200) pos.x = -200;
+      if (pos.x > 200) pos.x = 200;
     } else {
       if (pos.x < -5.2) pos.x = -5.2;
       if (pos.x > 5.2) pos.x = 5.2;
@@ -178,7 +178,7 @@ export default {
     ],
     shots: [
       // 0 to 7.5 s: from above Stari Grad fortress, summer sky colours over Travnik & Mount Vlašić
-      { t0: 0, t1: 7.5, from: V(16, 44, -66), to: V(-14, 42, -64), lookFrom: V(0, 22, -26), lookTo: V(-8, 14, 14) },
+      { t0: 0, t1: 7.5, from: V(14, 48, -62), to: V(9, 43, -42), lookFrom: V(-2, 34, -38), lookTo: V(-13, 12, 8) },
       // 7.5 to 13.4 s: sweeping over Šarena džamija, Sahat-kula and Ivo Andrić's house
       { t0: 7.5, t1: 13.4, from: V(-44, 22, 42), to: V(-16, 18, 34), lookFrom: V(-28, 10, 18), lookTo: V(-8, 8, 8) },
       // 13.4 to 22.8 s: Plava voda spring terraces; at 15 s sunlit summer motes swirl over the blue stream!

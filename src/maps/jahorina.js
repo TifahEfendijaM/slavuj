@@ -140,11 +140,11 @@ export default {
       // 0 to 7.5 s: Ogorjelica summit & alpenglow winter sky sweeping over the peaks
       { t0: 0, t1: 7.5, from: V(24, 44, 116), to: V(-18, 42, 114), lookFrom: V(0, 26, 76), lookTo: V(-12, 12, 10) },
       // 7.5 to 14 s: gliding down the Olympic ski run & moving chairlift
-      { t0: 7.5, t1: 14, from: V(28, 28, 72), to: V(24, 16, 28), lookFrom: V(-2, 18, 60), lookTo: V(0, 8, 14) },
+      { t0: 7.5, t1: 14, from: V(-21, 33, 80), to: V(-17, 16, 32), lookFrom: V(5, 19, 54), lookTo: V(8, 8, 12) },      // (from the west side: the piste, and the lift behind it)
       // 14 to 21 s: Poljice plaza, sledding hill & frozen pond as soft snow begins falling at 15 s
-      { t0: 14, t1: 21, from: V(18, 14, 18), to: V(56, 14, 18), lookFrom: V(0, 6, -2), lookTo: V(46, 5, -4) },
+      { t0: 14, t1: 21, from: V(8, 13, 14.5), to: V(54, 14, 18), lookFrom: V(-4, 6, -5), lookTo: V(46, 5, -4) },
       // 21 to 26 s: Planinarski dom, warm hearth fire, chimney smoke & snowy pines
-      { t0: 21, t1: 26, from: V(4, 14, 16), to: V(-4, 18, -22), lookFrom: V(-22, 8, -4), lookTo: V(-26, 12, -38) },
+      { t0: 21, t1: 26, from: V(2, 11, -13), to: V(20, 21, -33), lookFrom: V(-22, 7, -4), lookTo: V(-6, 14, 36) },      // (and at the end the whole mountain)
     ],
     climax(ctx) {
       snow?.show();

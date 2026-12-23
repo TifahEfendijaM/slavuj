@@ -3,6 +3,7 @@
 // "whiskers" to its sides, keeps its body clear of them and tucks the wing that has no room.
 import * as THREE from 'three';
 import S from './settings.js';
+import { nearest, still } from './rays.js';
 
 const rad = THREE.MathUtils.degToRad, clamp = THREE.MathUtils.clamp;
 const k = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -28,13 +29,14 @@ export class Flight {
   }
 
   invalidateColliders() {
-    this._mc = -1;
+    this._mc = this._wc = -1;
     for (const c of this.colliders) if (c.userData) delete c.userData._ws;
   }
 
-  cast(origin, dir, far) {
+  // the nearest thing that way, if any (only: a test that says which colliders count)
+  cast(origin, dir, far, only) {
     this.ray.set(origin, dir); this.ray.far = far;
-    const hit = this.ray.intersectObjects(this.colliders, false)[0];
+    const hit = nearest(this.ray, this.colliders, only);
     if (hit) hit.n = hit.face.normal.clone().applyMatrix3(_nm.getNormalMatrix(hit.object.matrixWorld)).normalize();
     return hit;
   }
@@ -49,7 +51,7 @@ export class Flight {
 
   placeAt(x, z, yaw) {
     const hit = this.cast(new THREE.Vector3(x, 200, z), DOWN, 400);
-    this.yaw = this.camYaw = yaw; this.mode = 'perched'; this.landedOn = hit?.object ?? null;
+    this.yaw = this.camYaw = yaw; this.mode = 'perched'; this.hop = null; this.landedOn = hit?.object ?? null;
     this.settle(hit ? hit.point : new THREE.Vector3(x, 0, z));
   }
 
@@ -95,14 +97,10 @@ export class Flight {
   wallPush(p) {
     const sc = S.bird.scale, az = 0.64 * sc + 0.03, ax = 0.26 * sc + 0.03, push = new THREE.Vector3(), d = new THREE.Vector3();
     // only the fixed solid things within reach are felt for (their bounds are worked out once); people and animals are not walls
-    const near = [];
-    for (const c of this.colliders) {
-      if (c.userData.person || c.userData.swimmer || c.userData.water) continue;
-      if (!c.userData._ws) { if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); c.updateMatrixWorld(); c.userData._ws = c.geometry.boundingSphere.clone().applyMatrix4(c.matrixWorld); }
-      const w = c.userData._ws; if (w.center.distanceToSquared(p) < (w.radius + 1) ** 2) near.push(c);
-    }
-    if (!near.length) return null;
-    const feel = (o, dir, far) => { this.ray.set(o, dir); this.ray.far = far; const h = this.ray.intersectObjects(near, false)[0]; if (h) h.n = h.face.normal.clone().applyMatrix3(_nm.getNormalMatrix(h.object.matrixWorld)).normalize(); return h; };
+    const fixed = (u) => !(u.person || u.swimmer || u.water);
+    const bounds = (c) => { if (!c.geometry.boundingSphere) c.geometry.computeBoundingSphere(); c.updateMatrixWorld(); return (c.userData._ws = c.geometry.boundingSphere.clone().applyMatrix4(c.matrixWorld)); };
+    if (this._wc !== this.colliders.length) { this._wc = this.colliders.length; for (const c of this.colliders) if (fixed(c.userData) && !c.userData._ws) bounds(c); }
+    const near = (c) => { const u = c.userData; if (!fixed(u)) return false; const w = u._ws || bounds(c); return w.center.distanceToSquared(p) < (w.radius + 1) ** 2; };
     for (let pass = 0; pass < 6; pass++) {
       let moved = false;
       for (let i = 0; i < 16; i++) {
@@ -110,8 +108,9 @@ export class Flight {
         d.set(Math.sin(a), 0, Math.cos(a));
         for (const hy of [this.perchH * 0.9, this.perchH * 1.6]) {
           _o.set(p.x + push.x, p.y + hy, p.z + push.z);
-          const h = feel(_o, d, r);
-          if (h && Math.abs(h.n.y) < 0.6 && !h.object.userData.water && r - h.distance > 0.005) { push.addScaledVector(d, -(r - h.distance) * 0.7); moved = true; }
+          const h = this.cast(_o, d, r, near);
+          // (what it can stand on is no wall)
+          if (h && Math.abs(h.n.y) < 0.6 && !this.landable(h) && !h.object.userData.water && r - h.distance > 0.005) { push.addScaledVector(d, -(r - h.distance) * 0.7); moved = true; }
         }
       }
       if (!moved) break;
@@ -146,7 +145,7 @@ export class Flight {
       for (const [a, b] of [[this.pos, mid], [mid, end]]) { const d = b.clone().sub(a), L = d.length(); if (L > 0.01 && this.cast(a, d.normalize(), L)) return false; }
       return true;
     };
-    const hopTo = (hit) => { if (!clearTo(hit.point.clone().setY(hit.point.y + this.perchH))) { this.walk = 0; return false; } const dy = hit.point.y - gy; this.feet = null; this.hop = { from: this.pos.clone(), to: hit.point.clone().setY(hit.point.y + this.perchH), point: hit.point.clone(), obj: hit.object, t: 0, dur: 0.38 + Math.abs(dy) * 0.3, arc: 0.16 + Math.max(0, dy) * 0.3 + Math.abs(dy) * 0.12 }; return true; };
+    const hopTo = (hit) => { const p = (this.wallPush(hit.point) || hit.point).clone(), to = p.clone().setY(p.y + this.perchH); if (!clearTo(to)) { this.walk = 0; return false; } const dy = p.y - gy; this.feet = null; this.hop = { from: this.pos.clone(), to, point: p, obj: hit.object, t: 0, dur: 0.38 + Math.abs(dy) * 0.3, arc: 0.16 + Math.max(0, dy) * 0.3 + Math.abs(dy) * 0.12 }; return true; };
     const ahead = this.cast(this.pos, fw, step + Math.max(reach, 0.66 * sc + 0.04));      // (it stops with its beak clear of the wall)
     if (ahead && !ahead.object.userData.water) {                          // something in the way: hop onto it if it is low enough
       const top = this.cast(new THREE.Vector3(this.pos.x + fw.x * (ahead.distance + reach), gy + f.hopUp + 0.3, this.pos.z + fw.z * (ahead.distance + reach)), DOWN, f.hopUp + 0.32);
@@ -192,8 +191,8 @@ export class Flight {
     }
   }
 
-  // is there room above this spot for the bird's body? (not under an overhanging roof or a ledge)
-  roomAt(point) { _o.copy(point); _o.y += 0.03; return !this.cast(_o, UP, 0.42 * S.bird.scale + this.perchH); }
+  // is there room above this spot for the bird's body and its crest? (not under an overhanging roof or a ledge)
+  roomAt(point) { _o.copy(point); _o.y += 0.03; return !this.cast(_o, UP, 0.56 * S.bird.scale + this.perchH); }
   land(hit) {
     if (!this.roomAt(hit.point) || this.wallPush(hit.point) === false) return false;          // no room (above it, or for its body beside a wall): it does not land here
     this.landHit = Math.max(0, -this.vel.y) + this.speed * 0.15;      // how hard it comes down (for the give in its legs)
@@ -215,7 +214,8 @@ export class Flight {
     return true;
   }
 
-  update(dt, inp) {
+  update(dt, inp) { return still(this.colliders, () => this.move(dt, inp)); }      // (nothing but the bird moves in here)
+  move(dt, inp) {
     const f = S.flight, ptr = inp.pointer;
     this.camYaw -= inp.dx * f.mouseSens + (inp.turn + (ptr ? ptr.x : 0)) * (ptr && !inp.turn ? f.pointerTurnRate : f.keyTurnRate) * dt;
     this.bumpCool -= dt;
@@ -255,10 +255,12 @@ export class Flight {
         const w = this.cast(_o, DOWN, 1.0);
         if (!w || !w.object.userData.water || Math.abs(w.point.y - this.waterY) > 0.3) move.set(0, 0, 0);
       }
-      this.pos.addScaledVector(move, dt); this.pos.y = this.waterY + 0.14 * S.bird.scale + Math.sin(this.swimT * 2.4) * 0.03;
+      const was = this.pos.clone(); this.pos.addScaledVector(move, dt); this.pos.y = this.waterY + 0.14 * S.bird.scale + Math.sin(this.swimT * 2.4) * 0.03;
       this.makeWay();      // the swimmer (or the diver) comes past: the floating bird is nudged aside, never swum through
-      if (this.swimClamp) this.swimClamp(this.pos, this.waterY);
-      else if (Math.abs(this.pos.x) > 12.5 && this.waterY < 1) this.pos.x = Math.sign(this.pos.x) * 12.5;
+      // How far a town lets it swim holds back a bird that was inside; one that came down beyond it is never fetched, it paddles on from
+      // there. Without such a limit the end of the water stops it, and out at sea the edge of the world.
+      if (this.swimClamp) { _d.copy(was); this.swimClamp(_d, this.waterY); if (_d.distanceToSquared(was) < 1e-6) { _d.copy(this.pos); this.swimClamp(_d, this.waterY); if (_d.distanceTo(this.pos) < 0.3) this.pos.copy(_d); } }
+      const out = Math.hypot(this.pos.x, this.pos.z); if (out > S.world.boundsRadius && out > Math.hypot(was.x, was.z)) { this.pos.x = was.x; this.pos.z = was.z; }
       if (inp.takeoff) {
         this.mode = 'flying'; this.yaw = this.camYaw; this.pitch = rad(f.takeoffPitch); this.mousePitch = 0.06;
         this.speed = f.takeoffSpeed * 0.85; this.lift = f.takeoffLift + 1; this.grace = 0.5; this.airT = 0; this.pos.y += 0.2;
@@ -268,6 +270,9 @@ export class Flight {
     }
 
     // ---- flying ----
+    const start = this.pos.clone(), solid = () => {      // whatever has moved it in this frame (its flight, a bump, a nudge from the side): never through anything solid
+      const far = _d.copy(this.pos).sub(start).length(), h = far > 1e-4 && this.cast(start, _d.divideScalar(far), far); if (h && !h.object.userData.water) this.pos.copy(h.point).addScaledVector(h.n, 0.05);
+    };
     this.grace -= dt; this.airT = (this.airT || 0) + dt;
     this.diving = inp.dive && (this.grace <= 0 || this.airT > 0.1);      // diving works right after take-off (the grace only stops it landing again at once)
     this.power = (inp.flap || this.grace > 0) && !this.diving;
@@ -327,9 +332,14 @@ export class Flight {
     this.roll += (clamp(-diff * 2.2 + (cr - cl) * 0.5, -1, 1) - this.roll) * k(8, dt);
 
     // ---- straight ahead ----
-    const step = this.vel.length() * dt, dir = this.vel.clone().normalize();
-    let ahead = this.cast(this.pos, dir, step + R0);
-    for (const sd of [-0.75, 0.75]) { const h = this.cast(_o.copy(this.pos).addScaledVector(left, sd * R0), dir, step + R0); if (h && !h.object.userData.water && (!ahead || h.distance < ahead.distance)) { ahead = h; h.side = sd * R0; } }
+    const dir = new THREE.Vector3(); let step, ahead;
+    const look = () => {
+      step = this.vel.length() * dt; dir.copy(this.vel).normalize(); ahead = this.cast(this.pos, dir, step + R0);
+      for (const sd of [-0.75, 0.75]) { const h = this.cast(_o.copy(this.pos).addScaledVector(left, sd * R0), dir, step + R0); if (h && !h.object.userData.water && (!ahead || h.distance < ahead.distance)) { ahead = h; h.side = sd * R0; } }
+    };
+    look();
+    // under a bridge, a balcony or eaves it climbs no further and flies on below them, sliding down along whatever comes down there
+    for (let i = 0; i < 2 && ahead && !ahead.object.userData.water && ahead.n.y < -0.2; i++) { if (this.vel.y > 0) this.vel.y = 0; else this.vel.addScaledVector(ahead.n, Math.max(0, -this.vel.dot(ahead.n))); look(); }
     // its underside (feet and belly, the same shape it stands with), swept along this frame's flight: at the first
     // touch of a surface it can stand on, it is moved to that very moment and lands, so it stands where it already is
     if (this.grace <= 0 && step > 0.001) {
@@ -378,6 +388,10 @@ export class Flight {
       if (w && w.object.userData.water) { this.pos.x = w.point.x; this.pos.z = w.point.z; return this.intoWater(w.point); }
     }
     this.pos.addScaledVector(this.vel, dt);
+    // past the edge of the land there is only paper: no lower there than the last land it was over
+    const land = this.cast(this.pos, DOWN, 300), low = Math.min((this.landY ?? 0) + 1, start.y);
+    if (land) this.landY = land.point.y; else if (this.pos.y < low) { this.pos.y = low; this.lift = Math.max(0, this.lift); this.mousePitch = Math.max(0, this.mousePitch); }
+    solid();
     // and should it ever end up under a water surface all the same, it comes up and floats on it
     const over = this.cast(this.pos, UP, 40);
     if (over && over.object.userData.water) return this.intoWater(over.point);
@@ -394,13 +408,13 @@ export class Flight {
         // never lower than standing height over a surface it could stand on (a bounce off a wall can push it down
         // into a roof): kept there at once, so landing finds it already in place
         const stand = Math.max(this.perchH, 0.35 * S.bird.scale);
-        if (below.distance < stand) { this.pos.y += stand - below.distance; below.distance = stand; }
+        if (below.distance < stand) { this.pos.y += stand - below.distance; below.distance = stand; solid(); }
         // close enough to stand: measured out from the surface (straight down misjudges a steep roof), and moved
         // that last bit onto it before landing
         const gap = below.distance * Math.max(0.3, below.n.y) - this.perchH * Math.max(0.3, below.n.y);
         if (gap <= 0.1 && this.grace <= 0) { const keep = this.pos.clone(); this.pos.addScaledVector(below.n, -Math.max(0, gap)); if (this.land(below)) return; this.pos.copy(keep); }
         flare = clamp(1 - (h - 0.1) / 1.9, 0, 1) * clamp(Math.max((-this.vel.y - 0.4) / 1.6, (9 - this.speed) / 2), 0, 1);
-      } else if (below.distance < R0) this.pos.addScaledVector(below.n, R0 - below.distance);
+      } else if (below.distance < R0) { this.pos.addScaledVector(below.n, R0 - below.distance); solid(); }
     }
     this.flare += (flare - this.flare) * k(10, dt);
   }
