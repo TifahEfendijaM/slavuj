@@ -25,7 +25,7 @@ export function along(s, t, pos, to) {
 export function createArrival({ scene, camera, ground, specks, beads, calm }) {
   const F = (n) => new Float32Array(n), at = { x: F(MAX), y: F(MAX), z: F(MAX), nx: F(MAX), ny: F(MAX), nz: F(MAX), t: F(MAX), r: F(MAX), g: F(MAX), b: F(MAX), key: F(MAX) };
   const guest = new Uint8Array(MAX), order = new Uint16Array(MAX), early = new Uint16Array(48), wetted = F(MAX / SLOTS), eye = new THREE.PerspectiveCamera(), p0 = new THREE.Vector3(), look2 = new THREE.Vector3(), col = new THREE.Color(), gold = [GOLD.pale, GOLD.light, GOLD.gold, GOLD.gold, GOLD.deep].map((c) => new THREE.Color(c));
-  let of = null, count = 0, next = 0, looked = 0, rained = false, stars = 0, starT = 0, ends = 0, tiny = 1, home = new THREE.Vector3(), then = new THREE.Vector3();
+  let of = null, room = null, count = 0, next = 0, looked = 0, rained = false, stars = 0, starT = 0, ends = 0, tiny = 1, home = new THREE.Vector3(), then = new THREE.Vector3();
 
   // ---- the same sums as the paint's own shader (paper.js: "wet paint front"), so the drops know when its edge is where ----
   const noise = shared.uNoise.value.image.data;
@@ -65,19 +65,18 @@ export function createArrival({ scene, camera, ground, specks, beads, calm }) {
   const VP = new Float64Array(16 * 128), EYE = new Float64Array(3 * 128), m4 = new THREE.Matrix4(), mn = new THREE.Matrix3(), a = new THREE.Vector3(), b = new THREE.Vector3(), d = new THREE.Vector3(), n = new THREE.Vector3(), l = new THREE.Vector3();
   // (its luck is the same every time: by these places the picture makes room for the question, and a word should look tomorrow as it was looked at today)
   let dice = 1; const luck = () => (dice = (dice * 16807) % 2147483647) / 2147483647;
-  function survey(c, unit, px) {
+  function lookOver(c, others) {      // (others: other words' pieces that colour along, and faster: main.js)
     dice = 4711;
-    const bins = Math.min(128, Math.floor(MAX / SLOTS), Math.ceil((c.hold ? c.length - c.shots[0].dur + c.hold : c.length - S.cutscene.paintDelay) / BIN)); at.key.fill(1e9); ends = 0;
+    const bins = Math.min(128, Math.floor(MAX / SLOTS), Math.ceil((c.hold ? c.length - c.shots[0].dur + c.hold : c.length - S.cutscene.paintDelay) / BIN)); at.key.fill(1e9);
     eye.fov = S.cutscene.fov; const zoom = Math.tan((eye.fov * Math.PI) / 360) / 0.6;
     eye.aspect = camera.aspect; eye.near = 0.2; eye.far = 3000; eye.updateProjectionMatrix();
     for (let i = 0; i < bins; i++) { aim(c, when(c, (i + 0.5) * BIN)); m4.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse).toArray(VP, i * 16); eye.position.toArray(EYE, i * 3); }
-    const guests = c.guests.map((t) => tags[t]?.uT), known = (c.o.def.also || []).filter((t) => !c.guests.includes(t)).map((t) => tags[t]?.uT), clocks = [...c.o.def.tags.map((t) => tags[t]?.uT), ...guests, ...known], meshes = []; let total = 0;      // (guests: other words' pieces that colour along, and faster: main.js. known: those learned before. They are in colour already, so no drops there, but the picture makes room for them just the same)
-    for (const t of c.o.def.tags) ends = Math.max(ends, tags[t]?.end || 4.6);
+    const guests = others.map((t) => tags[t]?.uT), clocks = [...c.o.def.tags.map((t) => tags[t]?.uT), ...guests], meshes = []; let total = 0;
     scene.traverse((m) => { if (m.isMesh && !m.isInstancedMesh && m.visible && clocks.includes(m.material.uniforms?.uT) && m.geometry.attributes.aAni) { meshes.push(m); total += m.geometry.attributes.position.count / 3; } });
     const skip = Math.max(1, Math.ceil(total / 26000)); let sum = 0; wetted.fill(0);
     // twice over all triangles: first how much of the picture each may take up when it is painted, then the tries, shared out by that
     for (let pass = 0; pass < 2; pass++) for (const m of meshes) {
-      const g = m.geometry.attributes, pos = g.position.array, nor = g.normal.array, ani = g.aAni.array, seed = g.aSeed.array, ca = g.aCol.array, cb = g.aBleed.array, par = g.aPar.array, M = m.matrixWorld, old = known.includes(m.material.uniforms.uT), other = old || guests.includes(m.material.uniforms.uT), haste = other ? c.haste : 1, flat = g.aFace?.array, own = !!flat || ONOBJECT.has(look.style); mn.getNormalMatrix(M);      // (flat: how wide each flat side is; only the paint whose blotches are drawn on the thing itself, larger on water and calmer far away, has it)
+      const g = m.geometry.attributes, pos = g.position.array, nor = g.normal.array, ani = g.aAni.array, seed = g.aSeed.array, ca = g.aCol.array, cb = g.aBleed.array, par = g.aPar.array, M = m.matrixWorld, other = guests.includes(m.material.uniforms.uT), haste = other ? c.haste : 1, flat = g.aFace?.array, own = !!flat || ONOBJECT.has(look.style); mn.getNormalMatrix(M);      // (flat: how wide each flat side is; only the paint whose blotches are drawn on the thing itself, larger on water and calmer far away, has it)
       const sx = l.setFromMatrixColumn(M, 0).length(), sy = l.setFromMatrixColumn(M, 1).length(), sz = l.setFromMatrixColumn(M, 2).length();
       for (let i = 0; i < pos.length / 3; i += 3 * skip) {
         const j = i * 3; a.set(pos[j], pos[j + 1], pos[j + 2]); b.set(pos[j + 3], pos[j + 4], pos[j + 5]).sub(a); d.set(pos[j + 6], pos[j + 7], pos[j + 8]).sub(a);
@@ -102,20 +101,27 @@ export function createArrival({ scene, camera, ground, specks, beads, calm }) {
           const X = (VP[o] * p0.x + VP[o + 4] * p0.y + VP[o + 8] * p0.z + VP[o + 12]) / w, Y = (VP[o + 1] * p0.x + VP[o + 5] * p0.y + VP[o + 9] * p0.z + VP[o + 13]) / w; if (Math.abs(X) > 0.95 || Math.abs(Y) > 0.72) continue;
           if (own) n.applyMatrix3(mn); n.normalize(); const ex = EYE[bin * 3] - p0.x, ey = EYE[bin * 3 + 1] - p0.y, ez = EYE[bin * 3 + 2] - p0.z, D = Math.hypot(ex, ey, ez), face = (ex * n.x + ey * n.y + ez * n.z) / D; if (face < 0.08) continue;
           // the more of the picture it stands for, the likelier; each step keeps the luckiest few
-          const part = ((size / want) * face) / (D * D), key = -Math.log(luck() + 1e-12) / part, f = bin * SLOTS; if (!old) wetted[bin] += part; let s = f; for (let k = f + 1; k < f + SLOTS; k++) if (at.key[k] > at.key[s]) s = k;
+          const part = ((size / want) * face) / (D * D), key = -Math.log(luck() + 1e-12) / part, f = bin * SLOTS; wetted[bin] += part; let s = f; for (let k = f + 1; k < f + SLOTS; k++) if (at.key[k] > at.key[s]) s = k;
           if (key >= at.key[s] || (n.y > 0.4 && ground.under(p0.x, p0.z, p0.y + 0.12) && ground.hit.y > p0.y + 0.015)) continue;      // (or something else lies on top of it, like the deep blue on the sea)
-          at.key[s] = key; at.x[s] = p0.x; at.y[s] = p0.y; at.z[s] = p0.z; at.nx[s] = n.x; at.ny[s] = n.y; at.nz[s] = n.z; at.t[s] = t; guest[s] = old ? 2 : +other;
+          at.key[s] = key; at.x[s] = p0.x; at.y[s] = p0.y; at.z[s] = p0.z; at.nx[s] = n.x; at.ny[s] = n.y; at.nz[s] = n.z; at.t[s] = t; guest[s] = +other;
           let k = smooth((blotch - 0.45) / 0.45) * 0.45; if (par[i * 4 + 1] === 1) k = luck() < 0.5 ? 0 : 1;      // (a kilim has both its colours)
           const cr = ca[j] + (cb[j] - ca[j]) * k, cg = ca[j + 1] + (cb[j + 1] - ca[j + 1]) * k, cl = ca[j + 2] + (cb[j + 2] - ca[j + 2]) * k, V = VIVID[look.style] || 1.1, lum = cr * 0.3 + cg * 0.59 + cl * 0.11;
           at.r[s] = clamp(lum + (cr - lum) * V, 0, 1); at.g[s] = clamp(lum + (cg - lum) * V, 0, 1); at.b[s] = clamp(lum + (cl - lum) * V, 0, 1);
         }
       }
     }
+    return bins;
+  }
+  function survey(c, unit, px) {
+    // a neighbour that was learned before is in colour already, so no drops there. But the picture makes room for it just the same: that is looked over first, with all of them
+    const before = (c.o.def.also || []).filter((t) => !c.guests.includes(t)); room = null;
+    if (before.length) { room = []; lookOver(c, c.o.def.also); for (let i = 0; i < MAX; i++) if (at.key[i] < 1e9) room.push([at.x[i], at.y[i], at.z[i], at.t[i], guest[i]]); }
+    const bins = lookOver(c, c.guests); ends = 0; for (const t of c.o.def.tags) ends = Math.max(ends, tags[t]?.end || 4.6);
     // how many of them throw up drops: more where more of the picture is being painted, but the smallest thing has its little splash too
-    const full = (i) => { let n = 0; for (let k = 0; k < SLOTS; k++) if (at.key[i * SLOTS + k] < 1e9 && guest[i * SLOTS + k] < 2) n++; return n; }, some = (i) => (0.085 * Math.sqrt(wetted[i])) / unit;
+    const full = (i) => { let n = 0; for (let k = 0; k < SLOTS; k++) if (at.key[i * SLOTS + k] < 1e9) n++; return n; }, some = (i) => (0.085 * Math.sqrt(wetted[i])) / unit;
     let all = 0, area = 0; for (let i = 0; i < bins; i++) { all += Math.min(full(i), some(i)); area += wetted[i]; } tiny = clamp(Math.sqrt(area / Math.PI) / px / 45, 0.4, 1);      // (tiny: the drops are smaller on a thing less than 45 pixels across to each side)
     const more = Math.max(1, 14 / Math.max(all, 0.01)); count = 0;
-    for (let i = 0; i < bins; i++) for (let k = 0, p = (some(i) * more) / full(i); k < SLOTS; k++) if (at.key[i * SLOTS + k] < 1e9 && guest[i * SLOTS + k] < 2 && Math.random() < p) order[count++] = i * SLOTS + k;
+    for (let i = 0; i < bins; i++) for (let k = 0, p = (some(i) * more) / full(i); k < SLOTS; k++) if (at.key[i * SLOTS + k] < 1e9 && Math.random() < p) order[count++] = i * SLOTS + k;
     order.subarray(0, count).sort((p, q) => at.t[p] - at.t[q]);
   }
 
@@ -181,8 +187,11 @@ export function createArrival({ scene, camera, ground, specks, beads, calm }) {
       }
     },
     // where in the first picture the paint comes to lie, until so many seconds after it begins, and whether that is a piece of another word
-    // (false: this scene has not been looked over yet)
-    places(c, until, fn) { if (of !== c) return false; for (let i = 0; i < MAX; i++) if (at.key[i] < 1e9 && at.t[i] < until) fn(l.set(at.x[i], at.y[i], at.z[i]), guest[i]); return true; },
+    // (false: this scene has not been looked over yet. A place that turned out to be hidden counts too: only some are ever asked for that, by chance, and the picture must not hang on chance)
+    places(c, until, fn) {
+      if (of !== c) return false; if (room) { for (const [x, y, z, t, g] of room) if (t < until) fn(l.set(x, y, z), g); return true; }
+      for (let i = 0; i < MAX; i++) if (at.key[i] !== 1e9 && at.t[i] < until) fn(l.set(at.x[i], at.y[i], at.z[i]), guest[i]); return true;
+    },
     idle() { if (of) { of = null; specks.clear(true); } },
   };
 

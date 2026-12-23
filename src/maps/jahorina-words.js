@@ -35,7 +35,7 @@ export const WORDS = {
   caj:       { word: 'čaj',        en: 'tea',                   prompt: 'This hot mountain herbal drink steams on the terrace table. Which word is it?', choices: ['mlijeko', 'čaj', 'sok'] },
   med:       { word: 'med',        en: 'honey',                 prompt: 'A golden jar of sweet mountain nectar sits beside the tea. Which word is it?', choices: ['šećer', 'sir', 'med'] },
   hljeb:     { word: 'hljeb',      en: 'bread',                 prompt: 'A warm round loaf rests on the wooden board. Which word is it?',               choices: ['hljeb', 'kolač', 'burek'] },
-  sir:       { word: 'sir',        en: 'cheese',                prompt: 'Made from mountain milk, pale and full of holes, it sits next to the bread with one piece cut out. Which word is it?',      choices: ['meso', 'sir', 'jaje'] },
+  sir:       { word: 'sir',        en: 'cheese',                prompt: 'Made from mountain milk, it is pale and full of holes, and one piece is cut out. Which word is it?',      choices: ['meso', 'sir', 'jaje'] },
   supa:      { word: 'supa',       en: 'soup',                  prompt: 'A steaming bowl of hot broth warms skiers after the slopes. Which word is it?', choices: ['salata', 'pita', 'supa'] },
   solja:     { word: 'šolja',      en: 'mug',                   prompt: 'Hot tea is served in this ceramic cup with a handle. Which word is it?',       choices: ['šolja', 'tanjir', 'čaša'] },
   termos:    { word: 'termos',     en: 'thermos',               prompt: 'This tall blue flask keeps tea hot out in the snow. Which word is it?',       choices: ['džezva', 'termos', 'tanjir'] },
