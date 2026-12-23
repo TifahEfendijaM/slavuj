@@ -10,6 +10,7 @@ import { beast, butterfly, moving, winging } from '../fauna.js';
 export const VIEW_Y = 4.0;
 export const PLATEAU_Y = 14.0;
 export const WATER_UPPER = 13.0;
+export const WATER_LAKE = WATER_UPPER + 0.6;      // (above the weir: the mills' stream and the lake, held back by it)
 export const SUN_JAJCE = new THREE.Vector3(0.68, 0.56, 0.47).normalize();
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -85,6 +86,14 @@ const BERRIES = heap(lathe([[0, -0.15], [0.075, -0.09], [0.115, 0.02], [0.085, 0
 const all = (list) => mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g)));
 const JUG = all([lathe([[0, 0], [0.13, 0], [0.17, 0.08], [0.16, 0.24], [0.115, 0.36], [0.145, 0.46], [0, 0.44]], 11), tube([[-0.11, 0.38, 0], [-0.27, 0.36, 0], [-0.28, 0.14, 0], [-0.15, 0.1, 0]], 7, 0.024, 5)]);
 const BUD = lathe([[0, -0.5], [0.34, -0.32], [0.42, -0.02], [0.24, 0.36], [0, 0.62]], 7), CUP = lathe([[0, -0.6], [0.24, -0.48], [0.4, -0.24], [0.42, -0.08]], 7);
+// a blossom with five petals, lying flat; two notes of a song; a cake with a slice cut out of it, 1 wide to each side and 1 high, and that slice
+const BLOOM = new THREE.ShapeGeometry(outline(Array.from({ length: 25 }, (_, i) => { const a = (Math.floor(i / 5) * 72 + [-27, -10, 10, 27, 36][i % 5]) * Math.PI / 180, r = [0.74, 1, 1, 0.74, 0.34][i % 5]; return [Math.sin(a) * r, Math.cos(a) * r]; })));
+const note = (x) => [new THREE.SphereGeometry(1, 8, 6).scale(0.08, 0.058, 0.035).rotateZ(0.4).translate(x, 0, 0), new THREE.BoxGeometry(0.026, 0.3, 0.026).translate(x + 0.066, 0.16, 0)];
+// the sun's rays: [which way, half as wide at its foot, from how far out, to how far], a long one and a short one by turns
+const RAYS = Array.from({ length: 16 }, (_, i) => [i / 16 * Math.PI * 2 + 0.06 * Math.sin(i * 2.7), i % 2 ? 2.6 : 3.6, 34.5, (i % 2 ? 45 : 54) + 2 * Math.sin(i * 1.9)]);
+const NOTES = [all([...note(0), plate([[0, 0], [0.13, -0.1], [0.15, -0.22], [0.1, -0.15], [0, -0.1]]).scale(1, 1, 0.026).translate(0.06, 0.31, 0)]), all([...note(-0.12), ...note(0.12), plate([[-0.067, 0.24], [0.199, 0.24], [0.199, 0.32], [-0.067, 0.32]]).scale(1, 1, 0.026)])];
+const CAKE = all([new THREE.CylinderGeometry(1, 1, 1, 14, 1, false, Math.PI + 0.42, Math.PI * 2 - 0.84), ...[-1, 1].map((s) => new THREE.PlaneGeometry(1, 1).translate(0.5, 0, 0).rotateY(Math.PI / 2 + s * 0.42))]);
+const SLICE = new THREE.ExtrudeGeometry(outline([[0, 0], [0.92, -0.38], [1, 0], [0.92, 0.38]]), { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2);
 const HOE = new THREE.ExtrudeGeometry(outline([[-0.16, 0.5], [0.16, 0.5], [0.5, -0.5], [-0.5, -0.5]]), { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);      // a hoe's blade: a plate, wider at its cutting edge
 const SHIELD = (() => { const s = new THREE.Shape(); s.moveTo(-0.5, 0.5); s.lineTo(0.5, 0.5); s.lineTo(0.5, 0.02); s.quadraticCurveTo(0.46, -0.32, 0, -0.5); s.quadraticCurveTo(-0.46, -0.32, -0.5, 0.02); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 5 }); })();
 const BAND = new THREE.ExtrudeGeometry(outline([[-0.47, 0.47], [-0.27, 0.47], [0.4, -0.2], [0.28, -0.35], [-0.47, 0.29]]), { depth: 1, bevelEnabled: false });
@@ -120,8 +129,8 @@ export function jajceGroundY(x, z) {
   if (x >= 8 && x <= 34 && z >= -115 && z <= 115) return 0;
   if (x >= -10 && x <= 14 && z >= -14 && z <= 14) return 0;
   // Upper Pliva stream & Pliva Lake
-  if (x < -10 && x >= -78 && z >= -10 && z <= 10) return WATER_UPPER;
-  if (x < -78 && x >= -132 && z >= -36 && z <= 36) return WATER_UPPER;
+  if (x < -10 && x >= -78 && z >= -10 && z <= 10) return x > -35 ? WATER_UPPER : WATER_LAKE;
+  if (x < -78 && x >= -132 && z >= -36 && z <= 36) return WATER_LAKE;
   // Royal Fortress hilltop (Tvrđava)
   if (Math.hypot((x + 6) / 22, (z + 88) / 18) < 1.05) return 32.0;
   // Mid-hill terrace (St. Luke's, Medvjed-kula, Catacombs)
@@ -175,11 +184,13 @@ export function buildJajceWorld(scene) {
   A(new THREE.SphereGeometry(720, 32, 20), 0, 0, 0, { tag: 'sky', col: '#a8d8f0', bleed: '#68a8dc', pat: PAT.sky, hatch: 0, ink: false, solid: false });
   const sunPos = SUN_JAJCE.clone().multiplyScalar(520);
   const sunM = new THREE.Matrix4().lookAt(sunPos, V(0, 20, 0), V(0, 1, 0)).setPosition(sunPos);
-  b.add(new THREE.CircleGeometry(28, 36).rotateY(Math.PI), sunM, { tag: 'sun', col: '#fff19c', bleed: '#ffd35c', hatch: 0, ink: false, solid: false });
+  b.add(new THREE.CircleGeometry(28, 36).rotateY(Math.PI), sunM, { tag: 'sun', col: '#ffcf33', bleed: '#ffa928', hatch: 0, ink: false, solid: false });
   {
     const g = new THREE.Group(); g.position.copy(sunPos); g.lookAt(0, 20, 0);
     const inkM = new THREE.MeshBasicMaterial({ color: S.ink.color, side: THREE.DoubleSide });
     for (const r0 of [28, 29]) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r0 + 0.7, 48), inkM); m.position.z = -0.5; g.add(m); }
+    const strokes = RAYS.flatMap(([a, w, r0, r1]) => [-1, 1].map((s) => { const d = Math.atan2(r1 - r0, w), L = Math.hypot(r1 - r0, w) + 0.8; return new THREE.PlaneGeometry(0.7, L).rotateZ(s * (Math.PI / 2 - d)).translate(s * w / 2, (r0 + r1) / 2, 0).rotateZ(a); }));      // (the outline of its rays, each a pointed flame)
+    const m = new THREE.Mesh(mergeGeometries(strokes), inkM); m.position.z = -0.5; g.add(m);
     scene.add(g);
   }
   const addCloud = (x, y, z, s) => {
@@ -194,7 +205,7 @@ export function buildJajceWorld(scene) {
     addCloud(x, y, z, s);
 
   // Paint wave tuning for large tags
-  for (const t of ['kanjon', 'livada', 'zelena', 'tvrdjava', 'sedra', 'slap', 'brana']) {
+  for (const t of ['kanjon', 'livada', 'zelena', 'tvrdjava', 'sedra', 'slap']) {
     tag(t).mode = 'one'; tag(t).radius = 120; tag(t).holdRest = 2.4;
   }
   for (const t of ['mlin', 'tresnja', 'sljiva', 'behar', 'vrba', 'trska', 'lokvanj', 'lala', 'maslacak', 'djetelina', 'cetiri', 'kamen']) {
@@ -244,11 +255,11 @@ export function buildJajceWorld(scene) {
   ]) A(ROCK, x, y, z, BANK, r ? Math.PI : 0, 0, 0, [w, h, d]);
 
   // Upper Pliva river bed & emerald water (y = WATER_UPPER = 13.0)
-  // Channel from Mlinčići (-78..-10, z = -10..10) + wide Pliva Lake (-132..-78, z = -36..36)
+  // Channel from Mlinčići (-78..-10, z = -10..10; above the weir at x = -36 the water lies higher: it is built with the weir, at the end) + wide Pliva Lake (-132..-78, z = -36..36)
   box(70, 13.5, 22, -45, 6.0, 0, { tag: 'canyon', col: '#56786a', bleed: '#3d5c50', ink: false });
-  box(70, 0.1, 20.4, -45, WATER_UPPER - 0.05, 0, { tag: 'canyon', col: '#3ea38d', bleed: '#2a806d', pat: PAT.water, hatch: 0, water: true, ink: false });
+  box(25.4, 0.1, 20.4, -22.7, WATER_UPPER - 0.05, 0, { tag: 'canyon', col: '#3ea38d', bleed: '#2a806d', pat: PAT.water, hatch: 0, water: true, ink: false });
   box(58, 13.5, 74, -104, 6.0, 0, { tag: 'canyon', col: '#4a6e62', bleed: '#35544a', ink: false });
-  box(56, 0.1, 72, -104, WATER_UPPER - 0.05, 0, { tag: 'canyon', col: '#359482', bleed: '#237566', pat: PAT.water, hatch: 0, water: true, ink: false });
+  box(56, 0.1, 72, -104, WATER_LAKE - 0.05, 0, { tag: 'canyon', col: '#359482', bleed: '#237566', pat: PAT.water, hatch: 0, water: true, ink: false });
 
   // North-West Old Town plateau (y = PLATEAU_Y = 14.0, x = -78..8, z = -45..-10)
   box(86, 15, 36, -35, PLATEAU_Y - 7.5, -28, TOWN_G);
@@ -393,14 +404,14 @@ export function buildJajceWorld(scene) {
   people.push({ kind: 'jajHiker', x: 32.4, y: VIEW_Y + 0.30, z: 3.4, ry: -Math.PI / 2, tag: 'passerby' });
 
   // ==================== 4. ZONE 2: WOODEN WATERMILLS - MLINČIĆI (10 words) ====================
-  // Low stone-and-timber dam/weir ('brana') guiding water to the mills at x = -36, z = -9.5..9.5
+  // Low stone-and-timber dam/weir ('brana') holding the water back for the mills at x = -36, z = -10..10: its crest lies just under the upper water,
+  // which runs over it in a thin sheet (the sheet, the stone piers and the foam are built at the end)
   b.object(() => {
     const BR = { tag: 'brana', col: '#a8a092', bleed: '#827a6c', pat: PAT.blocks, ps: 0.6, orb: 'brana' };
-    box(2.0, 1.35, 19.6, -36, WATER_UPPER - 0.25, 0, BR);
-    box(0.55, 0.55, 19.6, -35.2, WATER_UPPER + 0.45, 0, { tag: 'brana', col: WOOD_DARK[0], bleed: WOOD_DARK[1] });
-    for (let i = 0; i < 7; i++) {
-      A(ICO, -34.6, WATER_UPPER + 0.06, -8.0 + i * 2.65, { tag: 'brana', col: '#eef9f7', bleed: '#c8e6e2', hull: true, hatch: 0, solid: false }, 0, 0, 0, [0.55, 0.18, 1.0]);
-    }
+    box(2.0, 1.7, 20.2, -36, WATER_LAKE - 1.09, 0, BR);
+    box(0.4, 0.4, 20.2, -34.95, WATER_LAKE - 0.24, 0, { tag: 'brana', col: WOOD_DARK[0], bleed: WOOD_DARK[1] });
+    for (const [x, z, w, h, d] of [[-33.7, -8.5, 0.9, 0.7, 0.8], [-33.5, 8.6, 1.0, 0.75, 0.9], [-33.3, -3.6, 0.6, 0.42, 0.7], [-33.5, 3.0, 0.7, 0.5, 0.6], [-32.4, -7.4, 0.55, 0.4, 0.6], [-32.2, 7.5, 0.6, 0.42, 0.65], [-31.6, -9.3, 0.7, 0.6, 0.7]])
+      A(ICO0, x, WATER_UPPER + 0.02, z, { ...BR, col: '#9c9789', bleed: '#716b5f', pat: 0, hull: true }, x * 3 + z, 0, 0, [w, h, d]);      // (stones that have come to lie at its foot)
   });
 
   // 5 iconic Jajce wooden watermills ('mlin') on oak stilts over the Pliva at x = -48..-66
@@ -453,7 +464,7 @@ export function buildJajceWorld(scene) {
   });
 
   // Miller ('mlinar'), flour ('brasno'), wheat ('zito'), sacks ('vreca'), oak planks ('daska') on north bank beside Mlinčići (x = -46..-64, z = -13..-17, y = PLATEAU_Y)
-  people.push({ kind: 'jajMiller', x: -49.2, y: PLATEAU_Y + 0.06, z: -13.2, ry: 0.4, tag: 'mlinar' });
+  people.push({ kind: 'jajMiller', x: -49.2, y: PLATEAU_Y + 0.06, z: -13.2, ry: 2.4, tag: 'mlinar' });      // (he comes from the mills with a full sack)
 
   // Open wooden flour trough & bright white flour mound ('brasno') at (-46.5, PLATEAU_Y, -13.2)
   b.object(() => {
@@ -505,18 +516,18 @@ export function buildJajceWorld(scene) {
   });
 
   // ==================== 5. ZONE 3: PLIVA LAKE & SPRING MEADOW (13 words) ====================
-  // 3 graceful white swans ('labud') on Pliva Lake around (-94, WATER_UPPER, -4)
+  // 3 graceful white swans ('labud') on Pliva Lake around (-94, WATER_LAKE, -4)
   for (let i = 0; i < 3; i++) {
     const sg = new THREE.Group();
     const hx = -92 - i * 4.5, hz = -6 + i * 5.2;
-    sg.position.set(hx, WATER_UPPER + 0.12, hz);
+    sg.position.set(hx, WATER_LAKE + 0.12, hz);
     sg.rotation.y = i * 1.4;
     scene.add(sg);
     moving('swan', {}, 'labud', sg, 1.3, 1.3);
-    swans.push({ g: sg, home: V(hx, WATER_UPPER + 0.12, hz), r: 3.2 + i * 0.9, speed: 0.28 + i * 0.06, phase: i * 2.1 });
+    swans.push({ g: sg, home: V(hx, WATER_LAKE + 0.12, hz), r: 3.2 + i * 0.9, speed: 0.28 + i * 0.06, phase: i * 2.1 });
   }
 
-  // Water lilies ('lokvanj') floating near the lake shore (-84..-92, WATER_UPPER, 4..14)
+  // Water lilies ('lokvanj') floating near the lake shore (-84..-92, WATER_LAKE, 4..14)
   b.object(() => {
     const LOK_G = { tag: 'lokvanj', col: '#4f9446', bleed: '#367030', solid: false, orb: 'lokvanj' };
     const LOK_F = { tag: 'lokvanj', col: '#fbd9e6', bleed: '#e08fb2', hull: true, solid: false, shadow: false };
@@ -524,20 +535,20 @@ export function buildJajceWorld(scene) {
       [-85.5, 6.2, false], [-87.0, 7.8, true], [-84.8, 8.6, true],
       [-88.4, 5.4, true], [-86.2, 10.2, false], [-89.5, 9.0, true], [-83.8, 6.8, false],
     ]) {
-      A(CYL12, lx, WATER_UPPER + 0.04, lz, LOK_G, 0, 0, 0, [0.58, 0.05, 0.58]);
-      if (hasFl) { A(LILY, lx, WATER_UPPER + 0.09, lz, LOK_F, lx, 0, 0, 1.1); A(ICO0, lx, WATER_UPPER + 0.17, lz, { ...LOK_F, col: '#f4c033', bleed: '#c98d10', hull: false, ink: false }, 0, 0, 0, [0.075, 0.06, 0.075]); }
+      A(CYL12, lx, WATER_LAKE + 0.04, lz, LOK_G, 0, 0, 0, [0.58, 0.05, 0.58]);
+      if (hasFl) { A(LILY, lx, WATER_LAKE + 0.09, lz, LOK_F, lx, 0, 0, 1.1); A(ICO0, lx, WATER_LAKE + 0.17, lz, { ...LOK_F, col: '#f4c033', bleed: '#c98d10', hull: false, ink: false }, 0, 0, 0, [0.075, 0.06, 0.075]); }
     }
   });
 
-  // Green frog ('zaba') sitting on a lily pad at (-85.5, WATER_UPPER + 0.16, 6.2)
+  // Green frog ('zaba') sitting on a lily pad at (-85.5, WATER_LAKE + 0.16, 6.2)
   const frogG = new THREE.Group();
-  frogG.position.set(-85.5, WATER_UPPER + 0.16, 6.2);
+  frogG.position.set(-85.5, WATER_LAKE + 0.16, 6.2);
   frogG.rotation.y = 0.8;
   scene.add(frogG);
   moving('frog', {}, 'zaba', frogG, 1.45).position.y = -0.08;
-  b.block(BOX, mat4(-85.5, WATER_UPPER + 0.2, 6.2, 0, 0, 0, [0.7, 0.6, 0.7]));      // (it hops: a plain block, so that the bird floats beside it)
+  b.block(BOX, mat4(-85.5, WATER_LAKE + 0.2, 6.2, 0, 0, 0, [0.7, 0.6, 0.7]));      // (it hops: a plain block, so that the bird floats beside it)
 
-  // Tall lakeside reeds ('trska') along the shallow shore at (-78..-84, WATER_UPPER, 14..26)
+  // Tall lakeside reeds ('trska') along the shallow shore at (-78..-84, WATER_LAKE, 14..26)
   b.object(() => {
     const TR_S = { tag: 'trska', col: '#69994a', bleed: '#4c7534', solid: false, orb: 'trska' };
     const TR_T = { tag: 'trska', col: '#6e482b', bleed: '#4f321c', solid: false };
@@ -545,8 +556,8 @@ export function buildJajceWorld(scene) {
       const rx = -79.2 - (i % 6) * 0.85 + (R() - 0.5) * 0.35;
       const rz = 14.5 + Math.floor(i / 6) * 2.4 + (R() - 0.5) * 0.6;
       const h = 1.9 + R() * 0.9;
-      A(CYL, rx, WATER_UPPER + h / 2, rz, TR_S, 0, 0, (R() - 0.5) * 0.12, [0.04, h, 0.04]);
-      A(CYL, rx, WATER_UPPER + h - 0.18, rz, TR_T, 0, 0, 0, [0.075, 0.32, 0.075]);
+      A(CYL, rx, WATER_LAKE + h / 2, rz, TR_S, 0, 0, (R() - 0.5) * 0.12, [0.04, h, 0.04]);
+      A(CYL, rx, WATER_LAKE + h - 0.18, rz, TR_T, 0, 0, 0, [0.075, 0.32, 0.075]);
     }
   });
 
@@ -757,7 +768,7 @@ export function buildJajceWorld(scene) {
 
   // Gardener ('vrtlar') watering ('zalijevati') a spring flowerbed with a hoe ('motika') at (-13, PLATEAU_Y, -27)
   box(3.2, 0.22, 1.8, -11.4, PLATEAU_Y + 0.11, -27.0, { tag: 'props', col: '#694e38', bleed: '#4d3726' });
-  people.push({ kind: 'jajGarden', x: -13.42, y: PLATEAU_Y + 0.04, z: -27.0, ry: Math.PI / 2, tag: 'vrtlar', woman: true });
+  people.push({ kind: 'jajGarden', x: -13.42, y: PLATEAU_Y + 0.04, z: -27.0, ry: Math.PI / 2, tag: 'vrtlar', sunHat: true, top: '#4f7fae', bottom: '#6a5a44' });
   // Garden hoe ('motika') leaning against a low wooden post at (-14.5, PLATEAU_Y, -25.8)
   b.object(() => {
     box(0.08, 1.55, 0.08, -14.5, PLATEAU_Y + 0.78, -25.8, { tag: 'motika', col: '#8c633b', bleed: '#694726', orb: 'motika' }, 0, 0, 0.24);
@@ -873,7 +884,7 @@ export function buildJajceWorld(scene) {
     for (const s of [-1, 1]) A(plate([[0.5 * s, 0], [0.92 * s, 0.12], [0, 1.66]]), 56.3, VIEW_Y + 0.05, 20, { tag: 'sator', col: '#f2a878', bleed: '#c96f42', solid: false }, -Math.PI / 2, -0.616, 0, [1, 1, 0.07]);
   });
 
-  // Checkered picnic mat ('prostirka') at (51, VIEW_Y, 25)
+  // Striped picnic mat ('prostirka') at (51, VIEW_Y, 25)
   b.object(() => {
     box(3.8, 0.06, 3.2, 51, VIEW_Y + 0.05, 25, { tag: 'prostirka', col: '#f2e8d8', bleed: '#d6cab6', orb: 'prostirka' });
     for (let i = 0; i < 4; i++) {
@@ -888,8 +899,8 @@ export function buildJajceWorld(scene) {
     A(lathe([[0, 0], [0.065, 0], [0.095, 0.27], [0, 0.25]], 9), 50.9, VIEW_Y + 0.115, 24.45, { ...SOK, col: '#f8b83e' });      // (a glass of it, with a slice of orange and a straw)
     A(CYL12, 50.91, VIEW_Y + 0.395, 24.53, { ...SOK, col: '#ffcf4a', bleed: '#d99510', shadow: false }, 0, 0, Math.PI / 2, [0.08, 0.02, 0.08]);
     A(CYL, 50.88, VIEW_Y + 0.4, 24.42, { ...SOK, col: '#d9483b', bleed: '#a32c22', hull: false, ink: false, shadow: false }, 0, -0.3, 0, [0.013, 0.34, 0.013]);
-    A(CYL12, 51.8, VIEW_Y + 0.22, 25.1, { tag: 'kolac', col: '#e8b878', bleed: '#c48f4d', hull: true, orb: 'kolac' }, 0, 0, 0, [0.32, 0.24, 0.32]);
-    A(CYL12, 51.8, VIEW_Y + 0.35, 25.1, { tag: 'kolac', col: '#fff5e8', bleed: '#e3d4c0', solid: false }, 0, 0, 0, [0.33, 0.06, 0.33]);
+    A(CAKE, 51.8, VIEW_Y + 0.24, 25.1, { tag: 'kolac', col: '#e8b878', bleed: '#c48f4d', hull: true, orb: 'kolac' }, 0, 0, 0, [0.36, 0.28, 0.36]);
+    A(CAKE, 51.8, VIEW_Y + 0.4, 25.095, { tag: 'kolac', col: '#fff5e8', bleed: '#e3d4c0', solid: false }, 0, 0, 0, [0.375, 0.07, 0.375]);
   });
 
   // Young man playing ('svirati') guitar ('gitara') & friend singing ('pjevati') at the picnic
@@ -939,9 +950,9 @@ export function buildJajceWorld(scene) {
     for (const sx of [-0.52, 0.52]) A(CYL12, sx, FORT_Y + 0.36, -79.3, { tag: 'top', col: '#4f3520', bleed: '#362314' }, 0, 0, Math.PI / 2, [0.36, 0.12, 0.36]);
   });
 
-  // Sunny fortress bench with visitor enjoying the warm spring sun ('toplo') at (-4, FORT_Y, -82)
-  for (const [w, h, d, x, y] of [[2.2, 0.08, 0.56, -4, 0.38], [0.1, 0.34, 0.46, -4.85, 0.17], [0.1, 0.34, 0.46, -3.15, 0.17], [1.6, 0.07, 0.06, -4, 0.2]]) box(w, h, d, x, FORT_Y + y, -82, { tag: 'props', col: WOOD_WARM[0], bleed: WOOD_WARM[1] });
-  people.push({ kind: 'jajWarmSit', x: -4.0, y: FORT_Y + 0.01, z: -81.9, ry: 0.1, tag: 'toplo' });
+  // Sunny fortress bench with visitor enjoying the warm spring sun ('toplo') at (-8.4, FORT_Y, -86): far enough from the south wall and its tower for the sun to stand over them
+  for (const [w, h, d, x, y] of [[2.2, 0.08, 0.56, -8.4, 0.38], [0.1, 0.34, 0.46, -9.25, 0.17], [0.1, 0.34, 0.46, -7.55, 0.17], [1.6, 0.07, 0.06, -8.4, 0.2]]) box(w, h, d, x, FORT_Y + y, -86, { tag: 'props', col: WOOD_WARM[0], bleed: WOOD_WARM[1] });
+  people.push({ kind: 'jajWarmSit', x: -8.4, y: FORT_Y + 0.01, z: -85.9, ry: 0.1, tag: 'toplo' });
 
   // Background spring townsfolk & strolling visitors (finale-coloured 'passerby')
   people.push({ kind: 'walk', x: 42.45, y: VIEW_Y + 0.06, z: -2, to: [42.45, 12], tag: 'passerby' });
@@ -960,7 +971,60 @@ export function buildJajceWorld(scene) {
     A(ICO, tx, ty + 4.3 * s, tz, { tag: 'hills', col: GRASS_LUSH[0], bleed: GRASS_LUSH[1], hull: true, sway: 5.5 }, 0, 0, 0, [2.2 * s, 2.0 * s, 2.2 * s]);
   }
 
+  // What a word's picture needs to be known at a glance (built last, so that nothing above moves by its hair's breadth)
+  // Blossoms on the two trees of `behar`, all over the side one looks at: a plain pink crown could be anything
+  for (const [tx, tz, k, col, bleed] of [[-22, -15, 1.15, '#fffaf6', '#f2a9c3'], [-6, -14, 1.0, '#f9b3cb', '#dd6d95']]) b.object(() => {
+    const CROWN = [[0, 4.0, 0, 2.0], [-1.2, 3.5, 0.7, 1.4], [1.2, 3.6, -0.6, 1.45], [0.2, 4.7, 0.3, 1.35]], set = [], d = V(0, 0, 0), q = new THREE.Quaternion();
+    for (const [x, y, z, r] of CROWN) for (let i = 0, n = Math.round(r * r * 34); i < n; i++) {
+      const up = 1 - (2 * i + 1) / n, a = i * 2.39996, w = Math.sqrt(1 - up * up); d.set(Math.cos(a) * w, up, Math.sin(a) * w);
+      const p = d.clone().multiplyScalar(r * 1.01).add(V(x, y, z)).multiplyScalar(k); if (d.z < -0.3 || CROWN.some(([X, Y, Z, R]) => R !== r && p.distanceTo(V(X, Y, Z).multiplyScalar(k)) < R * k + 0.08)) continue;
+      set.push(new THREE.Matrix4().compose(p, q.setFromUnitVectors(V(0, 0, 1), d).clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), i)), V(1, 1, 1).multiplyScalar(0.19 + 0.04 * Math.sin(i * 1.7))));
+    }
+    const BH = { tag: 'behar', col, bleed, solid: false, shadow: false, sway: 5.5, jitter: 0.008, inkFade: true };      // (the pen's lines go once it is coloured: from far away they made the crowns black and white)
+    A(mergeGeometries(set.map((m) => BLOOM.clone().applyMatrix4(m))), tx, PLATEAU_Y, tz, BH); A(mergeGeometries(set.map((m) => new THREE.SphereGeometry(0.24, 6, 4).applyMatrix4(m))), tx, PLATEAU_Y, tz, { ...BH, col: '#e0a02c', bleed: '#b0641c', ink: false });
+  });
+  // The flowers the gardener waters, in the bed before him
+  b.object(() => {
+    const at = Array.from({ length: 15 }, (_, i) => [-12.5 + (i % 5) * 0.55 + 0.08 * Math.sin(i * 7), -27.55 + Math.floor(i / 5) * 0.55 + 0.07 * Math.sin(i * 4), 0.4 + 0.07 * Math.sin(i * 3)]), FL = { tag: 'zalijevati', solid: false, shadow: false, jitter: 0.006 };
+    const put = (l, g, y = 0) => mergeGeometries(l.map(([x, z, h]) => g(h).translate(x, y + h, z)));
+    A(all([...at.map(([x, z, h]) => new THREE.CylinderGeometry(0.018, 0.022, h - 0.2, 5).translate(x, 0.2 + (h - 0.2) / 2, z)), ...at.flatMap(([x, z]) => [-1, 1].map((s) => SPIKE.clone().scale(0.05, 0.22, 0.014).translate(0, 0.11, 0).rotateZ(s * 0.95).translate(x, 0.21, z)))]), 0, PLATEAU_Y, 0, { ...FL, col: '#5f9f4c', bleed: '#3b7031' });
+    for (const [k, col, bleed] of [[0, '#e8503f', '#a92c22'], [1, '#f6a8c4', '#d0608c']]) A(put(at.filter((_, i) => i % 2 === k), () => BLOOM.clone().scale(0.13, 0.13, 1).rotateX(-2.2)), 0, PLATEAU_Y, 0, { ...FL, col, bleed });
+    A(put(at, () => new THREE.SphereGeometry(0.036, 6, 5), 0.008), 0, PLATEAU_Y, 0, { ...FL, col: '#ffd23c', bleed: '#cf9512', ink: false });
+  });
+  // The way in for the bees and the board they land on, at each hive; greens and yellow apples in the baskets of the second stall
+  b.object(() => { for (const hx of [-38, -36, -34]) { box(0.52, 0.08, 0.05, hx, PLATEAU_Y + 0.4, 33.57, { tag: 'kosnica', col: '#2a1d14', bleed: '#17100a', solid: false }); box(0.66, 0.05, 0.26, hx, PLATEAU_Y + 0.32, 33.47, { tag: 'kosnica', col: WOOD_WARM[0], bleed: WOOD_WARM[1] }); box(0.98, 0.05, 0.86, hx, PLATEAU_Y + 0.86, 34, { tag: 'kosnica', col: WOOD_DARK[0], bleed: WOOD_DARK[1], solid: false }); } });
+  b.object(() => { for (const [x, col, bleed] of [[-18.2, '#7cb648', '#4a7d28'], [-16.8, '#f2c83e', '#c08c14']]) A(heap(new THREE.IcosahedronGeometry(0.14, 1)), x, PLATEAU_Y + 1.33, -25.4, { tag: 'pijaca', col, bleed, hull: true, shadow: false }); });
+  // The cake at the picnic: pink cream in the middle, strawberries and cream on top; a slice of it on a plate
+  b.object(() => {
+    const KO = { tag: 'kolac', col: '#e8b878', bleed: '#c48f4d', hull: true }, WHITE = { ...KO, col: '#fff5e8', bleed: '#e3d4c0' }, PINK = { ...KO, col: '#f08aa4', bleed: '#c4486a', hull: false, solid: false }, RED = { ...KO, col: '#d93238', bleed: '#a31d22', shadow: false }, BERRY = () => new THREE.ConeGeometry(0.062, 0.11, 7), y = VIEW_Y;
+    A(CAKE, 51.8, y + 0.235, 25.085, PINK, 0, 0, 0, [0.376, 0.05, 0.376]);
+    A(all(Array.from({ length: 9 }, (_, i) => { const a = Math.PI + 0.6 + i * 0.633; return new THREE.SphereGeometry(0.055, 7, 5).scale(1, 0.75, 1).translate(Math.sin(a) * 0.29, 0, Math.cos(a) * 0.29); })), 51.8, y + 0.45, 25.1, WHITE);
+    A(all([...Array.from({ length: 9 }, (_, i) => { const a = Math.PI + 0.6 + i * 0.633; return BERRY().translate(Math.sin(a) * 0.29, 0, Math.cos(a) * 0.29); }), BERRY().scale(1.3, 1.2, 1.3).translate(0, -0.03, 0.04)]), 51.8, y + 0.53, 25.1, RED);
+    A(CYL12, 51.62, y + 0.135, 24.32, { ...WHITE, col: '#dfe9f2', bleed: '#9fb3c4' }, 0, 0, 0, [0.29, 0.025, 0.29]);
+    for (const [o, h, up, k] of [[KO, 0.1, 0.148, 1], [PINK, 0.045, 0.248, 1.01], [KO, 0.1, 0.293, 1], [WHITE, 0.06, 0.393, 1.03]]) A(SLICE, 51.46, y + up, 24.36, o, 0.25, 0, 0, [0.36 * k, h, 0.36 * k]);
+    A(BERRY(), 51.69, y + 0.51, 24.3, RED);
+  });
+  // What the friend sings, floating up from her mouth
+  b.object(() => { for (const [i, x, y, z, k] of [[1, 51.72, 1.34, 26.3, 1], [0, 51.36, 1.6, 26.36, 0.95], [1, 51.8, 1.86, 26.3, 0.9]]) A(NOTES[i], x, VIEW_Y + y, z, { tag: 'pjevati', col: '#3f78b8', bleed: '#264f80', hull: true, solid: false, shadow: false, sway: 0.14 }, -0.1, 0, 0.12 * Math.sin(x * 9), k); });
+
+  // Above the weir: the higher water; on it stone piers, between them the sheets that run over the crest, and foam where they come down
+  box(41.3, 0.1, 20.4, -55.35, WATER_LAKE - 0.075, 0, { tag: 'canyon', col: '#3ea38d', bleed: '#2a806d', pat: PAT.water, hatch: 0, water: true, ink: false });      // (from the lake to the crest)
+  b.object(() => {
+    const BR = { tag: 'brana', col: '#b8b0a0', bleed: '#8a8274', pat: PAT.blocks, ps: 0.9, orb: 'brana' }, SHEET = { tag: 'brana', col: '#f2fbfb', bleed: '#8fd0d2', pat: PAT.fall, hatch: 0.3, ink: false, solid: false, shadow: false }, FOAM = { tag: 'brana', col: '#ffffff', bleed: '#a9d9dc', hatch: 0.3, ink: false, solid: false, shadow: false };
+    for (const [i, z] of [-9.65, -3.25, 3.25, 9.65].entries()) {      // (each of squared stones: a heavy foot, on it a row of them)
+      box(2.7, 1.9, 0.86, -35.65, WATER_LAKE - 0.92, z, BR);
+      for (const [k, x, w] of [[0, -34.7, 0.94], [1, -35.62, 0.86], [2, -36.52, 0.9]]) box(w, 0.3 + 0.05 * Math.sin(i * 2 + k * 3), 0.98 + 0.05 * Math.sin(i + k * 2), x, WATER_LAKE + 0.17, z, { ...BR, pat: 0, col: ['#c6beae', '#ada596', '#bab2a2'][(i + k) % 3], bleed: '#8f8778' }, 0.05 * Math.sin(i * 3 + k * 2));
+    }
+    for (const [z, w] of [[-7.95, 2.3], [-5.35, 2.5], [-1.75, 1.9], [0.15, 1.6], [1.95, 1.5], [5.0, 2.2], [7.75, 2.7]]) A(FALL, -34.72, WATER_UPPER + 0.01, z, SHEET, 0, 0, 0, [0.72 + 0.1 * Math.sin(z * 5), WATER_LAKE - WATER_UPPER + 0.02, w]);
+    const puff = (n, x, dx, r) => mergeGeometries(Array.from({ length: n }, (_, i) => { const u = (i + 0.5) / n, k = r * (0.7 + 0.45 * Math.abs(Math.sin(i * 2.3))); return new THREE.SphereGeometry(1, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, -0.22, 0).scale(k * (0.9 + 0.3 * Math.sin(i * 1.3)), k * 0.62, k * 1.35).translate(x + dx * Math.sin(i * 3.1), 0, -9.6 + 19.2 * u); }));
+    A(puff(38, -33.98, 0.1, 0.34), 0, WATER_UPPER, 0, FOAM); A(puff(30, -33.45, 0.22, 0.2), 0, WATER_UPPER, 0, FOAM); A(puff(15, -32.7, 0.45, 0.11), 0, WATER_UPPER, 0, FOAM);
+    b.block(BOX, mat4(-34.5, WATER_UPPER + 0.2, 0, 0, 0, 0, [0.7, 0.75, 19.4]), { wall: true });      // (the bird stays in front of the falling water)
+  });
+  // The rays of the sun
+  b.add(mergeGeometries(RAYS.map(([a, w, r0, r1]) => new THREE.ShapeGeometry(outline([[-w, r0], [w, r0], [0, r1]])).rotateZ(a))).rotateY(Math.PI), sunM, { tag: 'sun', col: '#ffc02e', bleed: '#ff9a26', hatch: 0, ink: false, solid: false });
+
   // ==================== 10. ALL 72 ORBS, GATES & HAND-TUNED CAMERAS ====================
+  // (also: what belongs to other words and takes its colour along in the picture, because without it one would not know what is seen)
   // Zone 1: Pliva Waterfall & Viewpoint (9)
   orbs.push({
     id: 'slap', focus: V(-8.0, 6.8, 0), size: 9.5, tags: ['slap'], shot: 'close',
@@ -1004,19 +1068,20 @@ export function buildJajceWorld(scene) {
   // Zone 2: Wooden Watermills - Mlinčići (10)
   orb('mlin', [-52, WATER_UPPER + 3.0, 4.8], 6.5, ['mlin'], 'combo', WATER_UPPER + 6.2, {
     at: V(-52, PLATEAU_Y + 2.4, 10.5), near: { p: [-52, PLATEAU_Y + 0.2, 10.5], r: 5.5 },
-    view: { from: [-44, PLATEAU_Y + 4.5, 14], to: [-60, PLATEAU_Y + 4.8, 14], look: [-52, WATER_UPPER + 2.8, 4.8] },
+    also: ['tocak', 'canyon'],
+    view: { from: [-39.4, WATER_UPPER + 5.6, -4.4], to: [-40.2, WATER_UPPER + 5.4, -3.4], look: [-50.4, WATER_UPPER + 3.1, 5.2] },      // (from the stream, where its wheel is)
     wideView: { from: [-36, PLATEAU_Y + 12, 22], to: [-76, PLATEAU_Y + 12, 20], look: [-56, WATER_UPPER + 2.5, 0], lookTo: [-60, WATER_UPPER + 2.5, 0] },
   });
   orb('tocak', [-46, WATER_UPPER + 1.0, -3.15], 2.2, ['tocak'], 'close', WATER_UPPER + 2.2, {
-    requires: ['mlin'], at: V(-46, WATER_UPPER + 2.4, -0.5), swim: { p: [-46, WATER_UPPER, -0.5], r: 5.5 },
+    requires: ['mlin'], at: V(-46, WATER_UPPER + 2.4, -0.5), swim: { p: [-46, WATER_LAKE, -0.5], r: 5.5 },
     view: { from: [-43.5, WATER_UPPER + 2.6, 1.2], to: [-48.5, WATER_UPPER + 2.6, 1.2], look: [-46, WATER_UPPER + 1.0, -3.15] },
   });
   orb('mlinar', [-49.2, PLATEAU_Y + 1.1, -13.2], 1.8, ['mlinar'], 'close', PLATEAU_Y + 2.2, {
-    near: { p: [-49.2, PLATEAU_Y + 0.2, -13.2], r: 3.6 },
-    view: { from: [-50.2, PLATEAU_Y + 2.0, -9.0], to: [-52.6, PLATEAU_Y + 2.1, -9.8], look: [-49.2, PLATEAU_Y + 0.98, -13.2] },
+    also: ['vreca', 'mlin', 'tocak', 'canyon'], near: { p: [-49.2, PLATEAU_Y + 0.2, -13.2], r: 3.6 },
+    view: { from: [-47.2, PLATEAU_Y + 2.2, -18.0], to: [-47.9, PLATEAU_Y + 2.25, -18.2], look: [-49.6, PLATEAU_Y + 1.0, -11.0] },      // (from the street: behind him the mills with their wheels)
   });
   orb('brasno', [-45.2, PLATEAU_Y + 0.8, -12.75], 1.6, ['brasno'], 'close', PLATEAU_Y + 1.4, {
-    at: V(-47.9, PLATEAU_Y + 1.4 + S.orb.hoverHeight, -12.2), near: { p: [-46.5, PLATEAU_Y + 0.2, -11.6], r: 3.6 },
+    also: ['props'], at: V(-47.9, PLATEAU_Y + 1.4 + S.orb.hoverHeight, -12.2), near: { p: [-46.5, PLATEAU_Y + 0.2, -11.6], r: 3.6 },
     view: { from: [-44.3, PLATEAU_Y + 1.9, -10.3], to: [-46.3, PLATEAU_Y + 1.8, -10.1], look: [-45.5, PLATEAU_Y + 0.65, -12.9] },
   });
   orb('zito', [-59.2, PLATEAU_Y + 0.9, -13.5], 1.8, ['zito'], 'close', PLATEAU_Y + 1.8, {
@@ -1035,9 +1100,9 @@ export function buildJajceWorld(scene) {
     at: V(-55, PLATEAU_Y + 2.3, 0), near: { p: [-55, PLATEAU_Y + 0.2, 0], r: 5.0 },
     view: { from: [-60.8, PLATEAU_Y + 5.0, 15.5], to: [-57.6, PLATEAU_Y + 5.8, 17], look: [-55, PLATEAU_Y + 0.4, 2.5] },
   });
-  orb('brana', [-36, WATER_UPPER + 0.4, 0], 8.0, ['brana'], 'close', WATER_UPPER + 1.2, {
-    at: V(-36, WATER_UPPER + 2.4, 0), swim: { p: [-39, WATER_UPPER, 0], r: 7.0 },
-    view: { from: [-26, PLATEAU_Y + 5.0, 10], to: [-26, PLATEAU_Y + 5.2, -10], look: [-36, WATER_UPPER + 0.4, 0] },
+  orb('brana', [-35.4, WATER_LAKE - 0.2, 0], 8.0, ['brana'], 'close', WATER_LAKE + 1.2, {
+    at: V(-36, WATER_LAKE + 2.4, 0), swim: { p: [-39, WATER_LAKE, 0], r: 7.0 },
+    also: ['canyon'], view: { from: [-29.4, WATER_UPPER + 1.95, 8.2], to: [-29.0, WATER_UPPER + 1.85, 7.4], look: [-36.5, WATER_UPPER + 0.5, 0.5] },      // (low over the lower water, so that one sees it fall from the higher one)
   });
   orb('izvor', [-66, PLATEAU_Y + 0.9, -16.2], 2.6, ['izvor'], 'close', PLATEAU_Y + 2.2, {
     near: { p: [-66, PLATEAU_Y + 0.2, -14.5], r: 3.8 },
@@ -1045,21 +1110,21 @@ export function buildJajceWorld(scene) {
   });
 
   // Zone 3: Pliva Lake & Spring Meadow (13)
-  orb('labud', [-92, WATER_UPPER + 0.5, -6], 3.5, ['labud'], 'close', WATER_UPPER + 1.2, {
-    at: V(-89.4, WATER_UPPER + 2.4, -8.6), swim: { p: [-90, WATER_UPPER, -7.6], r: 8.0 },
-    view: { from: [-87.6, WATER_UPPER + 1.9, -1.4], to: [-92.4, WATER_UPPER + 1.7, -0.8], look: [-92.2, WATER_UPPER + 0.55, -5.8] },
+  orb('labud', [-92, WATER_LAKE + 0.5, -6], 3.5, ['labud'], 'close', WATER_LAKE + 1.2, {
+    at: V(-89.4, WATER_LAKE + 2.4, -8.6), swim: { p: [-90, WATER_LAKE, -7.6], r: 8.0 },
+    view: { from: [-87.6, WATER_LAKE + 1.9, -1.4], to: [-92.4, WATER_LAKE + 1.7, -0.8], look: [-92.2, WATER_LAKE + 0.55, -5.8] },
   });
-  orb('zaba', [-85.5, WATER_UPPER + 0.25, 6.2], 1.2, ['zaba'], 'close', WATER_UPPER + 0.6, {
-    requires: ['lokvanj'], at: V(-84.0, WATER_UPPER + 2.0, 5.0), swim: { p: [-84.4, WATER_UPPER, 5.2], r: 5.0 },
-    view: { from: [-83.7, WATER_UPPER + 1.2, 8.3], to: [-86.2, WATER_UPPER + 1.1, 8.7], look: [-85.5, WATER_UPPER + 0.35, 6.2] },
+  orb('zaba', [-85.5, WATER_LAKE + 0.25, 6.2], 1.2, ['zaba'], 'close', WATER_LAKE + 0.6, {
+    requires: ['lokvanj'], at: V(-84.0, WATER_LAKE + 2.0, 5.0), swim: { p: [-84.4, WATER_LAKE, 5.2], r: 5.0 },
+    view: { from: [-83.7, WATER_LAKE + 1.2, 8.3], to: [-86.2, WATER_LAKE + 1.1, 8.7], look: [-85.5, WATER_LAKE + 0.35, 6.2] },
   });
-  orb('lokvanj', [-86.5, WATER_UPPER + 0.15, 7.8], 3.4, ['lokvanj'], 'close', WATER_UPPER + 0.6, {
-    at: V(-86.5, WATER_UPPER + 2.2, 7.8), swim: { p: [-86.5, WATER_UPPER, 7.8], r: 6.0 },
-    view: { from: [-81, WATER_UPPER + 3.5, 12], to: [-91, WATER_UPPER + 3.5, 12], look: [-86.5, WATER_UPPER + 0.15, 7.8] },
+  orb('lokvanj', [-86.5, WATER_LAKE + 0.15, 7.8], 3.4, ['lokvanj'], 'close', WATER_LAKE + 0.6, {
+    at: V(-86.5, WATER_LAKE + 2.2, 7.8), swim: { p: [-86.5, WATER_LAKE, 7.8], r: 6.0 },
+    view: { from: [-81, WATER_LAKE + 3.5, 12], to: [-91, WATER_LAKE + 3.5, 12], look: [-86.5, WATER_LAKE + 0.15, 7.8] },
   });
-  orb('trska', [-81, WATER_UPPER + 1.2, 17], 3.5, ['trska'], 'close', WATER_UPPER + 2.4, {
-    at: V(-81, WATER_UPPER + 2.6, 17), swim: { p: [-83, WATER_UPPER, 17], r: 6.0 },
-    view: { from: [-87, WATER_UPPER + 3.2, 22], to: [-87, WATER_UPPER + 3.2, 12], look: [-81, WATER_UPPER + 1.2, 17] },
+  orb('trska', [-81, WATER_LAKE + 1.2, 17], 3.5, ['trska'], 'close', WATER_LAKE + 2.4, {
+    at: V(-81, WATER_LAKE + 2.6, 17), swim: { p: [-83, WATER_LAKE, 17], r: 6.0 },
+    view: { from: [-87, WATER_LAKE + 3.2, 22], to: [-87, WATER_LAKE + 3.2, 12], look: [-81, WATER_LAKE + 1.2, 17] },
   });
   orb('vrba', [-79, PLATEAU_Y + 3.8, -18], 5.5, ['vrba'], 'combo', PLATEAU_Y + 7.2, {
     at: V(-75, PLATEAU_Y + 2.4, -18), near: { p: [-75, PLATEAU_Y + 0.2, -18], r: 4.8 },
@@ -1067,8 +1132,8 @@ export function buildJajceWorld(scene) {
     wideView: { from: [-64, PLATEAU_Y + 8.5, -1], to: [-88, PLATEAU_Y + 9.0, 1], look: [-78, PLATEAU_Y + 3.2, -17], lookTo: [-80, PLATEAU_Y + 3.2, -17] },
   });
   orb('pecati', [-81.5, PLATEAU_Y + 1.1, -6.0], 2.0, ['pecati'], 'close', PLATEAU_Y + 2.1, {
-    near: { p: [-79.5, PLATEAU_Y + 0.1, -6.0], r: 3.8 },
-    view: { from: [-84.8, PLATEAU_Y + 2.0, -10.6], to: [-85.5, PLATEAU_Y + 1.8, -9.6], look: [-82.7, PLATEAU_Y + 0.6, -6.0] },
+    also: ['udica', 'canyon'], near: { p: [-79.5, PLATEAU_Y + 0.1, -6.0], r: 3.8 },
+    view: { from: [-86.0, PLATEAU_Y + 2.4, -11.2], to: [-87.0, PLATEAU_Y + 2.2, -10.0], look: [-82.6, PLATEAU_Y + 0.7, -5.4] },
   });
   orb('udica', [-83.5, PLATEAU_Y + 1.0, -3.5], 1.6, ['udica'], 'close', PLATEAU_Y + 1.6, {
     requires: ['pecati'], at: V(-79.9, PLATEAU_Y + 1.6 + S.orb.hoverHeight, -5.9), near: { p: [-79.5, PLATEAU_Y + 0.1, -6.0], r: 4.2 },
@@ -1079,9 +1144,9 @@ export function buildJajceWorld(scene) {
     view: { from: [-79.2, PLATEAU_Y + 1.6, -3.2], to: [-82.5, PLATEAU_Y + 1.6, -3.2], look: [-81.1, PLATEAU_Y + 0.25, -4.95] },
   });
   orb('livada', [-52, PLATEAU_Y + 0.5, 34], 16.0, ['livada'], 'combo', PLATEAU_Y + 1.2, {
-    at: V(-52, PLATEAU_Y + 2.4, 34), near: { p: [-52, PLATEAU_Y + 0.2, 34], r: 5.0 },
+    also: ['djetelina', 'leptir'], at: V(-52, PLATEAU_Y + 2.4, 34), near: { p: [-52, PLATEAU_Y + 0.2, 34], r: 5.0 },
     view: { from: [-40, PLATEAU_Y + 7.5, 15], to: [-64, PLATEAU_Y + 8.5, 15], look: [-52, PLATEAU_Y + 0.5, 35] },
-    wideView: { from: [-24, PLATEAU_Y + 18, 56], to: [-86, PLATEAU_Y + 20, 48], look: [-52, PLATEAU_Y + 1, 32], lookTo: [-66, PLATEAU_Y + 1, 34] },
+    wideView: { from: [-32, PLATEAU_Y + 12, 2], to: [-72, PLATEAU_Y + 14, 0], look: [-54, PLATEAU_Y + 1, 34] },      // (from the river: there no tree stands before it)
   });
   orb('djetelina', [-52.5, PLATEAU_Y + 0.2, 26], 2.4, ['djetelina'], 'close', PLATEAU_Y + 0.6, {
     near: { p: [-52.5, PLATEAU_Y + 0.2, 26], r: 3.8 },
@@ -1092,7 +1157,7 @@ export function buildJajceWorld(scene) {
     view: { from: [-60.5, PLATEAU_Y + 2.5, 31.5], to: [-67.5, PLATEAU_Y + 2.5, 31.5], look: [-64, PLATEAU_Y + 1.3, 28] },
   });
   orb('kosnica', [-36, PLATEAU_Y + 0.9, 34], 3.4, ['kosnica'], 'close', PLATEAU_Y + 1.8, {
-    near: { p: [-36, PLATEAU_Y + 0.2, 31.5], r: 4.2 },
+    also: ['pcela'], near: { p: [-36, PLATEAU_Y + 0.2, 31.5], r: 4.2 },
     view: { from: [-32, PLATEAU_Y + 2.6, 29.5], to: [-40, PLATEAU_Y + 2.6, 29.5], look: [-36, PLATEAU_Y + 0.9, 34] },
   });
   orb('pcela', [-36, PLATEAU_Y + 2.1, 33.2], 2.0, ['pcela'], 'close', PLATEAU_Y + 2.1, {
@@ -1113,7 +1178,7 @@ export function buildJajceWorld(scene) {
   });
   orb('behar', [-22, PLATEAU_Y + 4.4, -15], 4.8, ['behar'], 'combo', PLATEAU_Y + 7.0, {
     at: V(-22, PLATEAU_Y + 2.4, -12.0), near: { p: [-22, PLATEAU_Y + 0.2, -12.0], r: 4.2 },
-    view: { from: [-17, PLATEAU_Y + 5.5, -8], to: [-27, PLATEAU_Y + 5.5, -8], look: [-22, PLATEAU_Y + 4.2, -15] },
+    view: { from: [-18.6, PLATEAU_Y + 4.4, -4.6], to: [-20.6, PLATEAU_Y + 4.2, -4.2], look: [-22, PLATEAU_Y + 3.5, -15] },
     wideView: { from: [2, PLATEAU_Y + 10, -4], to: [-28, PLATEAU_Y + 10, -4], look: [-14, PLATEAU_Y + 4.0, -14], lookTo: [-22, PLATEAU_Y + 4.0, -15] },
   });
   orb('pupoljak', [-24.2, PLATEAU_Y + 1.1, -19.2], 1.4, ['pupoljak'], 'close', PLATEAU_Y + 1.6, {
@@ -1137,7 +1202,7 @@ export function buildJajceWorld(scene) {
     view: { from: [-19.2, PLATEAU_Y + 14.0, -20.0], to: [-23.4, PLATEAU_Y + 13.8, -19.6], look: [-22, PLATEAU_Y + 10.9, -25] },
   });
   orb('pijaca', [-20, PLATEAU_Y + 1.6, -25.5], 5.5, ['pijaca'], 'close', PLATEAU_Y + 3.2, {
-    at: V(-20, PLATEAU_Y + 2.4, -22.5), near: { p: [-20, PLATEAU_Y + 0.2, -22.5], r: 4.5 },
+    also: ['korpa', 'jagoda'], at: V(-20, PLATEAU_Y + 2.4, -22.5), near: { p: [-20, PLATEAU_Y + 0.2, -22.5], r: 4.5 },
     view: { from: [-14, PLATEAU_Y + 4.2, -19.5], to: [-26, PLATEAU_Y + 4.2, -19.5], look: [-20, PLATEAU_Y + 1.5, -25.5] },
   });
   orb('korpa', [-22.5, PLATEAU_Y + 1.15, -25.4], 1.8, ['korpa'], 'close', PLATEAU_Y + 1.7, {
@@ -1149,12 +1214,12 @@ export function buildJajceWorld(scene) {
     view: { from: [-21.0, PLATEAU_Y + 2.1, -23.2], to: [-23.8, PLATEAU_Y + 2.1, -23.2], look: [-22.5, PLATEAU_Y + 1.30, -25.4] },
   });
   orb('vrtlar', [-13.1, PLATEAU_Y + 1.1, -27.0], 1.8, ['vrtlar'], 'close', PLATEAU_Y + 2.2, {
-    near: { p: [-13.1, PLATEAU_Y + 0.2, -25.2], r: 3.6 },
-    view: { from: [-12.2, PLATEAU_Y + 2.6, -29.8], to: [-15.8, PLATEAU_Y + 2.6, -29.5], look: [-13.1, PLATEAU_Y + 1.1, -27.0] },
+    also: ['zalijevati'], near: { p: [-13.1, PLATEAU_Y + 0.2, -25.2], r: 3.6 },
+    view: { from: [-10.2, PLATEAU_Y + 2.6, -31.0], to: [-11.2, PLATEAU_Y + 2.5, -31.4], look: [-12.6, PLATEAU_Y + 0.9, -27.0] },
   });
   orb('zalijevati', [-12.2, PLATEAU_Y + 0.9, -27.0], 1.8, ['zalijevati'], 'close', PLATEAU_Y + 1.9, {
     requires: ['vrtlar'], near: { p: [-12.2, PLATEAU_Y + 0.2, -25.2], r: 3.6 },
-    view: { from: [-11.8, PLATEAU_Y + 2.5, -29.8], to: [-14.8, PLATEAU_Y + 2.5, -29.6], look: [-12.2, PLATEAU_Y + 0.9, -27.0] },
+    view: { from: [-9.8, PLATEAU_Y + 2.9, -31.0], to: [-10.9, PLATEAU_Y + 2.8, -31.5], look: [-12.6, PLATEAU_Y + 1.15, -27.0] },
   });
   orb('motika', [-14.6, PLATEAU_Y + 0.75, -25.8], 1.5, ['motika'], 'close', PLATEAU_Y + 1.7, {
     near: { p: [-14.6, PLATEAU_Y + 0.2, -24.5], r: 3.4 },
@@ -1163,7 +1228,7 @@ export function buildJajceWorld(scene) {
 
   // Zone 5: St. Luke's Bell Tower, Medvjed-kula & Catacombs (9)
   orb('zvonik', [-16, MID_Y + 9.5, -52], 9.0, ['zvonik'], 'close', MID_Y + 2.0, {
-    at: V(-16, MID_Y + 2.6, -47.5), near: { p: [-16, MID_Y + 0.2, -47.5], r: 5.0 },
+    also: ['zvono'], at: V(-16, MID_Y + 2.6, -47.5), near: { p: [-16, MID_Y + 0.2, -47.5], r: 5.0 },
     view: { from: [7.6, MID_Y + 12.5, -19.8], to: [-11.6, MID_Y + 13.4, -13], look: [-16, MID_Y + 10.2, -52] },      // (far enough for the whole tower, with its roof)
   });
   orb('zvono', [-16, MID_Y + 15.2, -52], 2.2, ['zvono'], 'close', MID_Y + 15.2, {
@@ -1175,7 +1240,7 @@ export function buildJajceWorld(scene) {
     view: { from: [-30, MID_Y + 7.0, -43], to: [-50, MID_Y + 7.5, -43], look: [-42, MID_Y + 4.5, -54] },
   });
   orb('prolaz', [2.0, MID_Y + 4.0, -54], 6.5, ['prolaz'], 'close', MID_Y + 8.6, {
-    at: V(2.0, MID_Y + 2.4, -49.5), near: { p: [2.0, MID_Y + 0.2, -49.5], r: 4.8 },
+    also: ['svod', 'grb', 'kruna'], at: V(2.0, MID_Y + 2.4, -49.5), near: { p: [2.0, MID_Y + 0.2, -49.5], r: 4.8 },
     view: { from: [8.5, MID_Y + 6.0, -42], to: [-4.5, MID_Y + 6.0, -42], look: [2.0, MID_Y + 4.0, -54] },
   });
   orb('svod', [2.0, MID_Y + 5.2, -52.1], 3.8, ['svod'], 'close', MID_Y + 6.6, {
@@ -1200,10 +1265,9 @@ export function buildJajceWorld(scene) {
   });
 
   // Zone 6: Vrbas Canyon, Raft & Spring Picnic (14)
-  orb('kanjon', [82, 14, 18], 22.0, ['kanjon'], 'combo', 16.0, {
-    at: V(48, VIEW_Y + 2.4, 12), near: { p: [48, VIEW_Y + 0.2, 12], r: 5.0 },
-    view: { from: [26, 16, 4], to: [26, 20, 32], look: [82, 14, 18] },
-    wideView: { from: [20, 26, -34], to: [22, 28, 44], look: [82, 14, 8], lookTo: [68, 14, 52] },
+  orb('kanjon', [82, 14, 18], 22.0, ['kanjon'], 'wide', 16.0, {
+    also: ['canyon'], at: V(48, VIEW_Y + 2.4, 12), near: { p: [48, VIEW_Y + 0.2, 12], r: 5.0 },
+    wideView: { from: [20.5, 19, 40], to: [20.5, 17, 47], look: [20.5, 6, 115], lookTo: [20.5, 6, 115] },      // (along the river, where it runs between two walls)
   });
   orb('splav', [26, 0.4, 20], 3.8, ['splav'], 'close', 0.8, {
     at: V(26, 2.2, 20), swim: { p: [26, 0, 20], r: 6.5 },
@@ -1226,12 +1290,12 @@ export function buildJajceWorld(scene) {
     view: { from: [52.2, VIEW_Y + 1.6, 27.4], to: [51.4, VIEW_Y + 1.3, 28.2], look: [49.95, VIEW_Y + 0.55, 26.0] },
   });
   orb('svirati', [49.8, VIEW_Y + 1.0, 25.8], 1.8, ['svirati'], 'close', VIEW_Y + 2.1, {
-    near: { p: [49.8, VIEW_Y + 0.2, 24.0], r: 3.8 },
+    also: ['gitara'], near: { p: [49.8, VIEW_Y + 0.2, 24.0], r: 3.8 },
     view: { from: [52.3, 5.58, 28.75], to: [52.95, 5.58, 27.9], look: [49.81, 4.88, 25.81] },      // (from the front)
   });
   orb('pjevati', [52.2, VIEW_Y + 1.0, 26.0], 1.8, ['pjevati'], 'close', VIEW_Y + 2.1, {
-    near: { p: [52.2, VIEW_Y + 0.2, 24.0], r: 3.8 },
-    view: { from: [50.19, 5.58, 29.28], to: [51.62, 5.58, 29.8], look: [52.19, 4.88, 26.01] },      // (from the front)
+    also: ['svirati', 'gitara'], near: { p: [52.2, VIEW_Y + 0.2, 24.0], r: 3.8 },
+    view: { from: [51.4, 5.7, 30.4], to: [52.2, 5.7, 30.3], look: [51.2, 5.0, 26.0] },      // (both of them: she sings to his guitar)
   });
   orb('sok', [50.6, VIEW_Y + 0.35, 24.4], 1.2, ['sok'], 'close', VIEW_Y + 0.8, {
     requires: ['prostirka'], near: { p: [50.6, VIEW_Y + 0.2, 23.2], r: 3.4 },
@@ -1239,7 +1303,7 @@ export function buildJajceWorld(scene) {
   });
   orb('kolac', [51.8, VIEW_Y + 0.28, 25.1], 1.2, ['kolac'], 'close', VIEW_Y + 0.7, {
     requires: ['prostirka'], near: { p: [51.8, VIEW_Y + 0.2, 23.4], r: 3.4 },
-    view: { from: [50.0, VIEW_Y + 1.6, 23.0], to: [53.4, VIEW_Y + 1.6, 23.0], look: [51.8, VIEW_Y + 0.28, 25.1] },
+    view: { from: [50.8, VIEW_Y + 1.5, 22.7], to: [52.6, VIEW_Y + 1.5, 22.7], look: [51.75, VIEW_Y + 0.25, 24.75] },
   });
   orb('koza', [54, VIEW_Y + 0.8, -26], 2.0, ['koza'], 'close', VIEW_Y + 1.6, {
     near: { p: [54, VIEW_Y + 0.2, -24.2], r: 3.8 },
@@ -1264,9 +1328,9 @@ export function buildJajceWorld(scene) {
     near: { p: [0, FORT_Y + 0.2, -81.5], r: 4.0 },
     view: { from: [3.4, FORT_Y + 1.8, -81.0], to: [3.5, FORT_Y + 1.74, -79.7], look: [0, FORT_Y + 0.7, -78.9] },      // (from its side: the barrel at its full length)
   });
-  orb('toplo', [-4.0, FORT_Y + 1.0, -81.9], 2.0, ['toplo'], 'close', FORT_Y + 2.1, {
-    near: { p: [-4.0, FORT_Y + 0.2, -80.2], r: 3.8 },
-    view: { from: [-1.2, FORT_Y + 2.4, -79.2], to: [-6.8, FORT_Y + 2.4, -79.2], look: [-4.0, FORT_Y + 1.0, -81.9] },
+  orb('toplo', [-8.4, FORT_Y + 1.0, -85.9], 2.0, ['toplo'], 'close', FORT_Y + 2.1, {
+    also: ['sun'], near: { p: [-8.4, FORT_Y + 0.2, -84.2], r: 3.8 },
+    view: { from: [-11.9, FORT_Y + 0.36, -87.9], to: [-11.6, FORT_Y + 0.35, -88.1], look: [-7.2, FORT_Y + 2.4, -84.2] },      // (from below, so that the sun he sits in is in the picture with all its rays)
   });
   // Stage 2 (LAST WORD): 'tvrdjava' on Jajce Royal Fortress
   orb('tvrdjava', [-6, FORT_Y + 4.5, -88], 16.0, ['tvrdjava'], 'combo', FORT_Y + 1.0, {
@@ -1302,7 +1366,7 @@ export function buildJajceWorld(scene) {
     bees,
     swallows,
     frog: frogG,
-    frogHomeY: WATER_UPPER + 0.16,
+    frogHomeY: WATER_LAKE + 0.16,
     petalEmitters,
     rainbow: tag('duga'),
   };

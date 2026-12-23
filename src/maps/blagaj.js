@@ -140,7 +140,7 @@ export default {
 
   finale: {
     word: 'mir',
-    paints: ['fish', 'riverbank', 'rijeka', 'town', 'hills', 'props', 'passerby', 'smoke', 'coffee', 'fes'],
+    paints: ['fish', 'pletivo', 'gromade', 'riverbank', 'rijeka', 'town', 'hills', 'props', 'passerby', 'smoke', 'coffee', 'fes'],
     // the photo: the Tekija against the cliff, the cave, the pool and the boat
     photo: { from: V(-30, 14, 14), to: V(10, 10, -36) },
     // 26 s: from the fleur over Stjepan grad, out over the cliff edge, down the face to the cave, across the pool past the Tekija, down the Buna

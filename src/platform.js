@@ -6,7 +6,7 @@
 //    The platform keeps its sign-in in this same browser storage ('token'); its server address comes in the page's
 //    address as ?api= (kept for the rest of the visit, the map pages included).
 //  - Only words learned by answering count, and a finale reached without skipping: "Skip to the finale" earns no XP.
-import { MAPS, saveKey, progress, markFinished, keep } from './maps/index.js';
+import { MAPS, saveKey, progress, answered, markFinished, keep } from './maps/index.js';
 
 export const PLATFORM = import.meta.env.MODE === 'platform';
 const URL_PATH = '/api/games/slavuj/progress', API_KEY = 'slavuj-api';
@@ -27,16 +27,18 @@ async function call(method, body, ms = 4000) {
 }
 
 // what the account should know of this browser's saves: the words learned by answering, and an earned finale
-const earned = (p) => ({ done: p.learned ?? (p.skipped ? [] : p.done || []), finale: !!p.finale && !p.skipped });
+const earned = (p) => ({ done: answered(p), finale: !!p.finale && !p.skipped });
 const mine = () => Object.fromEntries(MAPS.map((m) => [m.id, earned(progress(m.id))]).filter(([, v]) => v.done.length || v.finale));
 
-// the account's progress into this browser's saves (only ever adds; a town that was started over here stays as empty as the
-// player wanted it: what the account knows of it only counts as learned already)
+// the account's progress into this browser's saves (only ever adds). A town that was started over here stays as empty as the
+// player wanted it: a word known by then only counts as learned already, one learned elsewhere since then comes in. (over: the
+// account has not been heard since then. It may know words of the town that this browser had not heard of, so all that it
+// knows the first time it answers counts as known by then)
 function absorb(maps) {
-  for (const [id, sv] of Object.entries(maps || {})) {
-    if (!MAPS.some((m) => m.id === id)) continue;
-    const p = progress(id), done = new Set(p.done || []), learned = new Set(p.learned ?? (p.skipped ? [] : p.done || []));
-    for (const w of sv.done || []) { if (!p.restarted) done.add(w); learned.add(w); }
+  for (const { id } of MAPS) {
+    const sv = maps?.[id] || {}, { over, ...p } = progress(id), done = new Set(p.done || []), learned = new Set(answered(p));
+    if (!maps?.[id] && !over) continue;
+    for (const w of sv.done || []) { if (!p.restarted || (!over && !learned.has(w))) done.add(w); learned.add(w); }
     const next = { ...p, done: [...done], learned: [...learned], finale: !!p.finale || (!p.restarted && !p.skipped && !!sv.finale) };      // (skipped to the finale: it is still to be seen)
     keep(saveKey(id), JSON.stringify(next));
     if (next.finale || sv.finale) markFinished(id);
@@ -46,8 +48,8 @@ function absorb(maps) {
 // at the start of every page: bring the account's progress in, and send up what only this browser has (playing
 // before signing in, or on another device). Never holds the game up for long: without an answer it simply goes on.
 export async function pull() {
-  if (!signedIn()) return;
-  const got = await call('GET', null, 2500);
+  if (!PLATFORM) return;
+  const got = signedIn() ? await call('GET', null, 2500) : {};      // (a guest has no account to wait for)
   if (got) absorb(got.maps);
   push(0);
 }

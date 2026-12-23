@@ -5,7 +5,7 @@ export const WORDS = {
   slap:       { word: 'slap',       en: 'cascade, waterfall',           q: 'The Pliva River tumbles down the cliff in white foaming sheets. Which word names this cascade?', choices: ['slap', 'izvor', 'most'] },
   sedra:      { word: 'sedra',      en: 'travertine (tufa rock)',       q: 'The porous limestone rock formed by the Pliva water that builds the waterfall cliff. Which word is it?', choices: ['pijesak', 'sedra', 'bakar'] },
   duga:       { word: 'duga',       en: 'rainbow',                      q: 'A coloured arc shines in the mist rising from the waterfall. Which word is it?', choices: ['oblak', 'sunce', 'duga'] },
-  kap:        { word: 'kap',        en: 'drop (of water)',              q: 'A single tiny bead of water rising in the waterfall spray. Which word is it?', choices: ['kap', 'kamen', 'grana'] },
+  kap:        { word: 'kap',        en: 'drop (of water)',              q: 'The spray of the waterfall is full of these: tiny beads of water. Which word is it?', choices: ['kap', 'kamen', 'grana'] },
   sjenica:    { word: 'sjenica',    en: 'gazebo, pavilion',             q: 'A small roofed wooden pavilion overlooking the waterfall. Which word is it?', choices: ['pekara', 'sjenica', 'kula'] },
   lala:       { word: 'lala',       en: 'tulip',                        q: 'A cup-shaped spring flower blooming in red and yellow beds by the viewpoint. Which word is it?', choices: ['lala', 'jabuka', 'bor'] },
   maslacak:   { word: 'maslačak',   en: 'dandelion',                    q: 'Bright yellow wildflowers scattered across the spring lawn. Which word is it?', choices: ['orah', 'maslačak', 'kukuruz'] },
@@ -21,7 +21,7 @@ export const WORDS = {
   vreca:      { word: 'vreća',      en: 'sack',                         q: 'Flour and grain are stored in these heavy cloth bags. Which word is it?', choices: ['vreća', 'čaša', 'korpa'] },
   daska:      { word: 'daska',      en: 'plank, wooden board',          q: 'Flat sawn pieces of oak stacked beside the wooden mills. Which word is it?', choices: ['stijena', 'daska', 'zid'] },
   brvno:      { word: 'brvno',      en: 'wooden footbridge',            q: 'A narrow log-and-plank footbridge laid across the mill stream. Which word is it?', choices: ['brvno', 'cesta', 'trg'] },
-  brana:      { word: 'brana',      en: 'dam, weir',                    q: 'The low stone and timber barrier that guides water to the mills. Which word is it?', choices: ['kula', 'brana', 'kuća'] },
+  brana:      { word: 'brana',      en: 'dam, weir',                    q: 'The low stone barrier across the river that holds the water back for the mills. Which word is it?', choices: ['kula', 'brana', 'kuća'] },
   izvor:      { word: 'izvor',      en: 'spring (water source)',        q: 'Clear cold water bubbling straight out of the mossy hillside rock. Which word is it?', choices: ['izvor', 'oblak', 'dim'] },
 
   // Zone 3: Pliva Lake and Spring Meadow (13)
@@ -33,7 +33,7 @@ export const WORDS = {
   pecati:     { word: 'pecati',     en: 'to fish',                      q: 'What is the man sitting on the wooden pier doing with his rod?', choices: ['plivati', 'pecati', 'spavati'] },
   udica:      { word: 'udica',      en: 'fishing rod / hook',           q: 'What is the fisherman holding out over the lake water?', choices: ['udica', 'metla', 'gitara'] },
   kanta:      { word: 'kanta',      en: 'bucket',                       q: 'The round pail sitting on the pier beside the fisherman. Which word is it?', choices: ['tanjir', 'šolja', 'kanta'] },
-  livada:     { word: 'livada',     en: 'meadow',                       q: 'The wide sunny field of fresh green grass and wildflowers above the lake. Which word is it?', choices: ['livada', 'ulica', 'čaršija'] },
+  livada:     { word: 'livada',     en: 'meadow',                       q: 'The wide sunny field of fresh green grass and clover above the lake. Which word is it?', choices: ['livada', 'ulica', 'čaršija'] },
   djetelina:  { word: 'djetelina',  en: 'clover',                       q: 'Little three-leafed green plants growing in patches on the meadow. Which word is it?', choices: ['djetelina', 'kukuruz', 'orah'] },
   leptir:     { word: 'leptir',     en: 'butterfly',                    q: 'A bright-winged insect fluttering over the meadow flowers. Which word is it?', choices: ['ptica', 'leptir', 'riba'] },
   pcela:      { word: 'pčela',      en: 'bee',                          q: 'The small striped insect gathering nectar from the spring blossoms. Which word is it?', choices: ['pčela', 'ovca', 'pas'] },
@@ -51,8 +51,8 @@ export const WORDS = {
   pijaca:     { word: 'pijaca',     en: 'open-air market',              q: 'A lively row of stalls selling fresh spring fruit and greens. Which word is it?', choices: ['pijaca', 'bolnica', 'pošta'] },
   korpa:      { word: 'korpa',      en: 'basket',                       q: 'Woven willow containers filled with fresh produce on the market stalls. Which word is it?', choices: ['vreća', 'korpa', 'kanta'] },
   jagoda:     { word: 'jagoda',     en: 'strawberry',                   q: 'Sweet red spring berries piled in baskets at the market. Which word is it?', choices: ['jagoda', 'jabuka', 'dunja'] },
-  vrtlar:     { word: 'vrtlar',     en: 'gardener',                     q: 'Who tends the flower beds and young saplings in the spring garden?', choices: ['vrtlar', 'pekar', 'ribar'] },
-  zalijevati: { word: 'zalijevati', en: 'to water (plants)',            q: 'What is the gardener doing with her watering can over the flowers?', choices: ['kuhati', 'zalijevati', 'čitati'] },
+  vrtlar:     { word: 'vrtlar',     en: 'gardener',                     q: 'Who tends the flower beds in the spring garden?', choices: ['vrtlar', 'pekar', 'ribar'] },
+  zalijevati: { word: 'zalijevati', en: 'to water (plants)',            q: 'What is the gardener doing with his watering can over the flowers?', choices: ['kuhati', 'zalijevati', 'čitati'] },
   motika:     { word: 'motika',     en: 'hoe',                          q: 'The long-handled garden tool used to loosen the spring soil. Which word is it?', choices: ['motika', 'čekić', 'veslo'] },
 
   // Zone 5: St. Luke's Bell Tower, Medvjed-kula and Catacombs (9)
@@ -64,14 +64,14 @@ export const WORDS = {
   svijeca:    { word: 'svijeća',    en: 'candle',                       q: 'Warm wax tapers glowing at the stone entrance to the catacombs. Which word is it?', choices: ['lampa', 'svijeća', 'zvijezda'] },
   grb:        { word: 'grb',        en: 'coat of arms',                 q: 'The medieval Bosnian shield with golden lilies carved above the gate. Which word is it?', choices: ['zastava', 'grb', 'slika'] },
   kruna:      { word: 'kruna',      en: 'crown',                        q: 'The golden royal symbol of the last Bosnian king crowned in Jajce. Which word is it?', choices: ['šešir', 'kaciga', 'kruna'] },
-  prolaz:     { word: 'prolaz',     en: 'passage, archway',             q: 'The covered stone passage through the old Travnik town gate. Which word is it?', choices: ['prolaz', 'trg', 'obala'] },
+  prolaz:     { word: 'prolaz',     en: 'passage, archway',             q: 'The covered stone passage through Jajce\'s old Travnik Gate. Which word is it?', choices: ['prolaz', 'trg', 'obala'] },
 
   // Zone 6: Vrbas Canyon, Picnic and Hillside (14)
   kanjon:     { word: 'kanjon',     en: 'canyon',                       q: 'The deep steep-walled valley carved by the emerald Vrbas River. Which word is it?', choices: ['kanjon', 'livada', 'trg'] },
   splav:      { word: 'splav',      en: 'raft',                         q: 'A wooden craft moored on the emerald Vrbas below the waterfall. Which word is it?', choices: ['tramvaj', 'splav', 'bicikl'] },
   veslo:      { word: 'veslo',      en: 'oar, paddle',                  q: 'The long wooden blade resting across the raft for steering on the river. Which word is it?', choices: ['štap', 'veslo', 'motika'] },
   sator:      { word: 'šator',      en: 'tent',                         q: 'A bright cloth shelter pitched on the sunny river meadow. Which word is it?', choices: ['šator', 'koliba', 'sjenica'] },
-  prostirka:  { word: 'prostirka',  en: 'picnic mat, blanket',          q: 'The checkered cloth spread on the grass for a spring picnic. Which word is it?', choices: ['ćilim', 'prostirka', 'zastava'] },
+  prostirka:  { word: 'prostirka',  en: 'picnic mat, blanket',          q: 'The striped cloth spread on the grass for a spring picnic. Which word is it?', choices: ['haljina', 'prostirka', 'zavjesa'] },
   gitara:     { word: 'gitara',     en: 'guitar',                       q: 'The six-stringed wooden instrument being played on the meadow. Which word is it?', choices: ['gitara', 'truba', 'bubanj'] },
   svirati:    { word: 'svirati',    en: 'to play (an instrument)',      q: 'What is the young man doing with his guitar at the picnic?', choices: ['svirati', 'trčati', 'jesti'] },
   pjevati:    { word: 'pjevati',    en: 'to sing',                      q: 'What is his friend doing along with the guitar music?', choices: ['spavati', 'pjevati', 'plivati'] },

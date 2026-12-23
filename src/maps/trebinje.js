@@ -133,7 +133,7 @@ export default {
 
   finale: {
     word: 'toplina',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke'],
+    paints: ['riverbank', 'town', 'lane', 'hills', 'props', 'passerby', 'smoke'],
     photo: { from: V(-22, 18, 48), to: V(6, 8, -10) },
     P: [
       [2.5, 0, 42, -62],

@@ -45,6 +45,37 @@ const PLANE = new THREE.PlaneGeometry(1, 1);
 const FILDZAN = new THREE.LatheGeometry([[0, -0.5], [0.34, -0.5], [0.5, 0.5], [0.42, 0.5], [0.3, -0.2], [0, -0.2]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
 // a copper jug, 1 high and wide: a round belly, a narrow neck, a rim that opens
 const JUG = new THREE.LatheGeometry([[0, -0.5], [0.36, -0.5], [0.5, -0.22], [0.42, 0.06], [0.22, 0.26], [0.2, 0.36], [0.32, 0.5]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
+// turned round its own axis, [r, y] from below: a quince (broad below, drawn out to its stalk), a flame
+const turned = (p, n = 12) => new THREE.LatheGeometry(p.map(([r, y]) => new THREE.Vector2(r, y)), n);
+const QUINCE = turned([[0, -0.84], [0.2, -0.94], [0.72, -0.8], [1, -0.28], [0.98, 0.14], [0.72, 0.54], [0.46, 0.8], [0.34, 1.0], [0, 1.06]], 14);
+const FLAME = turned([[0, -0.5], [0.34, -0.44], [0.5, -0.2], [0.36, 0.1], [0.13, 0.34], [0, 0.5]], 8);
+// the same with furrows and its own colours: f(a, y) is how far out it goes there (0..1), light on the ridges, dark in the grooves
+const furrowed = (p, n, lo, hi, f) => {
+  const pos = [], tint = [], dark = [], ix = [], A = new THREE.Color(lo), B = new THREE.Color(hi), q = new THREE.Color(), g = new THREE.BufferGeometry();
+  for (const [r, y] of p) for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, k = f(a, y), o = r * (0.84 + 0.16 * k); pos.push(Math.sin(a) * o, y, Math.cos(a) * o); q.copy(A).lerp(B, Math.min(1, k)); tint.push(q.r, q.g, q.b); dark.push(q.r * 0.72, q.g * 0.6, q.b * 0.5); }
+  for (let j = 0; j < p.length - 1; j++) for (let i = 0; i < n; i++) { const u = j * n + i, v = j * n + (i + 1) % n; ix.push(u, v, u + n, v, v + n, u + n); }
+  for (const [k, l, s] of [['position', pos, 3], ['tint', tint, 3], ['dark', dark, 3], ['uv', new Float32Array(pos.length / 3 * 2), 2]]) g.setAttribute(k, new THREE.Float32BufferAttribute(l, s));
+  g.setIndex(ix); g.computeVertexNormals(); return g;
+};
+const PUMPKIN = furrowed([[0, -0.62], [0.42, -0.72], [0.82, -0.5], [1, -0.04], [0.92, 0.36], [0.6, 0.62], [0.24, 0.6], [0, 0.48]], 40, '#b8520e', '#f99c36', (a) => Math.sqrt(Math.abs(Math.sin(a * 5))));      // (ten ribs, pressed flat)
+const WALNUT = furrowed([[0, -1], [0.45, -0.92], [0.82, -0.6], [1, -0.1], [0.96, 0.32], [0.7, 0.76], [0.34, 1], [0, 1.14]], 24, '#6f4420', '#bd8a4c', (a, y) => { const s = Math.abs(Math.sin(a)); return s < 0.1 ? 1.45 : s < 0.3 ? 0.1 : 0.64 + 0.2 * Math.sin(a * 3 + y * 7) + 0.18 * Math.sin(a * 5 - y * 9 + 1); });      // (a seam all round between its two halves)
+const KERNEL = furrowed([[0, -0.9], [0.6, -0.6], [1, 0], [0.8, 0.5], [0.4, 0.78], [0, 0.86]], 18, '#a3693a', '#f3d9a8', (a, y) => 0.5 + 0.5 * Math.sin(a * 5 + y * 4) * Math.cos(a * 2 - y * 5)), SHELL = turned([[0, -0.9], [0.5, -0.8], [0.86, -0.46], [1, 0], [0.88, 0], [0, -0.04]], 14);
+// a somun, 1 across from its middle and 1 high from its middle: golden, brown at the rim, on top the crossing lines pressed into the dough before it
+// is baked. All of it is one shape (the lines lie a hair above the crust, and pieces of their own would be shifted against it)
+const SOMUN = (() => {
+  const P = [[0, -0.8], [0.84, -0.8], [0.97, -0.42], [1, 0], [0.95, 0.4], [0.82, 0.72], [0.6, 0.9], [0.3, 0.98], [0, 1]], C = ['#8a5524', '#8a5524', '#94591f', '#a5651f', '#bd7a2a', '#dba04a', '#e9b862', '#edc070', '#edc070'];
+  const pos = [], tint = [], dark = [], ix = [], q = new THREE.Color(), N = 20, g = new THREE.BufferGeometry(), put = (x, y, z, c) => { q.set(c); pos.push(x, y, z); tint.push(q.r, q.g, q.b); dark.push(q.r * 0.8, q.g * 0.74, q.b * 0.66); };
+  P.forEach(([r, y], j) => { for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, k = r * (1 + 0.02 * Math.sin(a * 3 + 1)); put(Math.sin(a) * k, y, Math.cos(a) * k, C[j]); } });
+  for (let j = 0; j < P.length - 1; j++) for (let i = 0; i < N; i++) { const u = j * N + i, v = j * N + (i + 1) % N; ix.push(u, v, u + N, v, v + N, u + N); }
+  const top = (r) => { let j = 4; while (j < P.length - 2 && r < P[j + 1][0]) j++; const [a, b] = [P[j], P[j + 1]]; return b[1] + (a[1] - b[1]) * Math.max(0, r - b[0]) / (a[0] - b[0]) + 0.07; };
+  for (const t of [Math.PI / 4, -Math.PI / 4]) for (const c of [-0.56, -0.28, 0, 0.28, 0.56]) {
+    const l = Math.sqrt(0.8 - c * c), S = 10, v = pos.length / 3;
+    for (let i = 0; i <= S; i++) for (const e of [-1, 1]) { const u = -l + 2 * l * i / S, w = c + e * 0.032 * Math.sin(Math.PI * (0.12 + 0.76 * i / S)), x = u * Math.cos(t) - w * Math.sin(t), z = u * Math.sin(t) + w * Math.cos(t); put(x, top(Math.hypot(x, z)), z, '#96591f'); }
+    for (let i = 0; i < S; i++) { const a = v + i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  for (const [k, a] of [['position', pos], ['tint', tint], ['dark', dark]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, 3));
+  g.setIndex(ix); g.computeVertexNormals(); return g;
+})();
 // a thin curved brush stroke on the water: 1 long (x), it bends towards -z
 const STROKE = (() => { const s = new THREE.Shape(); s.moveTo(-0.5, 0); s.quadraticCurveTo(0, 0.42, 0.5, 0); s.quadraticCurveTo(0, 0.2, -0.5, 0); return new THREE.ShapeGeometry(s, 6).rotateX(-Math.PI / 2); })();
 
@@ -136,6 +167,7 @@ export function buildSarajevoWorld(scene) {
   const A = (geo, x, y, z, o, ry = 0, rx = 0, rz = 0, s = 1) => b.add(geo, mat4(x, y, z, ry, rx, rz, s), o);
   const box = (w, h, d, x, y, z, o, ry = 0, rx = 0, rz = 0) => A(BOX, x, y, z, o, ry, rx, rz, [w, h, d]);
   const slab = (x0, x1, z0, z1, o, y = TOWN_Y + 0.04, h = 0.08) => box(x1 - x0, h, z1 - z0, (x0 + x1) / 2, y, (z0 + z1) / 2, o);
+  const keep = (n, fn) => { const q = b.nAdd; fn(); b.nAdd = q + n; };      // (each piece is shifted a hair by its number: whatever comes after these keeps the number, and the place, it had)
 
   // Tune autumn sunset shader uniforms for Sarajevo (per page load, never affects Mostar)
   shared.uSunDir.value.copy(SUN_SARAJEVO);
@@ -214,7 +246,7 @@ export function buildSarajevoWorld(scene) {
   box(560, 2, 26, 0, -1.5, 51, { tag: 'quay', col: '#8a867c', bleed: '#6d6960', ink: false });
 
   // Miljacka water surface (thin closed box y = -0.1..0, water top = 0)
-  const WATER_M = { tag: 'voda', col: '#5c6b4b', bleed: '#45543a', pat: PAT.water, hatch: 0, water: true, ink: false };
+  const WATER_M = { tag: 'voda', col: '#568a82', bleed: '#3b625c', pat: PAT.water, hatch: 0, water: true, ink: false };
   box(560, 0.1, 22.8, 0, -0.05, 51, WATER_M);
   // The valley goes on to the horizon on both sides of the river, a hand lower than the paving of the town: seen from high up, the town must not end in the sky
   const FAR_M = { tag: 'south', col: '#94905f', bleed: '#716f48', pat: PAT.grass, ink: false };
@@ -452,8 +484,20 @@ export function buildSarajevoWorld(scene) {
   // Golden somun loaves on bakery counter ('somun')
   b.object(() => {
     const SM = { tag: 'somun', col: '#d9a45a', bleed: '#b57e38', hull: true, orb: 'somun' };
-    for (let i = 0; i < 6; i++)
-      A(SPHERE, -27.2 + i * 0.46, TOWN_Y + 0.80, 7.68, SM, 0, 0, 0, [0.19, 0.065, 0.19]);
+    for (let i = 0; i < 6; i++)      // propped up on the row behind, their tops to the street
+      A(SOMUN, -27.4 + i * 0.56, TOWN_Y + 0.86, 7.57, SM, i * 0.5, -0.44, 0, [0.265, 0.05, 0.265]);
+    keep(0, () => { for (let i = 0; i < 7; i++) A(SOMUN, -27.65 + i * 0.55, TOWN_Y + 0.765, 7.8, { ...SM, solid: false }, i * 0.7, 0, 0, [0.235, 0.05, 0.225]); });
+  });
+  // more of them behind the counter: a shop full of bread is a bakery
+  keep(0, () => {
+    b.push(mat4(-26, TOWN_Y, 10, Math.PI));
+    b.object(() => { for (const y of [1.2, 1.82]) box(3.5, 0.05, 0.34, 0, y, 2.13, { tag: 'pekara', col: '#8a5c36', bleed: '#5f3c20', solid: false }); });
+    b.object(() => {
+      const SM = { tag: 'somun', col: '#d9a45a', bleed: '#b57e38', hull: true, solid: false };
+      for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) A(SOMUN, -1.32 + i * 0.66 + (k % 2) * 0.03, 1.275 + k * 0.095, 2.14, SM, i + k * 0.4, 0, 0, [0.24, 0.05, 0.2]);
+      for (let i = 0; i < 6; i++) A(SOMUN, -1.4 + i * 0.56, 2.09, 2.13, SM, 0, 1.3, i * 0.3, [0.25, 0.05, 0.25]);      // (the upper ones lean against the wall)
+    });
+    b.pop();
   });
 
   // Named Shop 2: Sweet shop ('slasticarna') on north side of Sarači at (-26, -2.5) facing south (0)
@@ -469,6 +513,20 @@ export function buildSarajevoWorld(scene) {
     for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++)
       box(0.18, 0.08, 0.18, -26.38 + c * 0.25, TOWN_Y + 0.86, -0.28 + r * 0.26, { tag: 'baklava', col: '#d89b32', bleed: '#b5721a', solid: false }, Math.PI / 4);
   });
+  // the shop's cakes ('slasticarna'): one with cherries, one of chocolate, little ones on the shelf
+  keep(0, () => {
+    b.push(mat4(-26, TOWN_Y, -2.5));
+    b.object(() => {
+      const C = (col, bleed, solid = false) => ({ tag: 'slasticarna', col, bleed, solid, jitter: 0.008 }), SPONGE = ['#e8c48c', '#bd9150'], CREAM = ['#fff4e2', '#e3cfae'], PINK = ['#ee9db0', '#c8687f'], CHOC = ['#6e3f28', '#472414'], RED = ['#c9262e', '#8c1219'];
+      for (const [y, h, r, c] of [[0.79, 0.16, 0.3, SPONGE], [0.89, 0.05, 0.31, CREAM], [0.98, 0.14, 0.3, SPONGE], [1.07, 0.06, 0.315, PINK]]) A(CYL16, -1.32, y, 2.32, C(...c, true), 0, 0, 0, [r, h, r]);
+      for (let i = 0; i < 7; i++) A(ICO, -1.32 + Math.sin(i * 0.898) * 0.22, 1.13, 2.32 + Math.cos(i * 0.898) * 0.22, C(...RED), 0, 0, 0, 0.045);
+      A(CYL12, 1.32, 0.79, 2.32, C(...CREAM), 0, 0, 0, [0.06, 0.16, 0.06]); A(CYL16, 1.32, 0.88, 2.32, C(...CREAM, true), 0, 0, 0, [0.33, 0.025, 0.33]); A(CYL16, 1.32, 1.0, 2.32, C(...CHOC, true), 0, 0, 0, [0.27, 0.21, 0.27]);
+      for (let i = 0; i < 6; i++) A(CONE8, 1.32 + Math.sin(i * 1.047) * 0.18, 1.145, 2.32 + Math.cos(i * 1.047) * 0.18, C(...CREAM), 0, 0, 0, [0.055, 0.09, 0.055]);
+      box(3.5, 0.05, 0.34, 0, 1.6, 2.13, { ...C('#8a5c36', '#5f3c20') });
+      for (let i = 0; i < 6; i++) { const x = -1.4 + i * 0.56, top = [PINK, CREAM, CHOC][i % 3]; A(TAPER, x, 1.69, 2.15, C('#e2a83e', '#ad7a20'), 0, Math.PI, 0, [0.13, 0.13, 0.13]); A(SPHERE, x, 1.78, 2.15, C(...top), 0, 0, 0, [0.145, 0.1, 0.145]); A(ICO, x, 1.9, 2.15, C(...RED), 0, 0, 0, 0.04); }
+    });
+    b.pop();
+  });
 
   // Named Shop 3: Ćevabdžinica on south side of Bravadžiluk at (16, 31.8) facing north (PI)
   ducan(16, 31.8, Math.PI, 4.8, 3.8, { tag: 'carsija' });
@@ -479,16 +537,21 @@ export function buildSarajevoWorld(scene) {
   }
   for (const [x, z, w] of [[-26, 7.21, 2.4], [-26, 0.29, 2.6], [16, 29.01, 2.7]]) b.block(BOX, mat4(x, TOWN_Y + 3.13, z, 0, 0, 0, [w, 0.72, 0.06]), { wall: true });      // (the boards are solid: the bird stands beside them, not in them)
   // Grill + ćevapi rolls on grill & plates ('cevapi') + thin grill smoke (smoke #1)
-  b.object(() => {
-    box(1.4, 0.16, 0.7, 16, TOWN_Y + 0.80, 29.52, { tag: 'props', col: '#3a3836', bleed: '#242220' });
+  keep(17, () => b.object(() => {
+    const RO = { tag: 'rostilj', col: '#3a3836', bleed: '#242220' }, HOT = { tag: 'rostilj', col: '#e8561f', bleed: '#9c2c10', solid: false, ink: false };      // (the grill and the plate have a tag of their own: no word names them, but what lies on them is known by them)
+    box(1.4, 0.16, 0.7, 16, TOWN_Y + 0.80, 29.52, RO);
     const CV = { tag: 'cevapi', col: '#7c3f26', bleed: '#542614', hull: true, orb: 'cevapi' };
     for (let i = 0; i < 10; i++)
-      A(CYL, 15.48 + (i % 5) * 0.22, TOWN_Y + 0.92, 29.38 + Math.floor(i / 5) * 0.24, CV, 0, Math.PI / 2, 0.2, [0.036, 0.16, 0.036]);
-    // Plate beside grill with somun + ćevapi
-    A(CYL12, 17.15, TOWN_Y + 0.78, 29.52, { tag: 'props', col: '#f2efe8', solid: false }, 0, 0, 0, [0.24, 0.03, 0.24]);
+      A(CYL, 15.52 + (i % 5) * 0.24, TOWN_Y + 0.96, 29.38 + Math.floor(i / 5) * 0.28, CV, 0, Math.PI / 2, 0.2, [0.045, 0.2, 0.045]);
+    // Plate beside grill with somun + ćevapi + chopped onion
+    A(CYL16, 17.16, TOWN_Y + 0.735, 29.5, { tag: 'rostilj', col: '#f6f3ec', bleed: '#c3cdd6', solid: false }, 0, 0, 0, [0.36, 0.03, 0.36]);
     for (let i = 0; i < 5; i++)
-      A(CYL, 17.0 + i * 0.075, TOWN_Y + 0.84, 29.52, CV, 0, Math.PI / 2, 0, [0.028, 0.14, 0.028]);
-  });
+      A(CYL, 16.98 + i * 0.088, TOWN_Y + 0.87, 29.55, CV, 0, Math.PI / 2, 0, [0.04, 0.2, 0.04]);
+    A(SPHERE, 17.16, TOWN_Y + 0.79, 29.56, { tag: 'cevapi', col: '#dfab62', bleed: '#b57e38', hull: true, solid: false }, 0, 0, 0, [0.28, 0.06, 0.22]);
+    for (let i = 0; i < 12; i++) box(0.045, 0.03, 0.045, 16.99 + (i % 6) * 0.068, TOWN_Y + 0.77 + (i % 3) * 0.012, 29.24 + Math.floor(i / 6) * 0.06, { tag: 'cevapi', col: '#fbf8ee', bleed: '#d9dcc4', solid: false, jitter: 0.004 }, i);
+    box(1.3, 0.02, 0.6, 16, TOWN_Y + 0.89, 29.52, HOT); for (let i = 0; i < 9; i++) A(ICO0, 15.45 + i * 0.137, TOWN_Y + 0.895, 29.3 + (i * 5 % 4) * 0.14, { ...HOT, col: i % 2 ? '#ffb43a' : '#ff7a26', bleed: '#d8461a' }, i, 0, 0, [0.07, 0.02, 0.06]);
+    for (let i = 0; i < 7; i++) box(1.36, 0.022, 0.02, 16, TOWN_Y + 0.913, 29.25 + i * 0.09, { ...RO, solid: false, jitter: 0.006 });
+  }));
   smoke.push({ x: 16, y: TOWN_Y + 4.4, z: 31.5 });
 
   // Named Shop 4: Buregdžinica on south side of Bravadžiluk at (23.5, 31.8) facing north (PI)
@@ -837,8 +900,8 @@ export function buildSarajevoWorld(scene) {
     box(0.75, 0.14, 0.14, tx, TOWN_Y + 15.85, tz, { tag: 'crkva', col: '#c9a63c', wall: true });
   });
 
-  // 9B. Old Synagogue ('sinagoga') south of back street at (-82, TOWN_Y, -6.0): NO cross or roof symbol!
-  b.object(() => {
+  // 9B. Old Synagogue ('sinagoga') south of back street at (-82, TOWN_Y, -6.0): NO cross or roof symbol! (a six-pointed star in the bars of its round window says whose house of prayer it is)
+  keep(13, () => b.object(() => {
     const sx = -82, sz = -6.0;
     const SY_S = { tag: 'sinagoga', col: '#d9d2c4', bleed: '#b9b0a0', pat: PAT.blocks, ps: 0.65, pool: 0.7, orb: 'sinagoga' };
     const SY_R = { tag: 'sinagoga', col: '#b35736', bleed: '#8c3e24', pat: PAT.roof, ps: 1.5, orb: 'sinagoga' };
@@ -852,12 +915,13 @@ export function buildSarajevoWorld(scene) {
     box(1.9, 2.9, 0.12, sx, TOWN_Y + 1.45, sz - 6.22, { ...SY_D, col: '#6b4326', bleed: '#4a2d18', pat: PAT.planks, ps: 3 });
     A(CYL12, sx, TOWN_Y + 2.9, sz - 6.21, { ...SY_D, col: '#6b4326', bleed: '#4a2d18' }, 0, Math.PI / 2, 0, [0.95, 0.1, 0.95]);
     for (const dx of [-2.9, 2.9]) { box(1.0, 2.6, 0.12, sx + dx, TOWN_Y + 3.6, sz - 6.22, SY_D); A(CYL12, sx + dx, TOWN_Y + 4.9, sz - 6.21, SY_D, 0, Math.PI / 2, 0, [0.5, 0.1, 0.5]); }
-    A(CYL12, sx, TOWN_Y + 5.9, sz - 6.22, SY_D, 0, Math.PI / 2, 0, [0.8, 0.12, 0.8]);
+    A(CYL16, sx, TOWN_Y + 5.95, sz - 6.22, SY_D, 0, Math.PI / 2, 0, [1.2, 0.12, 1.2]); A(new THREE.TorusGeometry(1.22, 0.11, 6, 20), sx, TOWN_Y + 5.95, sz - 6.27, { ...SY_D, col: '#c9bda4', bleed: '#a3967c' });
+    for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; box(1.98, 0.11, 0.05, sx + Math.cos(a) * 0.57, TOWN_Y + 5.95 + Math.sin(a) * 0.57, sz - 6.31 - (i % 2) * 0.03, { ...SY_D, col: '#f3e6bf', bleed: '#cdb67c', jitter: 0.012 }, 0, 0, a + Math.PI / 2); }
     // Walled cobbled courtyard & iron double gates facing north toward back street
     box(3.8, 2.0, 0.45, sx - 3.6, TOWN_Y + 1.0, sz - 7.8, SY_S);
     box(3.8, 2.0, 0.45, sx + 3.6, TOWN_Y + 1.0, sz - 7.8, SY_S);
     box(3.0, 2.0, 0.12, sx, TOWN_Y + 1.0, sz - 7.8, { tag: 'sinagoga', col: '#3d4042', wall: true });
-  });
+  }));
 
   // 9C. "East | West" paving line + Ferhadija pedestrian street + Austro-Hungarian facades ('west' finale)
   slab(-122, -86, 0.5, 7.5, WEST_M, TOWN_Y + 0.04, 0.08);
@@ -1058,7 +1122,7 @@ export function buildSarajevoWorld(scene) {
     tp(BOX, '#3a3d42', '#26282b', 0, 3.35, 1.5, 0.08, 0.6, 0.9);
     // Register tram sub on tag 'tramvaj' so ownSphere/timing knows its extent
     tag('tramvaj').subs.push({ box: new THREE.Box3(V(3, TOWN_Y, 34), V(21, TOWN_Y + 3.8, 37)), ranges: [], hranges: [] });
-    tag('tramvaj').end = 3.8; tag('tramvaj').nearEnd = 3.6;
+    tag('tramvaj').end = 3.8;
     scene.add(tramGroup);
   }
   // Place tram at frozen eastbound spot (x=12, z=35.5 facing +x east)
@@ -1171,10 +1235,11 @@ export function buildSarajevoWorld(scene) {
   mahalaHouse(28, 8.5, -35, 0.15, 6.0, 5.0, 4.8);
   addAvlija(6, 8.5, -30, 8.6, 7.6);
   // Outdoor wood stove & red peppers ('paprike') in lower-terrace courtyard (at (4.5, 8.5, -30.5))
-  b.object(() => {
-    const px = 4.5, pz = -30.5;
-    box(1.1, 0.78, 0.85, px, 8.5 + 0.39, pz, { tag: 'props', col: '#3a3a3c', bleed: '#252527' });
-    A(CYL, px + 0.4, 8.5 + 1.5, pz - 0.3, { tag: 'props', col: '#4a4a4c', wall: true }, 0, 0, 0, [0.08, 1.6, 0.08]);
+  // (the stove has a tag of its own, 'sporet': no word names it, but it goes with roasting; the fire in its open door is part of the roasting itself)
+  keep(22, () => b.object(() => {
+    const px = 4.5, pz = -30.5, IR = { tag: 'sporet', col: '#3a3a3c', bleed: '#252527' };
+    box(1.1, 0.78, 0.85, px, 8.5 + 0.39, pz, IR);
+    A(CYL, px + 0.4, 8.5 + 1.5, pz - 0.3, { ...IR, col: '#4a4a4c', wall: true }, 0, 0, 0, [0.08, 1.6, 0.08]);
     const PP = { tag: 'paprike', col: '#cc3526', bleed: '#982016', hull: true, orb: 'paprike' };
     // Red peppers roasting on stove top
     for (let i = 0; i < 6; i++)
@@ -1186,7 +1251,12 @@ export function buildSarajevoWorld(scene) {
     // Strings of red peppers hanging on courtyard wall
     for (const sx of [px - 1.2, px - 0.7]) for (let k = 0; k < 4; k++)
       A(SPHERE, sx, 8.5 + 1.65 - k * 0.2, pz - 3.05, PP, 0, 0, 0, [0.055, 0.11, 0.055]);
-  });
+    box(1.22, 0.045, 0.97, px, 8.5 + 0.785, pz, IR); box(0.4, 0.44, 0.035, px + 0.75, 8.5 + 0.42, pz + 0.3, IR);      // (its plate, and the door that stands open)
+    box(0.04, 0.46, 0.6, px + 0.55, 8.5 + 0.42, pz - 0.04, { tag: 'peci', col: '#4a1a10', bleed: '#240b06', solid: false, jitter: 0.01 });
+    for (const [z, w, h, x, c] of [[-0.24, 0.2, 0.26, 0, 0], [-0.1, 0.24, 0.4, 0, 0], [0.06, 0.22, 0.34, 0, 0], [0.18, 0.18, 0.24, 0, 0], [-0.17, 0.12, 0.17, 0.03, 1], [-0.03, 0.14, 0.24, 0.03, 1], [0.11, 0.11, 0.16, 0.03, 1]])
+      A(FLAME, px + 0.585 + x, 8.5 + 0.22 + h / 2, pz - 0.04 + z, { tag: 'peci', col: c ? '#ffd24a' : '#f2661f', bleed: c ? '#f59a22' : '#c8370e', solid: false, ink: false, hull: false }, 0, 0, 0, [0.06, h, w]);
+    for (let i = 0; i < 6; i++) A(ICO0, px + 0.6 + (i % 2) * 0.03, 8.5 + 0.235, pz - 0.27 + i * 0.094, { tag: 'peci', col: i % 2 ? '#ff9a2e' : '#d6341a', bleed: '#8a1c0c', solid: false, jitter: 0.006 }, i, 0, 0, 0.05);
+  }));
   // Small mahala stone fountain ('props') + big golden linden ('lipa') at (19, 8.5, -28)
   box(1.1, 1.5, 0.8, 16.5, 8.5 + 0.75, -28, { tag: 'props', col: STONE_G[0], bleed: STONE_G[1], pat: PAT.blocks, ps: 1.0 });
   b.object(() => {
@@ -1215,19 +1285,22 @@ export function buildSarajevoWorld(scene) {
   addAvlija(30, 14.5, -52, 8.4, 7.4);
 
   // Quince tree ('dunja') + golden quinces on its house's windowsill at (-11, 14.5, -52)
-  b.object(() => {
+  keep(11, () => b.object(() => {
     const dx = -10.5, dy = 14.5, dz = -52.5;
     A(TAPER, dx, dy + 1.3, dz, { tag: 'dunja', col: '#6b4c32', edge: 50, wall: true }, 0, 0, 0, [0.24, 2.6, 0.24]);
-    const DN = { tag: 'dunja', col: '#d9b53e', bleed: '#b88f24', hull: true, orb: 'dunja', sway: (v) => 0.025 * Math.max(0, v.y - dy - 2) };
+    const DN = { tag: 'dunja', col: '#a3a544', bleed: '#75792c', hull: true, orb: 'dunja', sway: (v) => 0.025 * Math.max(0, v.y - dy - 2) };      // (its leaves still green: the fruit is the yellow in it)
     for (const [ox, oy, oz, r] of [[0, 3.4, 0, 1.55], [-1.0, 2.9, 0.4, 1.15], [1.0, 3.0, -0.4, 1.15]])
       A(ICO, dx + ox, dy + oy, dz + oz, DN, 0, 0, 0, [r, r * 0.85, r]);
     // Golden quince fruits in canopy + 3 quinces on house windowsill!
-    const FR = { tag: 'dunja', col: '#f2cc30', bleed: '#d6a418', hull: true, solid: false };
-    for (const [fx, fy, fz] of [[-0.6, 2.6, 0.9], [0.5, 2.8, 0.8], [0.8, 2.5, -0.4], [-0.4, 3.3, 0.7]])
-      A(SPHERE, dx + fx, dy + fy, dz + fz, FR, 0, 0, 0, [0.12, 0.14, 0.12]);
-    for (let i = 0; i < 3; i++)
-      A(SPHERE, -13.9 + i * 0.26, 14.5 + 3.45, -55.9, FR, 0, 0, 0, [0.11, 0.13, 0.11]);
-  });
+    const FR = { tag: 'dunja', col: '#f7cf2a', bleed: '#d79a14', hull: true, solid: false };
+    const quince = (x, y, z, r, ry, lean, leaf = 1) => {      // (a dark crown below, a stalk and a leaf above)
+      b.push(mat4(x, y, z, ry, 0, lean)); A(QUINCE, 0, 0, 0, FR, 0, 0, 0, r); A(CYL, 0, r * 1.12, 0, { ...FR, col: '#5c4128', bleed: '#3b2817', hull: false, ink: false }, 0, 0, 0.2, [r * 0.09, r * 0.34, r * 0.09]);
+      if (leaf) A(small.LEAF, r * 0.55, r * 1.2, r * 0.1, { ...FR, col: '#7d9a3a', bleed: '#4f6b22', hull: false, jitter: 0.004 }, Math.PI / 2, 0.35, 0, [r * 0.8, 0.012, r * 1.35]); b.pop();
+    };
+    for (const [fx, fy, fz, r] of [[-0.62, 2.35, 1.15, 0.17], [0.2, 2.5, 1.2, 0.18], [0.95, 2.2, 0.55, 0.17], [-0.25, 3.2, 1.42, 0.17], [0.6, 3.35, 1.3, 0.16], [-1.55, 2.6, 1.2, 0.16], [1.5, 3.0, 0.6, 0.17], [-1.2, 3.5, 1.05, 0.16], [0.1, 4.15, 1.05, 0.15]]) quince(dx + fx, dy + fy, dz + fz, r, fx * 2, 0.12 * fx);
+    box(1.3, 0.07, 0.42, -13.664, 14.5 + 3.33, -55.76, { tag: 'mahala', col: WOOD[0], bleed: WOOD[1] });      // (a sill for them)
+    for (const [x, r, ry, lean, leaf] of [[-14.12, 0.145, 0.4, 0.1, 0], [-13.81, 0.16, 2.6, -0.06, 1], [-13.48, 0.15, 4.4, 0.05, 0], [-13.18, 0.14, 0.2, -0.12, 1]]) quince(x, 14.5 + 3.365 + r * 0.92, -55.73, r, ry, lean, leaf);
+  }));
 
   // Pergola vine ('props' finale) + hanging purple grape bunches ('grozdje') at (10, 14.5, -52)
   b.object(() => {
@@ -1254,7 +1327,7 @@ export function buildSarajevoWorld(scene) {
   });
 
   // Walnut tree ('orah') + bare horizontal branch for squirrel ('vjeverica') at (29.5, 14.5, -52.5)
-  b.object(() => {
+  keep(17, () => b.object(() => {
     const ox = 29.5, oy = 14.5, oz = -52.5;
     A(TAPER, ox, oy + 1.9, oz, { tag: 'orah', col: '#5c422c', bleed: '#3f2d1d', edge: 50, wall: true }, 0, 0, 0, [0.38, 3.8, 0.38]);
     // Bare branch sticking east/south for the squirrel
@@ -1266,11 +1339,20 @@ export function buildSarajevoWorld(scene) {
     const OR = { tag: 'orah', col: '#c49b38', bleed: '#967222', hull: true, orb: 'orah', sway: (v) => 0.025 * Math.max(0, v.y - oy - 3) };
     for (const [dx, dy, dz, r] of [[0, 4.9, 0, 2.3], [-1.7, 4.2, 0.6, 1.7], [1.6, 4.4, -0.7, 1.7], [-0.3, 4.3, -1.6, 1.5]])
       A(ICO, ox + dx, oy + dy, oz + dz, OR, 0, 0, 0, [r, r * 0.85, r]);
-    // Walnuts on ground under tree
+    // Walnuts on ground under tree, and in its branches: two by two under their leaves
+    const NUT = { tag: 'orah', hull: true, solid: false }, LF = { tag: 'orah', col: '#8c9a3c', bleed: '#5d6a22', solid: false, jitter: 0.005 };
     for (let i = 0; i < 8; i++)
-      A(ICO0, ox - 1.2 + i * 0.36, oy + 0.12, oz + 1.6 + (i % 2) * 0.4, { tag: 'orah', col: '#7a5430', bleed: '#54381d', solid: false }, 0, 0, 0, [0.06, 0.05, 0.06]);
+      A(WALNUT, ox - 1.2 + i * 0.36, oy + 0.15, oz + 1.6 + (i % 2) * 0.4, NUT, i, 1.2, 0, 0.08);
+    for (const [x, y, z, s] of [[-2.15, 3.35, 2.05, 1], [-1.15, 3.0, 2.0, 1.1], [-0.35, 3.75, 2.2, 1], [0.45, 3.2, 1.75, 1.05], [1.3, 3.55, 1.35, 1], [-1.7, 4.55, 2.3, 0.95], [0.75, 4.55, 2.2, 0.95]]) {
+      b.push(mat4(ox + x, oy + y, oz + z, x * 1.3, 0, 0, s));
+      for (const [nx, ny, nz, r] of [[-0.14, 0.02, 0, 0.16], [0.15, 0.08, 0.06, 0.15]]) A(WALNUT, nx, ny, nz, NUT, nx * 4, 0, nx * 1.4, r);
+      for (const [ry, l] of [[-1.9, 0.42], [0.2, 0.46], [1.7, 0.4]]) A(small.LEAF, Math.sin(ry) * 0.2, 0.25, Math.cos(ry) * 0.2, LF, ry, 0.45, 0, [0.22, 0.012, l]);
+      b.pop();
+    }
+    for (const [x, z, r, a] of [[-2.9, 0.02, 0.1, 0.4], [-2.62, -0.06, 0.11, 1.7], [-1.62, 0.05, 0.11, 2.6], [-1.36, -0.05, 0.1, 0.9], [-1.12, 0.07, 0.105, 2.0]]) A(WALNUT, ox + x, oy + 2 + r * 0.8, oz + 4.2 + z, NUT, a, Math.PI / 2, 0, r);
+    for (const [x, z, a] of [[-2.3, 0.05, 0.5], [-1.96, -0.03, -0.4]]) { b.push(mat4(ox + x, oy + 2.115, oz + 4.2 + z, a, 0.35)); A(SHELL, 0, 0, 0, { ...NUT, col: '#9a6a38', bleed: '#6b4420' }, 0, 0, 0, [0.12, 0.12, 0.145]); for (const s of [-1, 1]) A(KERNEL, s * 0.045, 0.012, 0, NUT, s, 0, 0, [0.046, 0.05, 0.1]); b.pop(); }
     leafEmitters.push({ x: ox, y: oy + 4.8, z: oz, r: 2.5 });
-  });
+  }));
   // Small mahala mosque #2 ('landmarks' finale) at (-28, 14.5, -58)
   b.object(() => {
     box(6.0, 4.4, 6.0, -28, 14.5 + 2.2, -58, LM_W);
@@ -1330,8 +1412,8 @@ export function buildSarajevoWorld(scene) {
   // ==================== 13. ŽUTA TABIJA ('zuta': STAGE 2 LAST WORD!) & VRATNIK WALL ('bedem') ====================
   b.object(() => {
     const zx = 88, zy = 30.0, zz = -54;
-    const ZT = { tag: 'zuta', col: STONE_Y[0], bleed: STONE_Y[1], pat: PAT.blocks, ps: 0.55, pool: 0.8, orb: 'zuta' };
-    // Faceted D-shaped yellow-beige bastion plinth (battered 8-sided prism)
+    const ZT = { tag: 'zuta', col: '#efca42', bleed: '#cf9c26', pat: PAT.blocks, ps: 0.55, pool: 0.8, orb: 'zuta' };
+    // Faceted D-shaped yellow bastion plinth (battered 8-sided prism; its colour is the word)
     A(new THREE.CylinderGeometry(13.8, 15.8, 11.5, 8), zx, zy - 5.75, zz, ZT, Math.PI / 8);
     // Low stone rim around the edge where people sit (opening on SW for Kovači entry)
     for (let i = 0; i < 8; i++) {
@@ -1417,10 +1499,10 @@ export function buildSarajevoWorld(scene) {
   });
   b.object(() => {
     const px = -44, pz = 66.5;
-    const BN = { tag: 'bundeva', col: '#df6c20', bleed: '#b54a10', hull: true, orb: 'bundeva' };
-    for (const [dx, dy, dz, r] of [[-0.95, 1.10, 0.1, 0.34], [-0.32, 1.14, -0.08, 0.38], [0.38, 1.12, 0.06, 0.36], [1.0, 1.08, -0.05, 0.32], [0.0, 1.56, 0.0, 0.30], [-1.9, 0.36, 0.3, 0.34]]) {
-      A(SPHERE, px + dx, TOWN_Y + dy, pz + dz, BN, 0, 0, 0, [r, r * 0.76, r]);
-      A(CYL, px + dx, TOWN_Y + dy + r * 0.78, pz + dz, { tag: 'bundeva', col: '#4e6330', solid: false }, 0, 0, 0.2, [0.04, 0.14, 0.04]);
+    const BN = { tag: 'bundeva', hull: true, orb: 'bundeva' };      // (the ribs make it a pumpkin and not a tomato)
+    for (const [dx, dy, dz, r] of [[-0.95, 1.10, 0.1, 0.34], [-0.32, 1.14, -0.08, 0.38], [0.38, 1.12, 0.06, 0.36], [1.0, 1.08, -0.05, 0.32], [0.0, 1.56, 0.0, 0.30], [-2.14, 0.36, 0.3, 0.34]]) {
+      A(PUMPKIN, px + dx, TOWN_Y + dy, pz + dz, BN, dx * 2, 0, dx * 0.1, [r * 1.16, r * 1.06, r * 1.16]);
+      A(TAPER, px + dx, TOWN_Y + dy + r * 0.72, pz + dz, { tag: 'bundeva', col: '#5f7a34', bleed: '#3f5520', solid: false, edge: 50, jitter: 0.006 }, 0, 0, 0.3, [0.055, 0.2, 0.055]);
     }
   });
 
@@ -1455,15 +1537,15 @@ export function buildSarajevoWorld(scene) {
   });
   // Merged copper beech, russet oak, and dark fir forest masses climbing Trebević (low-poly)
   // Sample exact height of the Trebević mountain domes + lower slope so every tree canopy sits proudly ON TOP of the hillside!
+  const mtnSurfaceY = (x, z) => {
+    let y = sarajevoGroundY(x, Math.min(z, 147));
+    for (const [mx, my, mz, rx, ry, rz] of TREBEVIC) {
+      const q = ((x - mx) / rx) ** 2 + ((z - mz) / rz) ** 2;
+      if (q < 0.98) y = Math.max(y, my + ry * Math.sqrt(Math.max(0, 1 - q)));
+    }
+    return y;
+  }, WOODS = [];
   b.object(() => {
-    const mtnSurfaceY = (x, z) => {
-      let y = sarajevoGroundY(x, Math.min(z, 147));
-      for (const [mx, my, mz, rx, ry, rz] of TREBEVIC) {
-        const q = ((x - mx) / rx) ** 2 + ((z - mz) / rz) ** 2;
-        if (q < 0.98) y = Math.max(y, my + ry * Math.sqrt(Math.max(0, 1 - q)));
-      }
-      return y;
-    };
     for (let i = 0; i < 34; i++) {
       const fx = -85 + (i % 9) * 23 + rr(-5, 5);
       const row = Math.floor(i / 9);
@@ -1473,8 +1555,9 @@ export function buildSarajevoWorld(scene) {
       const fc = isFir ? FIR_C : pick(BEECH_C);
       const r = rr(7.0, 11.5);
       if (Math.abs(fx - 20 - (fz - 78) * 0.25) < r + 3.5) continue;      // the aisle for the cable car
-      if (isFir) A(CONE8, fx, fy + r * 0.5, fz, { tag: 'suma', col: fc[0], bleed: fc[1], hull: true }, 0, 0, 0, [r * 0.62, r * 1.55, r * 0.62]);
-      else A(ICO, fx, fy + r * 0.4, fz, { tag: 'suma', col: fc[0], bleed: fc[1], hull: true }, 0, 0, 0, [r, r * 0.74, r]);
+      const s = fx < 14 ? r * 0.6 : r; if (fx < 14) WOODS.push([fx, fz, s]);      // (smaller on the western slope, where a whole forest grows between them, see the end of this file: beside its trees they were giants)
+      if (isFir) A(CONE8, fx, fy + s * (s < r ? 1.2 : 0.5), fz, { tag: 'suma', col: fc[0], bleed: fc[1], hull: true }, 0, 0, 0, s < r ? [s * 0.78, s * 2.6, s * 0.78] : [r * 0.62, r * 1.55, r * 0.62]);
+      else A(ICO, fx, fy + s * (s < r ? 1.1 : 0.4), fz, { tag: 'suma', col: fc[0], bleed: fc[1], hull: true }, 0, 0, 0, s < r ? [s, s * 1.05, s] : [r, r * 0.74, r]);
     }
   });
 
@@ -1621,14 +1704,14 @@ export function buildSarajevoWorld(scene) {
   orb('zedan', [-2.45, TOWN_Y + 1.5, 0.0], 1.6, ['zedan'], 'close', TOWN_Y + 2.4, { near: { p: [-2.8, TOWN_Y + 0.7, 0.0], r: 3.2 }, front: -1.1 });
 
   // Zone 2: The bazaar lanes (10)
-  orb('carsija', [18, TOWN_Y + 1.5, 17], 8, ['carsija'], 'combo', TOWN_Y + 0.2, {
+  orb('carsija', [18, TOWN_Y + 1.5, 17], 8, ['carsija'], 'wide', TOWN_Y + 0.2, {
     at: V(15.5, TOWN_Y + 2.1, 17.0), near: { p: [15.5, TOWN_Y + 0.2, 17.0], r: 4.0 },
     view: { from: [5, TOWN_Y + 10, 31.5], to: [15, TOWN_Y + 10.5, 33.5], look: [21, TOWN_Y + 1, 17] },
     wideView: { from: [46, TOWN_Y + 15, 22], to: [36, TOWN_Y + 21, 38], look: [20, TOWN_Y + 2.0, 17], lookTo: [17, TOWN_Y + 1.0, 20] },
   });
-  orb('kazandzija', [23.2, TOWN_Y + 1.0, 13.9], 1.8, ['kazandzija'], 'close', TOWN_Y + 2.0, {
+  orb('kazandzija', [23.2, TOWN_Y + 2.2, 13.9], 1.8, ['kazandzija'], 'close', TOWN_Y + 2.0, {
     at: V(25.4, TOWN_Y + 2.3, 15.4), near: { p: [25.4, TOWN_Y + 0.2, 15.4], r: 2.6 },
-    view: { from: [21.2, TOWN_Y + 2.2, 17.6], to: [24.8, TOWN_Y + 2.3, 17.4], look: [23.2, TOWN_Y + 1.0, 13.9] },
+    view: { from: [21, TOWN_Y + 2.4, 18.5], to: [24.8, TOWN_Y + 2.5, 18.3], look: [23.2, TOWN_Y + 1.0, 13.9] }, also: ['bakar'],      // (the tray under his hammer, and his wares)
   });
   orb('bakar', [23.2, TOWN_Y + 1.0, 13.7], 2.2, ['bakar'], 'combo', TOWN_Y + 1.4, {
     at: V(26.2, TOWN_Y + 2.1, 15.2), near: { p: [26.2, TOWN_Y + 0.2, 15.2], r: 3.5 },
@@ -1637,24 +1720,24 @@ export function buildSarajevoWorld(scene) {
   });
   orb('pekara', [-26, TOWN_Y + 2.0, 9.5], 3.5, ['pekara'], 'close', TOWN_Y + 4.8, {
     at: V(-26, TOWN_Y + 2.2, 6.2), near: { p: [-26, TOWN_Y + 0.2, 6.2], r: 3.6 },
-    view: { from: [-29.2, TOWN_Y + 2.8, 3.0], to: [-23.0, TOWN_Y + 3.0, 3.0], look: [-26, TOWN_Y + 2.0, 8.6] },
+    view: { from: [-30.2, TOWN_Y + 2.1, 2.6], to: [-29.2, TOWN_Y + 2.0, 2.0], look: [-26, TOWN_Y + 1.8, 8.2] }, also: ['somun'],
   });
   orb('somun', [-26, TOWN_Y + 0.9, 7.7], 1.5, ['somun'], 'close', TOWN_Y + 1.3, {
     requires: ['pekara'], near: { p: [-26, TOWN_Y + 0.2, 6.6], r: 3.4 },
     view: { from: [-27.8, TOWN_Y + 2.0, 5.2], to: [-24.4, TOWN_Y + 2.0, 5.2], look: [-26.0, TOWN_Y + 0.85, 7.7] },
   });
-  orb('nositi', [-23.5, TOWN_Y + 1.0, 6.2], 1.6, ['nositi'], 'close', TOWN_Y + 1.8, { requires: ['pekara'], near: { p: [-23.5, TOWN_Y + 0.2, 6.2], r: 3.4 }, view: { from: [-19.6, TOWN_Y + 2.4, 3.6], to: [-20.4, TOWN_Y + 2.2, 5.0], look: [-23.5, TOWN_Y + 1.0, 6.2] } });      // (from the side of the loaves in his arms)
+  orb('nositi', [-23.5, TOWN_Y + 1.0, 6.2], 1.6, ['nositi'], 'close', TOWN_Y + 1.8, { requires: ['pekara'], near: { p: [-23.5, TOWN_Y + 0.2, 6.2], r: 3.4 }, view: { from: [-19.6, TOWN_Y + 2.4, 3.6], to: [-20.4, TOWN_Y + 2.2, 5.0], look: [-23.5, TOWN_Y + 1.0, 6.2] }, also: ['somun'] });      // (from the side of the loaves in his arms)
   orb('burek', [23.5, TOWN_Y + 0.9, 29.5], 1.4, ['burek'], 'close', TOWN_Y + 1.5, {
     at: V(23.5, TOWN_Y + 2.1, 28.0), near: { p: [23.5, TOWN_Y + 0.2, 28.0], r: 3.4 },
     view: { from: [21.6, TOWN_Y + 2.1, 26.2], to: [25.2, TOWN_Y + 2.1, 26.2], look: [23.5, TOWN_Y + 0.9, 29.5] },
   });
   orb('cevapi', [16.0, TOWN_Y + 1.2, 29.5], 2.0, ['cevapi'], 'close', TOWN_Y + 1.8, {
     at: V(16.0, TOWN_Y + 2.1, 28.0), near: { p: [16.0, TOWN_Y + 0.2, 28.0], r: 3.5 },
-    view: { from: [13.5, TOWN_Y + 2.4, 25.5], to: [18.5, TOWN_Y + 2.4, 25.5], look: [16.0, TOWN_Y + 1.5, 29.5] },
+    view: { from: [15.3, TOWN_Y + 2.4, 27.3], to: [16.3, TOWN_Y + 2.45, 27.1], look: [16.45, TOWN_Y + 0.85, 29.55] }, also: ['rostilj'],
   });
   orb('slasticarna', [-26, TOWN_Y + 2.0, -2.0], 3.5, ['slasticarna'], 'close', TOWN_Y + 4.8, {
     at: V(-26, TOWN_Y + 2.2, 1.8), near: { p: [-26, TOWN_Y + 0.2, 1.8], r: 3.6 },
-    view: { from: [-29.2, TOWN_Y + 2.8, 4.8], to: [-23.0, TOWN_Y + 3.0, 4.8], look: [-26, TOWN_Y + 2.0, -1.2] },
+    view: { from: [-30.2, TOWN_Y + 2.1, 5.2], to: [-29.2, TOWN_Y + 2.0, 5.8], look: [-26, TOWN_Y + 1.8, -0.6] }, also: ['baklava'],
   });
   orb('baklava', [-26, TOWN_Y + 0.9, -0.15], 1.4, ['baklava'], 'close', TOWN_Y + 1.4, {
     requires: ['slasticarna'], at: V(-26, TOWN_Y + 2.1, 1.2), near: { p: [-26, TOWN_Y + 0.2, 1.2], r: 3.4 },
@@ -1669,7 +1752,7 @@ export function buildSarajevoWorld(scene) {
   });
   orb('kahvana', [-44, TOWN_Y + 1.2, -7.2], 4.2, ['kahvana'], 'close', TOWN_Y + 2.2, {
     at: V(-44, TOWN_Y + 2.2, -7.2), near: { p: [-44, TOWN_Y + 0.2, -7.2], r: 3.6 },
-    view: { from: [-49.5, TOWN_Y + 3.6, -2.2], to: [-38.5, TOWN_Y + 3.6, -2.2], look: [-44, TOWN_Y + 1.2, -7.2] },
+    view: { from: [-50.4, TOWN_Y + 3.4, -2.1], to: [-50.5, TOWN_Y + 3.1, -2.8], look: [-45.4, TOWN_Y + 1.1, -6.4] }, also: ['dzezva', 'kahva', 'razgovarati', 'konobar'],      // (a coffee house is its coffee, and who sits over it)
   });
   orb('konobar', [-45.5, TOWN_Y + 1.1, -4.2], 1.6, ['konobar'], 'close', TOWN_Y + 2.1, { at: V(-46.5, TOWN_Y + 2.4, -3.3), near: { p: [-46.5, TOWN_Y + 0.2, -3.3], r: 3.2 } });
   orb('dzezva', [-43.9, TOWN_Y + 0.82, -6.2], 1.2, ['dzezva'], 'close', TOWN_Y + 1.2, {
@@ -1717,7 +1800,7 @@ export function buildSarajevoWorld(scene) {
   });
   orb('vijecnica', [58, TOWN_Y + 8.0, 20], 14.0, ['vijecnica'], 'combo', TOWN_Y + 16.5, {
     at: V(58, TOWN_Y + 2.4, 31.8), near: { p: [58, TOWN_Y + 0.4, 31.8], r: 5.5 },
-    view: { from: [58, TOWN_Y + 12, 52], to: [72, TOWN_Y + 13, 46], look: [58, TOWN_Y + 7.5, 20] },
+    view: { from: [82, TOWN_Y + 13.5, 78], to: [79, TOWN_Y + 13, 79], look: [58, TOWN_Y + 7.5, 20] },      // (from over the river, between two poplars: the whole of it, with its porch and its dome)
     wideView: { from: [82, TOWN_Y + 24, 52], to: [50, TOWN_Y + 23, 57], look: [58, TOWN_Y + 7, 20], lookTo: [58, TOWN_Y + 7, 20] },      // (further west the poplar of the quay stands before it)
   });
   orb('inat', [76, TOWN_Y + 3.5, 70], 6.5, ['inat'], 'close', TOWN_Y + 8.2, {
@@ -1726,7 +1809,7 @@ export function buildSarajevoWorld(scene) {
   });
   orb('kesteni', [39.0, TOWN_Y + 1.15, 32.5], 1.5, ['kesteni'], 'close', TOWN_Y + 1.5, { at: V(39.5, TOWN_Y + 1.5 + S.orb.hoverHeight, 32.22), near: { p: [39.0, TOWN_Y + 0.3, 33.4], r: 3.4 }, front: 0 });
   orb('prodavac', [39.0, TOWN_Y + 1.1, 31.6], 1.6, ['prodavac'], 'close', TOWN_Y + 2.1, { requires: ['kesteni'], near: { p: [39.0, TOWN_Y + 0.3, 33.0], r: 3.6 } });
-  orb('kupovati', [39.0, TOWN_Y + 0.9, 33.6], 1.6, ['kupovati'], 'close', TOWN_Y + 1.9, { requires: ['kesteni'], near: { p: [39.0, TOWN_Y + 0.3, 34.0], r: 3.4 }, front: 0.7 });
+  orb('kupovati', [39.0, TOWN_Y + 0.9, 33.6], 1.6, ['kupovati'], 'close', TOWN_Y + 1.9, { requires: ['kesteni'], near: { p: [39.0, TOWN_Y + 0.3, 34.0], r: 3.4 }, view: { from: [45.6, TOWN_Y + 2.8, 33.2], to: [45.4, TOWN_Y + 2.7, 33.7], look: [39.1, TOWN_Y + 1.05, 32.6] }, also: ['prodavac'] });      // (nobody buys without a seller: the two of them over the stand)
   orb('tramvaj', [12, TOWN_Y + 1.8, TRAM_Z], 8.0, ['tramvaj'], 'close', TOWN_Y + 3.4, {
     at: V(12, TOWN_Y + 5.4, 35.5), near: { p: [12, TOWN_Y + 3.4, 35.5], r: 6.5 },
     view: { from: [8, TOWN_Y + 6.5, 52], to: [0, TOWN_Y + 6.5, 52], look: [11.5, TOWN_Y + 1.9, 35.5] },      // (the poplar of the quay beside its nose, not before it)
@@ -1739,7 +1822,7 @@ export function buildSarajevoWorld(scene) {
     at: V(27.5, 2.2, 51.0), swim: { p: [27.5, 0, 51.0], r: 6.0 },
     view: { from: [23.5, 3.2, 55.5], to: [31.5, 3.2, 55.5], look: [27.5, 0.25, 51.0] },
   });
-  orb('setati', [-34.0, TOWN_Y + 1.1, 32.85], 2.0, ['setati'], 'close', TOWN_Y + 2.1, { near: { p: [-34.0, TOWN_Y + 0.2, 32.85], r: 3.6 }, front: 0.4 });
+  orb('setati', [-34.0, TOWN_Y + 1.1, 32.85], 2.0, ['setati'], 'close', TOWN_Y + 2.1, { near: { p: [-34.0, TOWN_Y + 0.2, 32.85], r: 3.6 }, front: 0.4, also: ['kaput', 'sal'] });
   orb('kaput', [-34.0, TOWN_Y + 1.0, 33.4], 1.4, ['kaput'], 'close', TOWN_Y + 2.1, { requires: ['setati'], near: { p: [-34.0, TOWN_Y + 0.2, 33.6], r: 3.4 }, front: 0.3 });
   orb('sal', [-34.0, TOWN_Y + 1.55, 32.3], 1.2, ['sal'], 'combo', TOWN_Y + 2.1, {
     requires: ['setati'], near: { p: [-34.0, TOWN_Y + 0.2, 32.1], r: 3.4 },
@@ -1748,23 +1831,23 @@ export function buildSarajevoWorld(scene) {
   });
 
   // Zone 6: Back street, Ferhadija & west end (10)
-  orb('sine', [-50, TOWN_Y + 0.15, TRAM_Z], 10, ['sine'], 'combo', TOWN_Y + 0.2, {
+  orb('sine', [-50, TOWN_Y + 0.15, TRAM_Z], 10, ['sine'], 'wide', TOWN_Y + 0.2, {
     at: V(-50, TOWN_Y + 2.1, TRAM_Z), near: { p: [-50, TOWN_Y + 0.2, TRAM_Z], r: 4.5 },
     view: { from: [-42, TOWN_Y + 1.6, TRAM_Z + 2.6], to: [-46, TOWN_Y + 1.6, TRAM_Z + 2.8], look: [-54, TOWN_Y + 0.1, TRAM_Z] },
     wideView: { from: [-10, TOWN_Y + 11, 30], to: [-70, TOWN_Y + 12, 30], look: [-40, TOWN_Y + 0.3, TRAM_Z], lookTo: [-90, TOWN_Y + 0.3, TRAM_Z] },
   });
   orb('kisobran', [5.6, TOWN_Y + 0.9, -12.4], 1.4, ['kisobran'], 'close', TOWN_Y + 1.8, { near: { p: [5.8, TOWN_Y + 0.2, -12.6], r: 3.2 }, front: 0.4 });
-  orb('crkva', [-46, TOWN_Y + 4.5, -24.5], 9.0, ['crkva'], 'close', TOWN_Y + 0.2, {
+  orb('crkva', [-53.8, TOWN_Y + 15, -23.3], 9.0, ['crkva'], 'wide', TOWN_Y + 0.2, {
     at: V(-46, TOWN_Y + 2.4, -16.5), near: { p: [-46, TOWN_Y + 0.2, -16.5], r: 4.5 },
-    view: { from: [-27.6, TOWN_Y + 9.6, -13.9], to: [-30.6, TOWN_Y + 6.6, -14.4], look: [-47.6, TOWN_Y + 6.9, -23.5] },
+    wideView: { from: [-90, TOWN_Y + 19, 8], to: [-87, TOWN_Y + 18.5, 10], look: [-49, TOWN_Y + 8, -23.6] },      // (its door and windows, and up to the cross on its tower)
   });
   orb('sinagoga', [-82, TOWN_Y + 4.5, -6.0], 7.0, ['sinagoga'], 'close', TOWN_Y + 0.2, {
     at: V(-82, TOWN_Y + 2.4, -14.8), near: { p: [-82, TOWN_Y + 0.2, -14.8], r: 4.5 },
     view: { from: [-71, TOWN_Y + 8.5, -26], to: [-79, TOWN_Y + 8, -27], look: [-82, TOWN_Y + 4.2, -10.0] },
   });
-  orb('katedrala', [-104, TOWN_Y + 8.0, -3.0], 11.0, ['katedrala'], 'close', TOWN_Y + 0.2, {
-    at: V(-104, TOWN_Y + 2.5, 4.5), near: { p: [-104, TOWN_Y + 0.2, 4.5], r: 4.5 },
-    view: { from: [-99, TOWN_Y + 9.5, 29.0], to: [-108, TOWN_Y + 10.5, 30.0], look: [-104, TOWN_Y + 9, -2.0] },
+  orb('katedrala', [-104, TOWN_Y + 18.0, 0], 11.0, ['katedrala'], 'wide', TOWN_Y + 0.2, {
+    at: V(-104, TOWN_Y + 2.5, 4.5), near: { p: [-104, TOWN_Y + 0.2, 4.5], r: 4.5 }, also: ['dva'],
+    wideView: { from: [-99, TOWN_Y + 12, 82], to: [-105, TOWN_Y + 13, 84], look: [-104, TOWN_Y + 14, 0] },      // (whole, with its two towers)
   });
   orb('dva', [-104, TOWN_Y + 17.5, 0.2], 9.5, ['dva'], 'close', TOWN_Y + 0.2, {
     requires: ['katedrala'], at: V(-104, TOWN_Y + 2.5, 6.8), near: { p: [-104, TOWN_Y + 0.2, 6.8], r: 4.5 },
@@ -1773,7 +1856,7 @@ export function buildSarajevoWorld(scene) {
   orb('sah', [-103.5, TOWN_Y + 0.6, 17.5], 3.8, ['sah'], 'close', TOWN_Y + 0.4, { near: { p: [-103.5, TOWN_Y + 0.2, 17.5], r: 4.5 }, front: 0.4 });
   orb('igrati', [-103.5, TOWN_Y + 1.1, 17.5], 3.8, ['igrati'], 'close', TOWN_Y + 2.0, {
     requires: ['sah'], at: V(-101.8, TOWN_Y + 2.3, 21.0), near: { p: [-101.8, TOWN_Y + 0.2, 21.0], r: 4.0 },
-    view: { from: [-96.8, TOWN_Y + 4.4, 24.5], to: [-109.5, TOWN_Y + 4.4, 23.5], look: [-103.5, TOWN_Y + 1.0, 17.5] },
+    view: { from: [-95.0, TOWN_Y + 4.4, 25.8], to: [-96.2, TOWN_Y + 4.2, 26.6], look: [-103.2, TOWN_Y + 0.7, 17.5] },      // (both players and the board between them)
   });
   orb('djed', [-96.55, TOWN_Y + 1.0, 17.5], 1.6, ['djed'], 'close', TOWN_Y + 1.9, { near: { p: [-97.4, TOWN_Y + 0.2, 17.5], r: 3.4 }, front: -Math.PI / 2 });
   orb('novine', [-96.9, TOWN_Y + 0.98, 17.7], 1.2, ['novine'], 'close', TOWN_Y + 1.8, {
@@ -1782,7 +1865,7 @@ export function buildSarajevoWorld(scene) {
   });
 
   // Zone 7: The mahala hill (19)
-  orb('brdo', [10, 14.5, -50], 18, ['brdo'], 'combo', 14.5, {
+  orb('brdo', [10, 14.5, -50], 18, ['brdo'], 'wide', 14.5, {
     at: V(-2, 16.5, -45), near: { p: [-2, 14.5, -45], r: 4.5 },
     wideView: { from: [20, 26, 42], to: [10, 38, 12], look: [14, 14, -42], lookTo: [36, 22, -62] },
   });
@@ -1790,13 +1873,13 @@ export function buildSarajevoWorld(scene) {
     at: V(26, 10.6, -24), near: { p: [26, 8.6, -24], r: 4.0 },
     wideView: { from: [36, 18, -10], to: [14, 19, -2], look: [24, 8.6, -24], lookTo: [4, TOWN_Y + 0.5, -4] },
   });
-  orb('mahala', [8, 15.0, -56], 16, ['mahala'], 'combo', 14.5, {
+  orb('mahala', [8, 15.0, -56], 16, ['mahala'], 'wide', 14.5, {
     at: V(18, 16.5, -47), near: { p: [18, 14.6, -47], r: 4.5 },
     wideView: { from: [12, 22, 10], to: [30, 34, -14], look: [10, 14, -46], lookTo: [18, 21, -76] },
   });
   orb('strma', [50, 17.0, -30], 9.0, ['strma'], 'close', 17.5, {
     at: V(48, 18.5, -29), near: { p: [48, 16.0, -29], r: 4.5 },
-    view: { from: [74, 34.5, -46], to: [64, 31.0, -39], look: [36, 10.0, -20] },
+    view: { from: [26, 7.4, -3.5], to: [27.5, 7.2, -4.5], look: [47, 15.5, -27] },      // (from its foot: only from below does a street climb)
   });
   orb('lipa', [19.5, 8.5 + 4.8, -28], 4.2, ['lipa'], 'close', 8.5 + 7.5, {
     at: V(19.5, 8.5 + 2.4, -24.0), near: { p: [19.5, 8.6, -24.0], r: 4.2 },
@@ -1804,15 +1887,17 @@ export function buildSarajevoWorld(scene) {
   });
   orb('avlija', [6, 8.5 + 1.2, -30], 5.5, ['avlija'], 'combo', 8.5 + 2.2, {
     at: V(6, 8.5 + 2.2, -28.0), near: { p: [6, 8.6, -28.0], r: 4.2 },
+    view: { from: [13.5, 17, -20.5], to: [11.5, 17.5, -19.5], look: [6, 8.9, -30.3] },      // (over its wall, down onto the pebbles)
     wideView: { from: [6, 22, -16], to: [2, 38, -18], look: [6, 9.5, -30], lookTo: [4, 12, -44] },      // (up over the first yard until the three of the next street are seen)
   });
   orb('kapija', [6, 8.5 + 1.2, -26.2], 2.0, ['kapija'], 'close', 8.5 + 2.4, {
     requires: ['avlija'], at: V(6, 8.5 + 2.2, -25.0), near: { p: [6, 8.6, -25.0], r: 3.6 }, front: 0,
   });
   orb('paprike', [4.5, 8.5 + 1.0, -30.5], 1.6, ['paprike'], 'close', 8.5 + 1.5, { at: V(5.75, 8.5 + 2.2, -30.4), near: { p: [4.5, 8.6, -30.5], r: 3.4 }, front: 0.4 });
-  orb('peci', [4.5, 8.5 + 1.1, -29.5], 1.6, ['peci'], 'close', 8.5 + 2.1, { requires: ['paprike'], near: { p: [4.5, 8.6, -29.0], r: 3.4 }, view: { from: [3.93, 10.5, -33.45], to: [2.49, 10.5, -32.92], look: [4.5, 9.81, -29.65] } });      // (from in front of her)
-  orb('dunja', [-10.5, 14.5 + 2.6, -52.5], 2.8, ['dunja'], 'close', 14.5 + 4.0, {
-    at: V(-10.5, 14.5 + 2.3, -49.5), near: { p: [-10.5, 14.6, -49.5], r: 3.8 }, front: 0.3,
+  orb('peci', [4.6, 8.5 + 1.8, -29.4], 1.6, ['peci'], 'close', 8.5 + 2.1, { requires: ['paprike'], near: { p: [4.5, 8.6, -29.0], r: 3.4 }, view: { from: [10.2, 10.95, -32.9], to: [10.0, 10.85, -33.3], look: [4.6, 9.35, -29.95] }, also: ['sporet'] });      // (into the fire of her stove)
+  orb('dunja', [-13.65, 14.5 + 3.55, -55.8], 1.4, ['dunja'], 'close', 14.5 + 4.0, {
+    at: V(-10.5, 14.5 + 2.3, -49.5), near: { p: [-10.5, 14.6, -49.5], r: 3.8 },
+    view: { from: [-12.7, 18.5, -53.3], to: [-13.3, 18.4, -53.1], look: [-13.65, 18.15, -55.8] },      // (the word is the fruit, not the tree: those on the windowsill behind it)
   });
   orb('grozdje', [10, 14.5 + 2.35, -51.4], 2.4, ['grozdje'], 'close', 14.5 + 2.9, {
     at: V(11.3, 14.5 + 2.1, -49.9), near: { p: [10, 14.6, -51], r: 3.8 },
@@ -1820,7 +1905,7 @@ export function buildSarajevoWorld(scene) {
   });
   orb('orah', [29.5, 14.5 + 3.8, -52.5], 3.8, ['orah'], 'close', 14.5 + 6.5, {
     at: V(28.2, 14.5 + 2.3, -49.7), near: { p: [29.5, 14.6, -49.5], r: 4.0 },
-    view: { from: [26.0, 14.5 + 3.4, -42.6], to: [31.5, 14.5 + 3.6, -42.0], look: [30.0, 14.5 + 3.2, -52.0] },
+    view: { from: [26.9, 17.9, -44.9], to: [27.9, 17.9, -44.7], look: [28.3, 16.95, -50.5] },      // (over the wall where its nuts are drying)
   });
   orb('vjeverica', [31.75, 14.5 + 2.8, -50.6], 1.2, ['vjeverica'], 'close', 14.5 + 3.4, {
     requires: ['orah'], at: V(33.35, 14.5 + 4.6, -49.23), near: { p: [33.2, 14.5 + 2.6, -49.36], r: 3.6 },
@@ -1843,7 +1928,7 @@ export function buildSarajevoWorld(scene) {
   orb('mace', [16.2, 21.0 + 0.35, -72.8], 1.2, ['mace'], 'close', 21.0 + 0.6, { at: V(15.1, 23.1, -73.2), near: { p: [16.2, 21.1, -72.8], r: 3.2 }, front: 0.5 });
 
   // Zone 8: Žuta tabija & Vratnik wall (5)
-  orb('bedem', [75, 30.0, -78], 12.0, ['bedem'], 'combo', 31.8, {
+  orb('bedem', [75, 30.0, -78], 12.0, ['bedem'], 'wide', 31.8, {
     at: V(76, 33.4, -76), near: { p: [76, 31.6, -76], r: 5.5 },
     wideView: { from: [54, 42, -62], to: [48, 40, -96], look: [78, 30, -72], lookTo: [68, 29, -90] },
   });
@@ -1856,25 +1941,34 @@ export function buildSarajevoWorld(scene) {
   // Stage 2 (LAST WORD): 'zuta' on Žuta tabija
   orb('zuta', [88, 30.0, -54], 14.0, ['zuta'], 'combo', 30.5, {
     stage: 2, at: V(84, 32.4, -54), near: { p: [84, 30.1, -54], r: 6.5 },
-    view: { from: [64, 34.0, -34], to: [68, 36.0, -68], look: [88, 29.0, -54] },
+    view: { from: [71, 33, -32], to: [69, 33.5, -35], look: [82, 28.8, -47] },      // (along its wall)
     wideView: { from: [110, 46, -66], to: [116, 47, -50], look: [84, 29, -52], lookTo: [80, 26, -50] },
   });
 
   // Zone 9: South bank & Trebević (4)
-  orb('bundeva', [-44, TOWN_Y + 1.1, 66.5], 2.0, ['bundeva'], 'close', TOWN_Y + 1.8, { near: { p: [-44, TOWN_Y + 0.2, 65.2], r: 3.6 }, front: Math.PI });
-  orb('zicara', [20, TOWN_Y + 4.0, 78], 8.0, ['zicara'], 'combo', TOWN_Y + 6.0, {
+  orb('bundeva', [-44, TOWN_Y + 1.1, 66.5], 2.0, ['bundeva'], 'close', TOWN_Y + 1.8, { near: { p: [-44, TOWN_Y + 0.2, 65.2], r: 3.6 }, view: { from: [-46.6, TOWN_Y + 2.9, 61.4], to: [-45.4, TOWN_Y + 2.7, 61.3], look: [-44.2, TOWN_Y + 1.2, 66.5] } });
+  orb('zicara', [20, TOWN_Y + 4.0, 78], 8.0, ['zicara'], 'wide', TOWN_Y + 6.0, {
     at: V(20, TOWN_Y + 7.5, 78), near: { p: [20, TOWN_Y + 5.6, 78], r: 5.5 },
     wideView: { from: [-26, 30, 46], to: [-10, 23, 50], look: [21, 17, 92], lookTo: [27, 21, 106] },
   });
-  orb('suma', [8, TOWN_Y + 4.5, 84], 5.5, ['suma'], 'combo', TOWN_Y + 6.8, {
-    at: V(8, TOWN_Y + 2.4, 79.5), near: { p: [8, TOWN_Y + 0.2, 79.5], r: 4.5 },
-    view: { from: [11.5, TOWN_Y + 7.2, 72], to: [16, TOWN_Y + 7.6, 72], look: [8, TOWN_Y + 4.5, 85] },      // (past the roof that stood in front)
-    second: { view: { from: [-16, 20, 38], to: [22, 26, 32], look: [20, 25, 130], lookTo: [28, 26, 130] } },
+  orb('suma', [8, TOWN_Y + 4.5, 84], 5.5, ['suma'], 'wide', TOWN_Y + 6.8, {
+    at: V(8, TOWN_Y + 2.4, 79.5), near: { p: [8, TOWN_Y + 0.2, 79.5], r: 4.5 }, also: ['planina'],
+    wideView: { from: [-34, 37, 44], to: [-30, 38, 46], look: [-56, 38, 126] },      // (the wooded slope itself, from its foot up to the ridge against the sky: four trees by the station were only trees)
   });
-  orb('planina', [25, 42, 155], 38, ['planina'], 'combo', 42, {
+  orb('planina', [35, 82, 215], 38, ['planina'], 'wide', 42, {
     sky: false, at: V(-6, TOWN_Y + 2.4, 72), near: { p: [-6, TOWN_Y + 0.2, 72], r: 4.5 },
-    view: { from: [-6, 16, 56], to: [8, 22, 60], look: [25, 36, 155] },
-    wideView: { from: [80, 56, -40], to: [-60, 54, -20], look: [20, 34, 155], lookTo: [-40, 28, 170] },
+    wideView: { from: [40, 34, -64], to: [10, 34, -64], look: [32, 80, 200] }, also: ['suma'],      // (from over the roofs of the town, up to its summits)
+  });
+
+  // The forest itself ('suma'): between those few old crowns the whole western slope is full of trees, crown by crown up to the ridge, beeches in all their autumn colours and dark firs
+  b.object(() => {
+    const Q = rng(1878), TONES = [...BEECH_C, ['#e0a236', '#b0741f'], ['#c8502a', '#8f3218'], ['#d9782c', '#a34f1a'], ['#a8662c', '#74441c']];
+    for (let z = 92, row = 0; z < 190; z += 5 + row * 0.22, row++) for (let x = -124 + (row % 2) * 3.4; x < 14; x += 6.5 + row * 0.2) {
+      const tx = x + (Q() - 0.5) * 4, tz = z + (Q() - 0.5) * 3.4, r = (2.9 + row * 0.16) * (0.82 + 0.42 * Q()), fir = Q() < 0.32, tone = TONES[Math.floor(Q() * TONES.length)], turn = Q() * 6, tall = 1 + 0.35 * Q(), y = mtnSurfaceY(tx, tz);
+      if (Math.abs(tx - 20 - (tz - 78) * 0.25) < r + 4.5 || (tx > -6 && tz < 100) || WOODS.some(([a, c, R]) => Math.hypot(a - tx, c - tz) < R + r * 0.3)) continue;      // (not in the aisle of the cable car, not over the beeches at its foot, not inside one of the old crowns)
+      if (fir) A(CONE8, tx, y + r * 1.5, tz, { tag: 'suma', col: FIR_C[0], bleed: FIR_C[1], hull: true }, turn, 0, 0, [r * 0.86, r * 3.2, r * 0.86]);
+      else { A(ICO, tx, y + r * (0.7 + tall * 0.75), tz, { tag: 'suma', col: tone[0], bleed: tone[1], hull: true }, turn, 0, 0, [r, r * tall, r]); if (row < 5) A(TAPER, tx, y + r * 0.3, tz, { tag: 'suma', col: '#5c402a', bleed: '#3f2a1a', solid: false, edge: 50 }, 0, 0, 0, [0.4, r * 1.3, 0.4]); }
+    }
   });
 
   // Set paint source for every orb tag & sky/sun before b.finish(scene)

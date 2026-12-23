@@ -68,10 +68,10 @@ const countWords = {
 };
 
 // public/early.js goes out as it is, with no number in its name as the other files have. A browser that still keeps the one of the
-// last version must not run it in a new page, so the page asks for it with a number after all. (`main` has no such file: nothing to do there.)
-const EARLY = path.resolve(__dirname, 'public/early.js'), stampEarly = {
+// last version must not run it in a new page, so the page asks for it with a number after all. (The page on `main` asks for no such file: nothing to do there.)
+const stampEarly = {
   name: 'stamp-early', apply: 'build',
-  transformIndexHtml: { order: 'post', handler: (html) => (fs.existsSync(EARLY) ? html.replace('./early.js"', './early.js?v=' + createHash('sha256').update(fs.readFileSync(EARLY)).digest('hex').slice(0, 8) + '"') : html) },
+  transformIndexHtml: { order: 'post', handler: (html) => html.replace('./early.js"', () => './early.js?v=' + createHash('sha256').update(fs.readFileSync(path.resolve(__dirname, 'public/early.js'))).digest('hex').slice(0, 8) + '"') },
 };
 
 // base './': the built game uses relative paths, so it runs from any folder (itch.io serves it from a sub-folder)

@@ -1,4 +1,4 @@
-// Shared building pieces for the newer towns (Konjic, Brčko, Visoko, Stolac, Trebević, Bijambare, Peručica):
+// Shared building pieces for the newer towns (Konjic, Brčko, Visoko, Stolac, Trebević, Bijambare, Perućica):
 // the builder helpers, sky and clouds, roofs and arches, houses and trees, orbs, and the world object main.js expects.
 // A town file only says what is where. (Mostar and the earlier towns have their own copies of these helpers.)
 import * as THREE from 'three';

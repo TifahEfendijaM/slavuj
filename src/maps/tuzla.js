@@ -1,6 +1,6 @@
 // Tuzla (summer / City of Salt & Pannonian Lakes): map module, 26 s golden finale, moving salt train, salt sparkles & Tuzla sounds.
 import { Vector3 } from 'three';
-import { buildTuzlaWorld, CITY_Y, LAKE_Y } from './tuzla-world.js';
+import { buildTuzlaWorld, dress, CITY_Y, LAKE_Y } from './tuzla-world.js';
 import { WORDS, ORDER, CULTURE } from './tuzla-words.js';
 import { createTuzlaSparkles } from '../tuzla-sparkles.js';
 import art from '../../assets/journal-tuzla.webp';
@@ -31,6 +31,7 @@ function wakeCity(ctx) {
 function updateCity(dt, time, life, ctx) {
   const { world, audio, running, nearGain } = ctx;
   const alive = life > 0.5;
+  if (!world.dressed && ctx.people) { world.dressed = true; dress(ctx.people.list); }      // (the raincoat's hood and buttons)
   world.movers.length = 0;
 
   // Tuzla salt-mine train gliding smoothly along the steel railway track once awake
@@ -42,6 +43,14 @@ function updateCity(dt, time, life, ctx) {
     tr.g.position.set(tr.home.x, tr.home.y, nz);
     world.movers.push({ x: tr.home.x, y: CITY_Y + 1.6, z: nz, fx: 0, fz: dirZ, r: 2.2, h: 3.4, v: 3.2 });
   }
+
+  // The fireflies float to and fro, and their light swells and fades
+  if (alive) world.fireflies.forEach((f, i) => {
+    const t = time + i * 1.7;
+    f.g.position.set(f.x + Math.sin(t * 0.9) * 0.16, f.y + Math.sin(t * 1.6 + i) * 0.12, f.z + Math.cos(t * 0.7) * 0.16);
+    f.g.rotation.y = f.ry + Math.sin(t * 0.8) * 0.35;
+    f.glow.scale.setScalar(0.75 + 0.3 * Math.sin(t * 2.1));
+  });
 
   // Local Tuzla ambient sounds once awake & running
   if (alive && running) {

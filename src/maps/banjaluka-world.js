@@ -75,6 +75,19 @@ const ROLL = (() => {
 })();
 const FOAM = (() => { const s = new THREE.Shape(); s.moveTo(-1, 0); s.quadraticCurveTo(-0.55, 0.62, 0.1, 0.36); s.quadraticCurveTo(0.6, 0.2, 1, -0.1); s.quadraticCurveTo(0.2, -0.02, -0.1, -0.22); s.quadraticCurveTo(-0.6, -0.5, -1, 0); return new THREE.ShapeGeometry(s, 4).rotateX(-Math.PI / 2); })();
 
+// a round arch: the wall over an opening of 2.35 with its spring line at y 0, and the band round it; a mask of the theatre, and the crescent that is its mouth or its eye (turned over: a sad mouth, a laughing eye)
+const VAULT = (() => { const s = new THREE.Shape(); s.moveTo(-1.2, 0); s.lineTo(-1.2, 1.36); s.lineTo(1.2, 1.36); s.lineTo(1.2, 0); s.absarc(0, 0, 1.175, 0, Math.PI, false); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -0.5); })();
+const BOW = (() => { const s = new THREE.Shape(); s.absarc(0, 0, 1.33, 0, Math.PI, false); s.absarc(0, 0, 1.16, Math.PI, 0, true); return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false, curveSegments: 14 }).translate(0, 0, -0.5); })();
+const MASK = (() => { const s = new THREE.Shape(); s.moveTo(-0.5, 0.5); s.quadraticCurveTo(0, 0.38, 0.5, 0.5); s.bezierCurveTo(0.56, -0.1, 0.36, -0.62, 0, -0.66); s.bezierCurveTo(-0.36, -0.62, -0.56, -0.1, -0.5, 0.5); return new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false, curveSegments: 7 }); })();
+const GRIN = (() => { const s = new THREE.Shape(); s.moveTo(-1, 0.3); s.quadraticCurveTo(0, -1.2, 1, 0.3); s.quadraticCurveTo(0, -0.25, -1, 0.3); return new THREE.ShapeGeometry(s, 6); })();
+// a blossom with five petals, lying on its back; a chair of the cafe, a cup on its saucer, two notes of a song
+const PETALS = new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 25 }, (_, i) => { const a = (Math.floor(i / 5) * 72 + [-27, -10, 10, 27, 36][i % 5]) * Math.PI / 180, r = [0.78, 1, 1, 0.78, 0.4][i % 5]; return new THREE.Vector2(Math.sin(a) * r, Math.cos(a) * r); }))).rotateX(-Math.PI / 2);
+const boxes = (l) => mergeGeometries(l.map(([w, h, d, x, y, z]) => new THREE.BoxGeometry(w, h, d).translate(x, y, z)));
+const CHAIR = boxes([[0.46, 0.06, 0.46, 0, 0.46, 0], [0.46, 0.42, 0.05, 0, 0.74, -0.21], ...[-1, 1].flatMap((i) => [-1, 1].map((k) => [0.05, 0.44, 0.05, i * 0.2, 0.22, k * 0.2]))]);
+const CUP = mergeGeometries([new THREE.CylinderGeometry(0.13, 0.1, 0.02, 12).translate(0, 0.01, 0), new THREE.CylinderGeometry(0.075, 0.052, 0.1, 10).translate(0, 0.07, 0), new THREE.TorusGeometry(0.032, 0.011, 5, 8).translate(0.088, 0.075, 0)]);
+const note = (x) => [new THREE.SphereGeometry(1, 8, 6).scale(0.08, 0.058, 0.035).rotateZ(0.4).translate(x, 0, 0), new THREE.BoxGeometry(0.026, 0.3, 0.026).translate(x + 0.066, 0.16, 0)];
+const NOTES = [mergeGeometries([...note(0), new THREE.BoxGeometry(0.13, 0.05, 0.026).rotateZ(-0.7).translate(0.11, 0.26, 0)]), mergeGeometries([...note(-0.12), ...note(0.12), new THREE.BoxGeometry(0.266, 0.07, 0.026).translate(0.066, 0.3, 0)])];
+
 export function buildBanjaLukaWorld(scene) {
   // Lush green late-spring palette & warm golden afternoon finale light
   shared.uWaterDir.value.set(1.0, 0.0);
@@ -93,7 +106,7 @@ export function buildBanjaLukaWorld(scene) {
   const CONE = new THREE.ConeGeometry(1, 1, 8), CANDLE = new THREE.ConeGeometry(1, 1, 5);
   const SPH = new THREE.SphereGeometry(1, 9, 7), SPH_S = new THREE.SphereGeometry(1, 8, 6), MOUND = new THREE.SphereGeometry(1, 6, 4);      // (small things need fewer faces)
   const ICO = new THREE.IcosahedronGeometry(1, 1);
-  const TORUS = new THREE.TorusGeometry(1, 0.25, 6, 13), BLOOM = new THREE.ConeGeometry(1, 1, 5).rotateX(Math.PI);
+  const TORUS = new THREE.TorusGeometry(1, 0.25, 6, 13);
   const DOME = new THREE.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2);      // (the upper half of a ball: it sits on its drum)
 
   // (whatever is drawn with an outline is solid, as a wall; `solid: true` can be landed on; flat paint on a wall, without an outline, is not)
@@ -452,11 +465,11 @@ export function buildBanjaLukaWorld(scene) {
       for (const z of [-4, 0]) pane(-12.05, y, z, -Math.PI / 2);
     }
     box('dvor', '#6a4a30', dx, dy + 1.7, dz + 6.28, 1.9, 3.4, 0.18, { bleed: '#452e1c', solid: false });
-    // Rounded stone arcade ('arkada') connecting west wing
+    // Stone arcade ('arkada') on the palace's west side: posts and the beam on them, up to the palace's wall (its round arches: 9b)
     for (let i = 0; i < 4; i++) {
-      const ax = dx - 14.5 - i * 3.0;
+      const ax = dx - 14.5 - i * 3.0, [bx, bw] = [[0.75, 2.5], [-2, 3], [-5, 3], [-8.2, 3.4]][i];
       box('arkada', '#f2e6c8', ax, dy + 2.6, dz + 4.2, 0.65, 5.2, 1.4, { bleed: '#cec09e' });
-      box('arkada', '#f2e6c8', ax - 1.5, dy + 4.8, dz + 4.2, 3.0, 0.9, 1.4, { bleed: '#cec09e', wall: false, orb: 'arkada' });
+      box('arkada', '#f2e6c8', bx, dy + 4.8, dz + 4.2, bw, 0.9, 1.4, { bleed: '#cec09e', wall: false, orb: 'arkada' });
     }
     // Christ the Saviour, the great church of the town (props), at (34, dy, -26): stone striped in two tones, a cross of gables, arched windows, the bell tower
     // at its corner; its golden domes on their drums are the word ('zlatna')
@@ -559,9 +572,9 @@ export function buildBanjaLukaWorld(scene) {
     box('cvjecara', '#f4c8cc', -17, py + 3.8, pz, 9.4, 7.6, 8.2, { bleed: '#d4a6aa' });
     add(gableRoof(10.0, 8.8, 2.1), 'cvjecara', '#b85436', mat4(-17, py + 7.6, pz), { bleed: '#883a22', solid: true, orb: 'cvjecara' });
     for (const [dx, col] of [[-2.4, '#e03e44'], [-1.1, '#f2c430'], [0.4, '#d868a8'], [1.9, '#8a58c8']]) {
-      cyl('buket', '#e8d8be', -17 + dx, py + 0.45, pz + 4.65, 0.28, 0.7, { bleed: '#c0b096' });
-      sph('buket', '#5c9a4c', -17 + dx, py + 0.94, pz + 4.65, 0.38, 0.32, 0.38, { bleed: '#38692e' });
-      for (let k = 0; k < 8; k++) { const t = k ? (k < 5 ? 0.75 : 1.3) : 0, a = k * 1.57 + (k > 4 ? 0.8 : 0); add(BLOOM, 'buket', k % 3 ? col : '#fbf3e4', mat4(-17 + dx + Math.sin(t) * Math.sin(a) * 0.36, py + 0.95 + Math.cos(t) * 0.33, pz + 4.65 + Math.sin(t) * Math.cos(a) * 0.36, a, t, 0, [0.15, 0.09, 0.15]), { bleed: k % 3 ? '#8c3040' : '#d2b98a', hull: true, solid: false }); }
+      cyl('buket', '#a9bcc8', -17 + dx, py + 0.4, pz + 4.65, 0.28, 0.62, { bleed: '#74899a' });      // (a zinc bucket; the paper round the flowers: 9b)
+      sph('buket', '#5c9a4c', -17 + dx, py + 1.3, pz + 4.65, 0.38, 0.32, 0.38, { bleed: '#38692e' });
+      for (let k = 0; k < 8; k++) { const t = k ? (k < 5 ? 0.75 : 1.3) : 0, a = k * 1.57 + (k > 4 ? 0.8 : 0); add(PETALS, 'buket', k % 3 ? col : '#fbf3e4', mat4(-17 + dx + Math.sin(t) * Math.sin(a) * 0.385, py + 1.31 + Math.cos(t) * 0.345, pz + 4.65 + Math.sin(t) * Math.cos(a) * 0.385, a, t, 0, [0.19, 1, 0.19]), { bleed: k % 3 ? '#8c3040' : '#d2b98a', solid: false }); }
     }
     for (const [t, x, h] of [['knjizara', -28, 6.0], ['cvjecara', -17, 5.7], ['kafic', -6, 6.2]]) for (const u of [-3, 0, 3]) {      // the windows of the flats upstairs, and those at the back
       add(PANE, t, '#7d97a6', mat4(x + u, py + h, pz + 4.15, 0, 0, 0, [1.15, 1.75, 1]), { bleed: '#546c7a', solid: false });
@@ -795,6 +808,82 @@ export function buildBanjaLukaWorld(scene) {
     { kind: 'goose', tag: 'guska', x: 2, y: drawnY(2, vrbasCenterZ(2) - 10.5), z: vrbasCenterZ(2) - 10.5, ry: 0.8 },
   ];
 
+  // ==================== 9b. WHAT A WORD'S PICTURE NEEDS TO BE KNOWN AT A GLANCE (built last: nothing above moves by a hair) ====================
+  // The round arches of the arcade with a band round each, the heads and feet of its posts, the ledge on top
+  {
+    const y = CITY_Y, z = -23.8, STONE = { bleed: '#b39a64' };
+    for (const [x, k] of [[0.9125, 0.9255], [-2, 1], [-5, 1], [-8, 1]]) {
+      add(VAULT, 'arkada', '#f2e6c8', mat4(x, y + 3, z, 0, 0, 0, [k, 1, 1.3]), { bleed: '#cec09e' });
+      add(BOW, 'arkada', '#dcc592', mat4(x, y + 3, z, 0, 0, 0, [k, 1, 1.5]), { ...STONE, solid: false });
+    }
+    for (const x of [-0.5, -3.5, -6.5, -9.5]) { box('arkada', '#dcc592', x, y + 2.89, z, 0.9, 0.22, 1.6, STONE); box('arkada', '#dcc592', x, y + 0.2, z, 0.86, 0.4, 1.58, STONE); }
+    box('arkada', '#dcc592', -4.05, y + 5.34, z, 12.1, 0.2, 1.8, { ...STONE, wall: false, orb: 'arkada' });
+  }
+  // The flowers before the shop stand there as bouquets: each in its paper, with a ribbon round it (and each blossom has its yellow heart)
+  for (const [dx, col, bleed] of [[-2.4, '#fff3dc', '#d9bd8c'], [-1.1, '#f7c9d4', '#cf8598'], [0.4, '#d7ecc9', '#93b97c'], [1.9, '#fdeaa8', '#d5b04c']]) {
+    const x = -17 + dx, z = -34.35;
+    add(new THREE.CylinderGeometry(0.46, 0.15, 0.66, 11, 1, true), 'buket', col, mat4(x, CITY_Y + 1.0, z), { bleed, hull: true, solid: false });
+    cyl('buket', '#d9322c', x, CITY_Y + 0.85, z, 0.255, 0.07, { bleed: '#a21e1a' });
+    for (const s of [-1, 1]) cone('buket', '#d9322c', x + s * 0.11, CITY_Y + 0.85, z + 0.27, 0.075, 0.2, { bleed: '#a21e1a', rz: s * 1.35 });
+    for (let k = 0; k < 8; k++) { const t = k ? (k < 5 ? 0.75 : 1.3) : 0, a = k * 1.57 + (k > 4 ? 0.8 : 0); sph('buket', '#ffd23c', x + Math.sin(t) * Math.sin(a) * 0.395, CITY_Y + 1.31 + Math.cos(t) * 0.355, z + Math.sin(t) * Math.cos(a) * 0.395, 0.045, 0.045, 0.045, { bleed: '#cf9512', noOutline: true }); }
+    blk(x, CITY_Y + 0.88, z, 0.72, 1.56, 0.72, { wall: true });
+  }
+  // The shop windows: posts, bars and a sill, a gleam on the glass; in the florist's a shelf of potted plants, in the cafe's cakes on their stands
+  for (const x of [-28, -17, -6]) {
+    for (const u of [-2.95, -0.98, 0.98, 2.95]) box('izlog', '#523828', x + u, CITY_Y + 1.75, -34.75, Math.abs(u) > 1 ? 0.18 : 0.09, 2.6, 0.16, { bleed: '#33221a', solid: false });
+    box('izlog', '#523828', x, CITY_Y + 0.46, -34.72, 6.1, 0.18, 0.3, { bleed: '#33221a', solid: false });
+    for (const [u, w] of [[-2.2, 0.22], [-1.85, 0.1], [1.75, 0.22], [2.1, 0.1]]) add(PANE, 'izlog', '#eaf7fb', mat4(x + u, CITY_Y + 2.1, -34.735, 0, 0, -0.45, [w, 1.3, 1]), { bleed: '#c5e2ee', noOutline: true });
+  }
+  box('izlog', '#c99a62', -17, CITY_Y + 2.02, -34.68, 5.6, 0.07, 0.2, { bleed: '#96693a', solid: false });
+  for (const [k, u] of [-2.35, -1.45, -0.45, 0.45, 1.45, 2.35].entries()) {
+    const x = -17 + u, z = -34.66, y = CITY_Y + 2.06;
+    add(new THREE.CylinderGeometry(0.15, 0.11, 0.2, 10), 'izlog', '#c8693f', mat4(x, y + 0.1, z), { bleed: '#94431f', hull: true, solid: false }); cyl('izlog', '#c8693f', x, y + 0.2, z, 0.17, 0.06, { bleed: '#94431f' });
+    sph('izlog', '#5fa34e', x, y + 0.38, z, 0.2, 0.17, 0.12, { bleed: '#38692e' });
+    for (const [a, h] of [[-0.11, 0.44], [0.1, 0.48], [0, 0.34]]) sph('izlog', ['#f2c430', '#ffffff', '#e8503f'][k % 3], x + a, y + h, z + 0.1, 0.06, 0.06, 0.04, { bleed: ['#c08c14', '#c9d3da', '#a92c22'][k % 3] });
+  }
+  // (the bookseller's: a shelf full of spines over the five books, and these with a title on the cover and a spine)
+  box('knjizara', '#8a5c34', -28, CITY_Y + 2.02, -34.66, 5.6, 0.07, 0.3, { bleed: '#5c3a1e', solid: false });
+  for (let k = 0, x = -30.7; x < -25.4; k++) { const w = 0.13 + 0.03 * Math.sin(k * 5.1), h = 0.62 + 0.09 * Math.sin(k * 2.3), [col, bleed] = [['#d94234', '#9c241a'], ['#2a78b8', '#1a4f7c'], ['#f1e7d0', '#c4b38c'], ['#48a056', '#2b6b36'], ['#e6b228', '#a87c10'], ['#8a58b8', '#5c3484'], ['#7a4a30', '#4e2c1a']][k * 3 % 7]; box('knjizara', col, x + w / 2, CITY_Y + 2.055 + h / 2, -34.64, w, h, 0.22, { bleed, solid: false, jitter: 0.008 }); x += w + (k % 9 === 8 ? 0.12 : 0.006); }
+  for (let k = 0; k < 5; k++) { box('knjizara', '#fffaf0', -29.94 + k, CITY_Y + 1.36, -34.48, 0.42, 0.18, 0.02, { bleed: '#d9cfb8', noOutline: true, solid: false }); box('knjizara', '#4a3426', -30.3 + k, CITY_Y + 1.15, -34.485, 0.08, 0.95, 0.02, { bleed: '#2c1d14', noOutline: true, solid: false }); }
+  for (const [u, col, bleed] of [[-1.9, '#f6b9c6', '#cf7f92'], [0, '#7a4a30', '#4e2c1a'], [1.9, '#fbe08a', '#cfa540']]) {
+    const x = -6 + u, z = -34.62, y = CITY_Y + 0.55;
+    cyl('izlog', '#f6f2e8', x, y + 0.2, z, 0.05, 0.4, { bleed: '#c9c2b2' }); cyl('izlog', '#f6f2e8', x, y + 0.42, z, 0.34, 0.05, { bleed: '#c9c2b2' });
+    cyl('izlog', col, x, y + 0.58, z, 0.26, 0.28, { bleed }); sph('izlog', '#d92e3a', x, y + 0.77, z, 0.06, 0.06, 0.06, { bleed: '#9c1822' });
+  }
+  // The cafe's chairs and cups
+  for (const tx of [-8, -2]) {
+    for (const [x, z, ry] of [[-1.16, 0.06, Math.PI / 2], [0.72, -1.0, -0.6]]) { add(CHAIR, 'kafic', '#c48a4c', mat4(tx + x, CITY_Y + 0.02, -31.5 + z, ry), { bleed: '#8c5c2c', solid: false }); blk(tx + x, CITY_Y + 0.5, -31.5 + z, 0.5, 0.98, 0.5, { wall: true }); }
+    for (const [x, z] of [[-0.46, -0.36], [0.44, -0.42]]) { add(CUP, 'kafic', '#fffdf6', mat4(tx + x, CITY_Y + 0.92, -31.5 + z, x * 2), { bleed: '#aab7c2', hull: true, solid: false }); cyl('kafic', '#5a3620', tx + x, CITY_Y + 1.037, -31.5 + z, 0.064, 0.01, { bleed: '#3a2012', noOutline: true }); }
+  }
+  // The newsstand's counter with the papers of the day, and the covers of magazines on its side and beside the window
+  {
+    const x = 2, y = CITY_Y, z = -14, COVERS = [['#d94234', '#9c241a'], ['#f2c230', '#b98a12'], ['#48a056', '#2b6b36'], ['#e87ab0', '#b84c80'], ['#f6f2e8', '#c4bba6'], ['#8a58b8', '#5c3484']];
+    box('kiosk', '#e6d3a8', x, y + 0.98, z + 1.5, 2.9, 0.1, 0.44, { bleed: '#b89c62' });
+    for (const [k, u] of [-1.05, -0.36, 0.34, 1.04].entries()) {
+      box('kiosk', '#f7f4ea', x + u, y + 1.09, z + 1.52, 0.54, 0.12, 0.36, { bleed: '#bdb8a8', solid: false });
+      box('kiosk', '#4a4f56', x + u, y + 1.152, z + 1.42, 0.46, 0.008, 0.06, { noOutline: true, solid: false }); box('kiosk', '#9aa3ab', x + u + (k % 2 ? 0.1 : -0.1), y + 1.152, z + 1.57, 0.22, 0.008, 0.16, { noOutline: true, solid: false });
+    }
+    const cover = (X, Y, Z, ry, k) => { const [col, bleed] = COVERS[k % 6]; for (const [c, d, h, sx, sy, e] of [[col, bleed, 0, 0.48, 0.64, 0], ['#fffdf6', '#d9d3c4', 0.22, 0.38, 0.1, 0.012], [k % 2 ? '#3f6fa8' : '#5a3a2c', '#24405f', -0.09, 0.22, 0.26, 0.012]]) add(PANE, 'kiosk', c, mat4(X + Math.sin(ry) * e, Y + h, Z + Math.cos(ry) * e, ry, 0, 0, [sx, sy, 1]), { bleed: d, noOutline: e > 0, solid: false }); };
+    for (let k = 0; k < 6; k++) cover(x - 1.62, y + 2.1 - Math.floor(k / 3) * 0.78, z - 0.72 + (k % 3) * 0.72, -Math.PI / 2, k);
+    for (const [s, k] of [[-1, 3], [1, 0]]) cover(x + s * 1.35, y + 1.72, z + 1.32, 0, k);
+  }
+  // The two masks on the theatre's gable, one laughing and one weeping
+  for (const [u, col, bleed, up, turn] of [[-1.05, '#fffaf0', '#c9bfa8', 7.72, 0.12], [1.05, '#4f78b0', '#2c4a78', 7.52, -0.12]]) {
+    const m = mat4(42 + u, CITY_Y + up, -37.42, 0, 0, turn, [1.75, 1.75, 1.75]), put = (g, x, y, a, sx, sy) => add(g, 'pozoriste', u < 0 ? '#5a3324' : '#16263f', m.clone().multiply(mat4(x, y, 0.09, 0, 0, a, [sx, sy, 1])), { noOutline: true });
+    add(MASK, 'pozoriste', col, m, { bleed, edge: 40, hull: false, solid: false });
+    put(GRIN, 0, -0.24, u < 0 ? 0 : Math.PI, 0.25, 0.2);
+    for (const s of [-1, 1]) put(GRIN, s * 0.21, 0.13, u < 0 ? Math.PI : s * -0.45, 0.13, u < 0 ? 0.13 : 0.1);
+  }
+  // What is painted on the gallery's three canvases: a sunset, green hills under a cloud, flowers in a jug
+  {
+    const HILL = new THREE.CircleGeometry(1, 14, 0, Math.PI), DISC = new THREE.CircleGeometry(1, 14), put = (g, col, bleed, u, v, sx, sy, lie = 0) => add(g, 'galerija', col, mat4(20 + u, CITY_Y + 3.2 + v, -43.045 + sx * 0.02, 0, lie, 0, lie ? [sx, 1, sy] : [sx, sy, 1]), { bleed, solid: false, jitter: 0.008 });
+    put(DISC, '#ffd95a', '#f0a030', -3.15, 0.18, 0.27, 0.27); put(HILL, '#8a3f5c', '#5a2440', -3.78, -0.66, 0.5, 0.42); put(HILL, '#6a3560', '#431e3e', -3.0, -0.66, 0.6, 0.3);
+    put(HILL, '#fdfbf2', '#cfdbe6', -0.36, 0.22, 0.32, 0.18); put(HILL, '#6cb04e', '#3f7a2c', -0.4, -0.66, 0.48, 0.62); put(HILL, '#4e9446', '#2c6028', 0.34, -0.66, 0.56, 0.42);
+    put(HILL, '#3f6fa8', '#24466f', 3.4, -0.58, 0.3, 0.52); for (const [u, v, col] of [[-0.27, 0.16, '#e0403a'], [0.24, 0.2, '#f6f2e8'], [0, 0.38, '#d868a8']]) { put(PETALS, col, '#8c3040', 3.4 + u, v, 0.23, 0.23, Math.PI / 2); put(DISC, '#7a4a30', '#4e2c1a', 3.4 + u, v, 0.07, 0.07); }
+  }
+  // The music that reaches the listeners
+  for (const [i, x, y, z, k] of [[1, -39.0, 1.95, 1.7, 1.5], [0, -37.6, 2.3, 0.7, 1.4], [1, -36.3, 1.95, 1.6, 1.5], [0, -34.9, 2.35, 0.9, 1.4]]) add(NOTES[i], 'slusati', '#3f78b8', mat4(x, CITY_Y + y, z, 0, 0, 0.14 * Math.sin(x * 9), [k, k, k]), { bleed: '#264f80', hull: true, solid: false, sway: 0.14 });
+
   // ==================== 10. ALL 75 ORBS (CLEAR CAMERAS & REACHABLE LANDINGS) ====================
   const orbs = [];
   const O = (id, x, y, z, cam, look, extra = {}) => {
@@ -810,23 +899,24 @@ export function buildBanjaLukaWorld(scene) {
       focus: V(...lk),
       size: extra.size ?? 3.0,
       tags: [id],
-      shot: extra.wideView ? 'combo' : 'close',
+      shot: extra.shot || (extra.wideView ? 'combo' : 'close'),
       at: f,
       stage: extra.stage ?? 1,
       near: extra.near || { p: [x, Math.max(0.2, y - 1.8), z], r: extra.r ?? 4.8 },
       view: { from, to, look: lk },
       ...(extra.wideView ? { wideView: extra.wideView } : {}),
+      ...(extra.also ? { also: extra.also } : {}),      // (what belongs to other words, without which one would not know what is seen)
     });
   };
 
   // Zone 1: Vrbas, Dajak & Thermal Springs (12)
   O('dajak',      -8, 3.0, vrbasCenterZ(-8) - 1.5,   [-8, 6.2, vrbasCenterZ(-8) - 13],  [-8, 0.8, vrbasCenterZ(-8) - 1.5], { stage: 0, size: 6, r: 6.0, pan: 3.5, wideView: { from: [8, 12, vrbasCenterZ(0) - 18], to: [-11, 12, vrbasCenterZ(-20) - 14], look: [-4, 1, vrbasCenterZ(-4)], lookTo: [-4, 1, vrbasCenterZ(-4)] } });
-  O('dajakas',    -6.2, 3.8, vrbasCenterZ(-8) - 1.5, [-2, 4.4, vrbasCenterZ(-8) - 8.5], [-6.2, 1.8, vrbasCenterZ(-8) - 1.5], { size: 2.5 });
+  O('dajakas',    -6.2, 3.8, vrbasCenterZ(-8) - 1.5, [-2, 4.4, vrbasCenterZ(-8) - 8.5], [-6.2, 1.8, vrbasCenterZ(-8) - 1.5], { size: 2.5, also: ['motka'] });
   O('motka',      -6.2, 3.2, vrbasCenterZ(-8) - 3.2, [-3.6, 3.0, vrbasCenterZ(-8) - 6], [-6.0, 1.7, vrbasCenterZ(-8) - 1.8], { size: 2.5, pan: 1.0 });
   O('pristaniste',-22, 3.4, vrbasCenterZ(-22) - 8.2, [-14, 6.2, vrbasCenterZ(-22) + 2], [-22, 1.2, vrbasCenterZ(-22) - 8.2], { size: 6 });
-  O('banja',      36, 4.8, vrbasCenterZ(36) + 12.2,  [30, 8.2, vrbasCenterZ(36) + 2],   [36, 2.2, vrbasCenterZ(36) + 12.2], { size: 6 });
+  O('banja',      36, 4.8, vrbasCenterZ(36) + 12.2,  [30, 8.2, vrbasCenterZ(36) + 2],   [36, 2.2, vrbasCenterZ(36) + 12.2], { size: 6, also: ['para'] });
   O('para',       36, 5.4, vrbasCenterZ(36) + 10.6,  [32, 6.6, vrbasCenterZ(36) + 3],   [36, 3.4, vrbasCenterZ(36) + 11.8], { size: 3.5, near: { p: [36, 5, vrbasCenterZ(36) + 10.6], r: 4.8 } });
-  O('brzak',      50, 2.8, vrbasCenterZ(50),         [50, 7.2, vrbasCenterZ(50) - 12],  [50, 0.3, vrbasCenterZ(50)], { size: 7 });
+  O('brzak',      50, 2.8, vrbasCenterZ(50),         [50, 7.2, vrbasCenterZ(50) - 12],  [50, 0.3, vrbasCenterZ(50)], { size: 7, also: ['river', 'props'] });
   O('vir',       -48, 2.8, vrbasCenterZ(-48),        [-48, 7.6, vrbasCenterZ(-48) + 10],[-48, 0.2, vrbasCenterZ(-48)], { size: 6 });
   O('kamenje',    8.8, 3.2, vrbasCenterZ(9) - 10.2,   [14, 4.4, vrbasCenterZ(14) - 5.6], [13.4, 1.2, vrbasCenterZ(14) - 11], { size: 3.5 });
   O('caplja',     32, 2.8, vrbasCenterZ(32) - 6.8,   [35.9, 2.4, vrbasCenterZ(32) - 4.6], [32, 1.0, vrbasCenterZ(32) - 6.8], { size: 2.0, pan: 0.8, near: { p: [32.9, 0.5, vrbasCenterZ(32) - 8.2], r: 4.8 } });
@@ -835,25 +925,25 @@ export function buildBanjaLukaWorld(scene) {
 
   // Zone 2: Kastel Fortress & Summer Concert Stage (11)
   O('bastion',   -17, 15.7, 11.5,    [-4, 14.5, 22],     [-17, 7.5, 11.5], { size: 7, pan: 3, near: { p: [-17, 13.4, 11.5], r: 4.8 } });
-  O('zidine',    -34, 11.2, -14.5,   [-34, 16.5, 18],    [-34, 6.2, -12],  { size: 14, r: 3.2, pan: 5, wideView: { from: [-10, 22, 24], to: [-54, 22, 24], look: [-34, 5, -2], lookTo: [-34, 5, -2] } });
-  O('pozornica', -36, 6.8, -8.2,     [-36, 8.2, 4.5],    [-36, 4.4, -8.2], { size: 7 });
-  O('koncert',   -36, 11.2, -8.2,    [-26, 11.5, 5.5],   [-36, 6.8, -8.2], { size: 9, pan: 3.5 });
+  O('zidine',    -34, 11.2, -14.5,   [-34, 16.5, 18],    [-34, 6.2, -12],  { size: 14, also: ['bastion'], r: 3.2, pan: 5, shot: 'wide', wideView: { from: [-10, 22, 24], to: [-54, 22, 24], look: [-34, 5, -2], lookTo: [-34, 5, -2] } });
+  O('pozornica', -36, 6.8, -8.2,     [-36, 8.2, 4.5],    [-36, 4.4, -8.2], { size: 7, also: ['koncert', 'violina', 'bubanj', 'truba'] });
+  O('koncert',   -36, 11.2, -8.2,    [-26, 11.5, 5.5],   [-36, 6.8, -8.2], { size: 9, also: ['pozornica', 'reflektor', 'violina', 'bubanj', 'truba'], pan: 3.5 });
   O('violina',   -39, 6.4, -8.0,     [-39, 6.2, -3.5],   [-39, 5.4, -8.0], { size: 2.0, pan: 1.2 });
   O('bubanj',    -36, 6.2, -8.6,     [-36, 6.0, -3.8],   [-36, 5.0, -8.6], { size: 2.0, pan: 1.2 });
   O('truba',     -33, 6.4, -8.0,     [-31.2, 6.6, -5],   [-33.1, 5.9, -7.7], { size: 2.0, from: [-30.5, 7.3, -4.0], to: [-31.8, 6.6, -6.4] });
   O('plesati',   -36.3, 5.8, -1.8,   [-36.3, 6.0, 2.5],  [-36.3, 4.3, -1.8], { size: 3.0, pan: 1.5 });
-  O('slusati',   -37.0, 5.6, 3.5,    [-40, 4.9, 1.1],  [-37.0, 3.9, 3.4], { size: 3.5, from: [-39.5, 4.64, 0.4], to: [-40.4, 4.6, 1.6], near: { p: [-37, 3.4, 2.1], r: 4.8 } });      // (from in front)
-  O('publika',   -36.5, 5.8, 6.5,    [-28, 7.2, 10.5],   [-36.5, 4.2, 6.5], { size: 5 });
+  O('slusati',   -37.0, 5.6, 3.5,    [-37, 7.2, 9.6],   [-37.0, 4.87, 0.6], { size: 3.5, pan: 0.7, near: { p: [-37, 3.4, 2.1], r: 4.8 }, also: ['pozornica', 'koncert', 'violina', 'bubanj', 'truba'] });      // (over their shoulders to the band)
+  O('publika',   -36.5, 5.8, 6.5,    [-28, 7.2, 10.5],   [-36.5, 4.2, 6.5], { size: 5, also: ['slusati'] });
   O('reflektor', -36, 10.2, -5.2,    [-36, 9.8, 2.0],    [-36, 8.8, -5.2], { size: 4, pan: 2.0, near: { p: [-36, 9.6, -6.4], r: 4.8 } });
 
   // Zone 3: Ferhadija, Banski Dvor & Trg Krajine (13)
-  O('dvor',       14, 17.5, -28,     [18, 16.5, -6],     [14, 9.2, -28],   { size: 14, pan: 4.5, wideView: { from: [32, 20, -4], to: [-4, 20, -4], look: [14, 9, -28], lookTo: [14, 9, -28] } });
+  O('dvor',       14, 17.5, -28,     [18, 16.5, -6],     [14, 9.2, -28],   { size: 14, also: ['stub'], pan: 4.5, shot: 'wide', wideView: { from: [32, 20, -4], to: [-4, 20, -4], look: [14, 9, -28], lookTo: [14, 9, -28] } });
   O('stub',       14, 5.8, -19.6,    [15.0, 11.2, -6.0], [14, 7.5, -20.6], { size: 6, pan: 1.0, near: { p: [14, 3.4, -20.6], r: 2.2 } });      // (all six, from foot to top)
-  O('arkada',     -4, 9.8, -23.8,    [-4, 9.6, -15.5],   [-4, 6.2, -23.8], { size: 6 });
+  O('arkada',     -4, 9.8, -23.8,    [-12.2, 6.2, -13.6], [-3.8, 5.6, -23.8], { size: 6, near: { p: [-4, 8.64, -23.8], r: 4.8 }, from: [-12.9, 6.2, -14.0], to: [-11.4, 6.2, -13.2] });      // (along the row: one arch behind the other)
   O('fontana',    14, 7.2, -14,      [21.0, 7.8, -14.5], [14, 4.8, -14],   { size: 4.5, pan: 1.8, near: { p: [14, 4, -14], r: 5 } });
   O('kip',        32, 8.0, -14,      [32, 7.6, -7.8],    [32, 5.8, -14],   { size: 2.8, r: 5.8, pan: 1.5 });
-  O('pozoriste',  42, 16.2, -46,     [44, 24.6, -20.5],  [42, 8.6, -45],  { size: 11, pan: 0.8 });      // (from high up: the whole house, over the church and most of the chestnut)
-  O('galerija',   20, 12.6, -48,     [20, 11.2, -35],    [20, 6.8, -48],   { size: 9, from: [31.4, 9.6, -35.6], to: [29.4, 9.0, -35.2] });      // (from the corner by the theatre, the whole front)
+  O('pozoriste',  42, 16.2, -46,     [42.6, 22.0, -23],  [42, 8.5, -44], { size: 11, pan: 0.8 });      // (from high up, over the church and most of the chestnut)
+  O('galerija',   20, 12.6, -48,     [26.7, 8.0, -35.6],  [20.2, 6.6, -43.2], { size: 9, from: [27.6, 8.2, -35.4], to: [25.8, 7.8, -35.8] });      // (from the corner by the theatre: the three pictures)
   O('kiosk',       2, 7.4, -14,      [2, 6.8, -7.5],     [2, 4.8, -14],    { size: 3.5, from: [-3.0, 6.4, -8.2], to: [0.4, 6.2, -7.2] });      // (no farther to the right: there the columns of the mosque's porch come before it)
   O('trijem',      8, 10.5, -8.6,    [8, 10.2, -17.5],   [8, 6.6, -8.6],   { size: 6 });
   O('turbe',      19, 11.6, -4,      [27, 10.5, -11],    [19, 6.8, -4],    { size: 5 });
@@ -861,10 +951,10 @@ export function buildBanjaLukaWorld(scene) {
   O('crvena',    -13.8, 5.8, -24.5,  [-13.8, 6.0, -19.5], [-13.8, 4.0, -24.5], { size: 3.5, pan: 1.5, near: { p: [-13.8, 3.4, -23.4], r: 4.8 } });
 
   // Zone 4: Gospodska Ulica, Cafes & Food (13)
-  O('izlog',     -17, 7.2, -34.8,    [-17, 6.6, -27.5],  [-17, 5.2, -34.8], { size: 4.5, near: { p: [-17, 6.2, -33.8], r: 4.8 } });
+  O('izlog',     -17, 7.2, -34.8,    [-17, 6.6, -27.5],  [-17, 5.2, -34.8], { size: 4.5, also: ['buket', 'tenda'], near: { p: [-17, 6.2, -33.8], r: 4.8 } });
   O('tenda',      -6, 8.6, -33.8,    [-6, 8.4, -26.5],   [-6, 6.6, -33.8], { size: 4.5 });
-  O('knjizara',  -28, 14.5, -39,     [-28, 8.6, -19.5],  [-28, 6.9, -39],  { size: 8, pan: 2.6 });      // (the two shops from low down: books and flowers are under the awnings)
-  O('cvjecara',  -17, 14.2, -39,     [-17, 8.6, -19.5],  [-17, 6.9, -39],  { size: 8, pan: 1.6 });
+  O('knjizara',  -28, 14.5, -39,     [-31.2, 6.5, -24.1], [-28, 5.5, -35], { size: 8, from: [-32.1, 6.6, -24.4], to: [-30.3, 6.4, -23.8], also: ['izlog', 'tenda'] });      // (its books large)
+  O('cvjecara',  -17, 14.2, -39,     [-20.3, 6.5, -24.1], [-17, 5.5, -35], { size: 8, from: [-21.2, 6.6, -24.4], to: [-19.4, 6.4, -23.8], also: ['buket', 'izlog', 'tenda'] });      // (its flowers large)
   O('buket',     -17, 5.8, -34.3,    [-17, 5.6, -30.2],  [-17, 4.1, -34.3], { size: 2.8, pan: 1.5, near: { p: [-17, 3.4, -32.1], r: 4.8 } });
   O('lepinja',   -22.2, 5.4, -31.5,  [-22.3, 6.6, -29.6],[-22.2, 4.2, -31.4], { size: 1.6, pan: 0.7, near: { p: [-24, 3.4, -31.9], r: 4.8 } });      // (one lands beside a small thing, not on it; three words share this table: a side for each)
   O('kajmak',    -21.6, 5.4, -31.4,  [-21.9, 5.3, -29.3],[-21.6, 4.33, -31.4], { size: 1.4, pan: 0.4, near: { p: [-20.4, 3.4, -30.9], r: 4.8 } });
@@ -872,12 +962,12 @@ export function buildBanjaLukaWorld(scene) {
   O('torta',     -14, 5.5, -31.5,    [-14, 5.5, -28.4],  [-14, 4.35, -31.5], { size: 1.6, pan: 1.0, near: { p: [-15.8, 3.4, -31.9], r: 4.8 } });
   O('krofna',     -8, 5.4, -31.5,    [-8, 5.4, -28.5],   [-8, 4.2, -31.5],  { size: 1.6, pan: 1.0, near: { p: [-6.3, 3.4, -31.9], r: 4.8 } });
   O('kroasan',    -2, 5.4, -31.5,    [-2, 5.4, -28.5],   [-2, 4.2, -31.5],  { size: 1.6, pan: 1.0, near: { p: [-0.3, 3.4, -31.9], r: 4.8 } });
-  O('kafic',      -6, 14.8, -39,     [-6, 12.4, -17.6],  [-6, 7.4, -38],    { size: 8, pan: 1.8 });      // (over the beam of the arcade)
+  O('kafic',      -6, 14.8, -39,     [-13.3, 6.2, -25.6], [-6.2, 4.7, -33], { size: 8, from: [-13.8, 6.3, -25.8], to: [-12.8, 6.2, -25.5], also: ['tenda', 'izlog', 'konobarica'] });      // (between the arcade and the house: the tables)
   O('konobarica',-11, 6.2, -31.5,    [-11, 5.8, -27.2],  [-11, 4.5, -31.5], { size: 2.2, pan: 1.4 });
 
   // Zone 5: Park Petar Kočić, Green Avenues & Flora (14)
-  O('aleja',      54, 6.0, -27.2,    [52.4, 9.5, 13.5],  [52.4, 5.0, -10], { size: 14, pan: 1.2, near: { p: [54, 3.4, -27.2], r: 3.8 } });
-  O('park',       69.5, 6.0, -20.6,  [82, 16.0, -8],     [68, 5.0, -30],   { size: 12, pan: 5, near: { p: [69.5, 3.4, -20.6], r: 3.2 } });
+  O('aleja',      54, 6.0, -27.2,    [52.4, 9.5, 13.5],  [52.4, 5.0, -10], { size: 14, also: ['sedam'], pan: 1.2, near: { p: [54, 3.4, -27.2], r: 3.8 } });
+  O('park',       69.5, 6.0, -20.6,  [82, 16.0, -8],     [68, 5.0, -30],   { size: 12, also: ['paviljon', 'grm', 'hrast', 'breza', 'travnjak', 'props'], pan: 5, near: { p: [69.5, 3.4, -20.6], r: 3.2 } });
   O('paviljon',   68, 11.2, -28,     [58, 10.9, -18],    [68, 6.4, -28],   { size: 7, pan: 3 });
   O('hrast',      66, 13.2, -46,     [56, 13.0, -34],    [66, 8.6, -46],   { size: 7, pan: 3, near: { p: [66, 12.6, -46], r: 4.8 } });
   O('breza',      78, 14.0, -44,     [86, 12.2, -34],    [78, 8.4, -44],   { size: 6, pan: 2.5, near: { p: [78, 12.4, -44], r: 4.8 } });
@@ -893,10 +983,10 @@ export function buildBanjaLukaWorld(scene) {
 
   // Zone 6: Park Mladen Stojanović, Sports & Banj Brdo (12)
   O('romobil',   -42, 5.4, -34,      [-37.3, 5.0, -34.8], [-42, 3.75, -34], { size: 2.2, pan: 1.0, near: { p: [-40.9, 3.4, -32], r: 4.8 } });      // (from the side: deck, wheels and bar)
-  O('frizbi',    -44, 5.8, -56,      [-39, 6.0, -51],    [-44, 4.4, -56],  { size: 2.5, pan: 1.5, near: { p: [-42.8, 3.4, -57.1], r: 4.8 } });
+  O('frizbi',    -44, 5.8, -56,      [-41, 5.6, -51.6],  [-44, 4.6, -56],  { size: 2.5, also: ['passerby'], shot: 'wide', wideView: { from: [-38.7, 6.0, -51.6], to: [-38.0, 5.9, -52.6], look: [-43.8, 4.75, -56], lookTo: [-43.8, 4.75, -56] }, near: { p: [-42.8, 3.4, -57.1], r: 4.8 } });      // (the whole man, and the disc a little from the side: from the front it would be a ball)
   O('tenis',     -56, 7.6, -44,      [-42, 11.5, -44],   [-56, 4.0, -44],  { size: 10, pan: 4 });
   O('reket',     -56, 5.6, -38,      [-52, 5.6, -34.5],  [-56, 4.5, -38],  { size: 2.2, pan: 1.3 });
-  O('kosarka',   -56, 7.6, -70,      [-44, 10.8, -62],   [-56, 4.8, -70],  { size: 8, pan: 3.5 });
+  O('kosarka',   -56, 7.6, -70,      [-51, 4.9, -66.2],  [-56, 5.4, -74.5], { size: 8, also: ['kos'], pan: 0.6 });      // (low, so that the man and the basket are large, not the ground)
   O('kos',       -56, 8.2, -76.2,    [-52, 8.2, -70.5],  [-56, 6.4, -76.2], { size: 3.5, r: 5.6, pan: 1.8 });
   O('klackalica',-72, 6.0, -34,      [-72, 6.4, -27.5],  [-72, 4.2, -34],  { size: 4.0, pan: 2.0 });
   O('pjescanik', -72, 5.6, -44,      [-66, 7.0, -38.5],  [-72, 3.8, -44],  { size: 4.5, pan: 2.0 });

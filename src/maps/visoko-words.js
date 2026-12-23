@@ -4,7 +4,7 @@ export const WORDS = {
   // Visočica, the "pyramid" (10)
   vrh:         { word: 'vrh',          en: 'summit, peak',               q: 'The very top of the hill, marked with a little stone pillar. Which word is it?', choices: ['vrh', 'dno', 'ugao'] },
   suma:        { word: 'šuma',         en: 'forest, woods',              q: 'The green trees covering the steep sides of the hill. Which word is it?', choices: ['šuma', 'pustinja', 'livada'] },
-  staza:       { word: 'staza',        en: 'path, trail',                q: 'The steps zigzagging up the side of the hill. Which word is it?', choices: ['staza', 'cesta', 'pruga'] },
+  staza:       { word: 'staza',        en: 'path, trail',                q: 'The trail that climbs the side of the hill in zigzags. Which word is it?', choices: ['staza', 'cesta', 'pruga'] },
   vidikovac:   { word: 'vidikovac',    en: 'lookout, viewpoint',         q: 'The wooden platform halfway up, with a wide view over the town. Which word is it?', choices: ['vidikovac', 'balkon', 'toranj'] },
   blok:        { word: 'blok',         en: 'block (of stone)',           q: 'The big flat stone slabs dug out at the foot of the hill, like giant steps. Which word is it?', choices: ['blok', 'cigla', 'daska'] },
   arheolog:    { word: 'arheolog',     en: 'archaeologist',              q: 'Who digs carefully at the foot of the hill looking for traces of the past?', choices: ['arheolog', 'rudar', 'baštovan'] },
@@ -14,7 +14,7 @@ export const WORDS = {
 
   // The Ravne tunnels and park (8)
   ulaz:        { word: 'ulaz',         en: 'entrance',                   q: 'The wooden doorway where you go into the tunnels. Which word is it?', choices: ['ulaz', 'izlaz', 'prozor'] },
-  tunel:       { word: 'tunel',        en: 'tunnel',                     q: 'The long narrow passage dug under the ground. Which word is it?', choices: ['tunel', 'most', 'hodnik'] },
+  tunel:       { word: 'tunel',        en: 'tunnel',                     q: 'The long narrow passage dug under the ground. Which word is it?', choices: ['tunel', 'most', 'toranj'] },
   podgrada:    { word: 'podgrada',     en: 'timber supports',            q: 'The wooden frames holding up the tunnel roof. Which word is it?', choices: ['podgrada', 'ograda', 'ljestve'] },
   lampa:       { word: 'lampa',        en: 'lamp',                       q: 'The little lights hanging in the tunnel so visitors can see. Which word is it?', choices: ['lampa', 'svijeća', 'zvijezda'] },
   megalit:     { word: 'megalit',      en: 'megalith, huge stone',       q: 'The enormous stone block in the chamber at the end of the side tunnel. Which word is it?', choices: ['megalit', 'kip', 'sanduk'] },
@@ -25,7 +25,7 @@ export const WORDS = {
   // Leather, the craft of Visoko (7)
   kozara:      { word: 'kožara',       en: 'tannery',                    q: 'The long workshop by the river where animal hides are made into leather. Which word is it?', choices: ['kožara', 'pekara', 'pilana'] },
   koza:        { word: 'koža',         en: 'leather, hide',              q: 'The brown hides stretched on wooden racks to dry. Which word is it?', choices: ['koža', 'vuna', 'svila'] },
-  kozar:       { word: 'kožar',        en: 'tanner, leatherworker',      q: 'Who works the hides into soft leather, in a long apron?', choices: ['kožar', 'kovač', 'kuhar'] },
+  kozar:       { word: 'kožar',        en: 'tanner, leatherworker',      q: 'Who works the hides into soft leather at his bench?', choices: ['kožar', 'kovač', 'kuhar'] },
   torba:       { word: 'torba',        en: 'bag',                        q: 'The leather bags with straps hanging at the shop stall. Which word is it?', choices: ['torba', 'kofer', 'kutija'] },
   jakna:       { word: 'jakna',        en: 'jacket',                     q: 'The leather coats on hangers, Visoko\'s famous product. Which word is it?', choices: ['jakna', 'košulja', 'haljina'] },
   opanci:      { word: 'opanci',       en: 'traditional leather shoes',  q: 'The old-style leather shoes with turned-up toes on the shelf. Which word is it?', choices: ['opanci', 'čizme', 'patike'] },
@@ -38,7 +38,7 @@ export const WORDS = {
   samostan:    { word: 'samostan',     en: 'monastery',                  q: 'The big old building of the Franciscan friars, with its school and church. Which word is it?', choices: ['samostan', 'hotel', 'bolnica'] },
   toranj:      { word: 'toranj',       en: 'tower, steeple',             q: 'The tall bell tower of the monastery church. Which word is it?', choices: ['toranj', 'dimnjak', 'jarbol'] },
   cevapi:      { word: 'ćevapi',       en: 'grilled meat rolls',         q: 'The little grilled sausages of minced meat on the plate. Which word is it?', choices: ['ćevapi', 'palačinke', 'kolači'] },
-  somun:       { word: 'somun',        en: 'flatbread',                  q: 'The round soft bread the ćevapi are served in. Which word is it?', choices: ['somun', 'kolač', 'pita'] },
+  somun:       { word: 'somun',        en: 'flatbread',                  q: 'The round soft bread the ćevapi are served in. Which word is it?', choices: ['somun', 'sladoled', 'krompir'] },
 
   // Visitors to the pyramid (6)
   turista:     { word: 'turista',      en: 'tourist',                    q: 'Who has come from far away to take a photo of the famous hill?', choices: ['turista', 'pekar', 'pastir'] },
@@ -49,11 +49,11 @@ export const WORDS = {
   ruksak:      { word: 'ruksak',       en: 'backpack',                   q: 'The bag with two straps a hiker left on the bench. Which word is it?', choices: ['ruksak', 'kofer', 'novčanik'] },
 
   // Spring (11)
-  tresnja:     { word: 'trešnja',      en: 'cherry tree',                q: 'The trees covered in white and pink blossom in the gardens. Which word is it?', choices: ['trešnja', 'jela', 'palma'] },
+  tresnja:     { word: 'trešnja',      en: 'cherry tree',                q: 'The trees covered in pink blossom in the gardens. Which word is it?', choices: ['trešnja', 'jela', 'palma'] },
   jaje:        { word: 'jaje',         en: 'egg',                        q: 'The little blue things lying in the nest in the cherry tree. Which word is it?', choices: ['jaje', 'kamen', 'orah'] },
   pcela:       { word: 'pčela',        en: 'bee',                        q: 'The busy striped insects buzzing round the blossom. Which word is it?', choices: ['pčela', 'muha', 'mrav'] },
   jaglac:      { word: 'jaglac',       en: 'primrose',                   q: 'The small pale yellow flowers, among the first of spring. Which word is it?', choices: ['jaglac', 'ruža', 'tulipan'] },
-  maslacak:    { word: 'maslačak',     en: 'dandelion',                  q: 'The bright yellow flowers spread all over the meadow. Which word is it?', choices: ['maslačak', 'suncokret', 'mak'] },
+  maslacak:    { word: 'maslačak',     en: 'dandelion',                  q: 'The bright yellow flowers spread all over the meadow. Which word is it?', choices: ['maslačak', 'jorgovan', 'mak'] },
   tratincica:  { word: 'tratinčica',   en: 'daisy',                      q: 'The little white flowers with yellow middles in the grass. Which word is it?', choices: ['tratinčica', 'ljubičica', 'karanfil'] },
   zaba:        { word: 'žaba',         en: 'frog',                       q: 'The green animal sitting on a lily pad at the river\'s edge. Which word is it?', choices: ['žaba', 'riba', 'gušter'] },
   patka:       { word: 'patka',        en: 'duck',                       q: 'The birds paddling in a little group on the Bosna. Which word is it?', choices: ['patka', 'labud', 'galeb'] },

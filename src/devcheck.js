@@ -22,6 +22,7 @@ export async function check() {
       if (!h) probs.push('nothing under orb');
       else { const ok = [].concat(h.object.userData.orb || []).includes(d.id) || d.tags.includes(h.object.userData.tag); if (!ok) probs.push('under the orb: ' + h.object.userData.tag); if (!flight.landable(h)) probs.push('surface under orb not landable'); }
     }
+    for (const n of d.also || []) if (!G.tags[n]) probs.push('also: nothing is called ' + n);
     if (probs.length) land[d.id] = probs;
     // the orb's glow itself must sit in the open
     for (const dir of [V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1), V(0, 1, 0)]) { const h = flight.cast(d.at.clone(), dir, 0.5); if (h) { inside.push(`${d.id}: ${h.object.userData.tag}`); break; } }
@@ -77,7 +78,7 @@ export async function photos(map, only = null) {      // only: a list of word id
   const G = g(); sizeFor(1260, 840); const saved = [];
   for (const o of G.orbs) {
     if (only && !only.includes(o.def.id)) continue; o.alive = true; G.finish(o.def.id); G.step(0.02);
-    for (const n in G.tags) if (n !== 'bird' && !o.def.tags.includes(n)) G.tags[n].uT.value = -1e4;      // (on a photo only what its word names is in colour: that is what a learner has to see at a glance)
+    for (const n in G.tags) if (n !== 'bird' && !o.def.tags.includes(n)) G.tags[n].uT.value = (o.def.also || []).includes(n) ? 1e5 : -1e4;      // (on a photo only what its word names, and what its `also` adds, is in colour: that is what a learner has to see at a glance)
     if (await post(map, o.def.id, G.snapshot(o.def.id))) saved.push(o.def.id);
   }
   return saved.length;

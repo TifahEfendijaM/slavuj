@@ -9,7 +9,7 @@ import art from '../../assets/journal-bijambare.webp';
 const V = (x, y, z) => new Vector3(x, y, z);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-export default townModule({
+const town = townModule({
   id: 'bijambare', name: 'Bijambare', art,
   artAlt: 'Bijambare in spring: the grey limestone cliff with the dark mouth of the cave, the plateau of meadows and spruce, a little lake and grazing horses, painted in watercolour',
   words, ground: TOWN_Y, bounds: { boundsRadius: 220, ceiling: 100 },
@@ -37,7 +37,7 @@ export default townModule({
   },
   finale: {
     word: 'otkrice',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'photo', 'fish'],
+    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'photo', 'fish', 'uze', 'grupa'],
     photo: { from: V(36, 16, 50), to: V(0, 8, -40) },
     P: [[2.5, 0, 34, -50], [5.5, 0, 22, -36], [8.5, 0, 12, -20], [11.5, 10, 8, 0], [14.2, 24, 6, 18], [16.5, 36, 6, 30], [18.8, 46, 8, 50], [21.2, 50, 10, 74], [23.6, 30, 12, 96], [26.5, 4, 14, 110]],
     shots: [
@@ -54,3 +54,13 @@ export default townModule({
     murmur: [[-34, TOWN_Y, 80], [-4, TOWN_Y, -34]],
   },
 });
+
+// the guide gets his lantern and the caver the lamp on his helmet as soon as they are there (drawn with the town: bijambare-world.js)
+const { update } = town;
+town.update = (dt, time, life, ctx) => {
+  const { dress } = ctx.world, who = (tag) => ctx.people?.list?.find((p) => p.o.tag === tag), guide = dress && who('vodic'), caver = dress && who('speleolog');
+  if (guide && caver) { guide.arms[0].hand.add(dress.lantern); caver.head.add(dress.lamp); ctx.world.dress = null; }
+  update(dt, time, life, ctx);
+};
+
+export default town;

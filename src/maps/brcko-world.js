@@ -5,7 +5,7 @@
 import { town, THREE, PAT, V, G, PAL, dynMesh, mat4, hipRoofGeo, gableRoofGeo } from './townkit.js';
 import * as small from './small.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { rng } from '../paper.js';
+import { rng, paintGeo, washMat, addHull, tag } from '../paper.js';
 import { beast, moving } from '../fauna.js';
 
 export const TOWN_Y = 2.4;       // the south bank (Brčko)
@@ -68,9 +68,18 @@ export function buildBrckoWorld(scene) {
       A(beast('goose', eats ? { wild: true, eats, pose: ({ neck, hd }) => { neck.rotation.x = 2.5; hd.rotation.x = -0.7; } } : { wild: true }), gx, 0.3, gz, { tag: 'jato', orb: 'jato', hull: true }, ry, 0, 0, 1.2);
     }
   });
-  // fog ('magla') lying over the far bank: long flat bands one above the other, without an outline (with one they looked like white boulders)
+  // fog ('magla') over the far bank: long veils, some before the poplars and some behind them, a little off the ground, so that the trees look out of them and the land shows below (one closed cloud looked like a lake, solid lumps like snow)
+  const veil = (seed) => {      // (1 long and 1 high to either side: tongues of different length lying over each other, thin strokes at their edges; paler above, blue-grey below)
+    const Q = rng(seed), q = (lo, hi) => lo + Q() * (hi - lo), p = [], N = [], tint = [], dark = [], TOP = new THREE.Color('#e6edf1'), LOW = new THREE.Color('#b0c3d0'), c = new THREE.Color();
+    const tongue = (x, y, l, h, w, n) => { const s = q(0, 6.28), dip = q(-0.12, 0.12), at = (k) => { const a = k / n * Math.PI * 2, e = Math.cos(a), f = Math.sin(a); return [x + e * l, y + f * h * (1 - 0.35 * e * e) * (1 + 0.16 * Math.sin(a * 3 + s)) + dip * e * e, w]; }; for (let k = 0; k < n; k++) for (const [u, v, o] of [[x, y, w], at(k), at(k + 1)]) { p.push(u, v, o); N.push(0.2, 0.82, 0.53); c.copy(LOW).lerp(TOP, Math.min(1, Math.max(0, 0.5 + v * 0.7))); tint.push(c.r, c.g, c.b); c.multiplyScalar(0.8); dark.push(c.r, c.g, c.b); } };
+    for (let i = 0; i < 8; i++) { const t = i / 7 * 2 - 1; tongue(t * 0.5 + q(-0.12, 0.12), (i % 2 ? 0.34 : -0.3) * q(0.5, 1.2), q(0.3, 0.52), q(0.2, 0.34), q(-0.3, 0.3), 20); }
+    for (let i = 0; i < 18; i++) { const t = q(-0.85, 0.85); tongue(t, (i % 2 ? 1 : -1) * q(0.35, 0.95) * (1 - 0.5 * t * t), q(0.1, 0.3), q(0.025, 0.07), q(-0.4, 0.4), 8); }
+    const g = new THREE.BufferGeometry(); for (const [n, l] of [['position', p], ['normal', N], ['tint', tint], ['dark', dark]]) g.setAttribute(n, new THREE.Float32BufferAttribute(l, 3)); return g;
+  };
+  const VEILS = [5, 11, 23].map(veil), FOG = { tag: 'magla', pool: 0.2, hatch: 0, solid: false, ink: false, sway: -2 };
+  tag('magla').sheer = true;      // (it is not seen before its own paint comes: in the pictures of other words it would be holes)
   b.object(() => {
-    for (const [fx, fz, sx, sz] of [[-30, -100, 18, 5], [10, -96, 16, 4], [46, -104, 20, 5], [-70, -110, 16, 5], [84, -98, 14, 4], [20, -118, 22, 6]]) for (let i = 0; i < 6; i++) { const l = i >> 1, s = i % 2 ? 1 : -1; A(G.SPHERE, fx + (s * [0.5, 0.36, 0.2][l] + ((sx % 3) - 1) * l * 0.12) * sx, NORTH_Y + [0.5, 1.45, 2.3][l] + s * 0.1, fz + s * sz * 0.14, { tag: 'magla', col: l === 1 ? '#b9cad8' : '#ccd9e3', bleed: '#7d99b0', ink: false, hatch: 0.06, solid: false }, 0, 0, 0, [sx * [0.72, 0.5, 0.34][l], [0.9, 0.7, 0.5][l], sz * [0.6, 0.5, 0.4][l]]); }
+    for (let i = 0; i < 36; i++) { const [dx, up, z, l, h] = [[0, 2.7, -90.2, 8, 0.8], [7, 3.0, -95.4, 9.5, 1.15], [13, 3.4, -101, 9.5, 1.35], [4, 4.0, -107.5, 10.5, 1.5]][i % 4], w = 0.85 + ((i * 7) % 5) * 0.08; A(VEILS[(i + (i >> 2)) % 3], -74 + (i >> 2) * 18.6 + dx, NORTH_Y + up + (i % 3) * 0.35, z, FOG, 0, 0, 0, [l * w, h * w, 1.5]); }
   });
 
   // ==================== THE BRIDGE ('most') ====================
@@ -345,11 +354,7 @@ export function buildBrckoWorld(scene) {
       for (let i = 0; i < 6; i++) A(G.SPHERE, x - 0.3 + (i % 3) * 0.3, TOWN_Y + 1.3, 40.6 + Math.floor(i / 3) * 0.36, { tag: 'jabuka', col: c, bleed: '#6a2a1a', hull: true }, 0, 0, 0, 0.14);
     }
   });
-  b.object(() => {      // walnuts ('orah') in an open sack
-    A(new THREE.CylinderGeometry(0.42, 0.5, 0.8, 10), 26.4, TOWN_Y + 0.4, 39.4, { tag: 'props', col: '#d8c8a0', bleed: '#ab9a6c' });
-    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2; A(G.SPHERE, 26.4 + Math.cos(a) * 0.2, TOWN_Y + 0.86, 39.4 + Math.sin(a) * 0.2, { tag: 'orah', col: '#8a6238', bleed: '#5e4020', hull: true }, 0, 0, 0, 0.11); }
-    for (let i = 0; i < 6; i++) A(G.SPHERE, 27.4 + (i % 3) * 0.3, TOWN_Y + 0.98, 40.6 + Math.floor(i / 3) * 0.3, { tag: 'orah', col: '#8a6238', bleed: '#5e4020' }, 0, 0, 0, 0.1);
-  });
+  b.nAdd += 14;      // (the sack of walnuts, 'orah', is filled at the end: whatever comes after keeps the number it had)
   people.push({ kind: 'sell', x: 29.6, y: TOWN_Y + 0.04, z: 43.2, ry: Math.PI, tag: 'prodavac' });
   b.object(() => {      // roasting chestnuts ('kesten') in a drum, in paper cones on a tray
     A(G.CYL16, -2, TOWN_Y + 1.1, 41, { tag: 'props', col: '#2b2e32', bleed: '#16181a' }, 0, 0, Math.PI / 2, [0.45, 1.2, 0.45]);
@@ -567,7 +572,7 @@ export function buildBrckoWorld(scene) {
   orb('camac', [-29.8, 0.4, -48.5], 4, 'close', 1.0, { at: V(-34, 2.6, -48.6), near: { p: [-34, 1.12, -48.6], r: 1.0 }, view: { from: [-25.6, 4.0, -54.2], to: [-27.0, 3.4, -53.6], look: [-30.0, 0.3, -48.6] } });
   orb('bicikl', [5, TOWN_Y + 0.7, -36.6], 2, 'close', TOWN_Y + 1.6, { at: V(5, TOWN_Y + 2.2, -38.6), near: { p: [5, PY, -38.6], r: 0.9 } });
 
-  orb('trg', [-24, TOWN_Y, 12], 26, 'combo', TOWN_Y + 0.4, { at: V(-40, TOWN_Y + 2.4, 0), near: { p: [-40, TOWN_Y + 0.1, 0], r: 1.4 }, view: { from: [-4, 12.5, -7], to: [-20, 15.5, -7.5], look: [-24, TOWN_Y, 14] } });      // (in front of the houses, not behind them)
+  orb('trg', [-24, TOWN_Y, 12], 26, 'wide', TOWN_Y + 0.4, { at: V(-40, TOWN_Y + 2.4, 0), near: { p: [-40, TOWN_Y + 0.1, 0], r: 1.4 }, view: { from: [-4, 12.5, -7], to: [-20, 15.5, -7.5], look: [-24, TOWN_Y, 14] } });      // (in front of the houses, not behind them)
   orb('fontana', [-24, TOWN_Y + 1.4, 12], 5, 'close', TOWN_Y + 4.2);
   orb('dzamija', [14, TOWN_Y + 5, 6], 14, 'close', TOWN_Y + 13.4);
   orb('munara', [22.5, TOWN_Y + 14, 14], 6, 'close', TOWN_Y + 30, { at: V(24.9, TOWN_Y + 25, 14), near: { p: [23.8, TOWN_Y + 23.175, 14], r: 0.6 }, view: { from: [60, 18, -24], to: [54, 19, -29], look: [22.5, TOWN_Y + 15.6, 14] } });
@@ -636,5 +641,70 @@ export function buildBrckoWorld(scene) {
     spread(10, 66, 90, 2, 48, 5, 1.6, (x, z) => (Q() < 0.4 ? crown(x, z, q(0.8, 1), '#d8402c') : bush(x, z, q(0.9, 1.3))));      // (along the farm road)
   }
 
+  // ==================== MORE FOR THE WORDS' PICTURES ====================
+  // (last of all, so that everything else keeps its place)
+  // ('magla') more veils behind the first ones, and rows of poplars that look out of them, paler and paler the farther away: that is what one knows a fog by
+  b.object(() => { for (let i = 0; i < 16; i++) { const w = 0.9 + ((i * 3) % 4) * 0.1; A(VEILS[i % 3], -74 + i * 10.4, NORTH_Y + (i % 2 ? 5.6 : 4.6) + (i % 3) * 0.3, -114.5 - (i % 2) * 7, FOG, 0, 0, 0, [9.5 * w, 1.7 * w, 2]); } });
+  for (const [z, x0, d, s, c1, c2] of [[-98.4, -31, 13.6, 0.8, '#dcae4e', '#b0822c'], [-104.4, -25, 11.8, 0.92, '#dcc084', '#b89a5c'], [-111.2, -32, 10.6, 1.06, '#dccfae', '#bdb08e'], [-118.5, -27, 9.8, 1.2, '#dfd9c8', '#c5bfae']]) for (let i = 0; i < 9; i++) k.tree(x0 + i * d + Math.sin(i * 4.7 + z) * 2.6, NORTH_Y, z + Math.cos(i * 3.1) * 1.2, s * (0.86 + (i * 5 % 7) * 0.045), 'poplar', 'hills', c1, c2);
+  // ('pijaca') a striped edge hangs from the roof, striped cloths from the tables
+  b.object(() => {
+    const S = (i, c) => ({ tag: 'pijaca', col: i % 2 ? '#f8edd4' : c[0], bleed: i % 2 ? '#d9c69c' : c[1], solid: false }), RED = ['#c8442c', '#86301c'];
+    for (const z of [33.28, 48.72]) for (let i = 0; i < 24; i++) box(1.37, 0.52, 0.05, 2.24 + i * 1.37, TOWN_Y + 3.76, z, S(i, RED));
+    for (const x of [1.47, 34.53]) for (let i = 0; i < 11; i++) box(0.05, 0.52, 1.4, x, TOWN_Y + 3.76, 34.0 + i * 1.4, S(i, RED));
+    for (const [x, c] of [[8, ['#3f8a5a', '#23573a']], [18, ['#2f6ea8', '#1b4570']], [28, ['#d98a2a', '#94580e']]]) for (let i = 0; i < 8; i++) if (x < 28 || i > 1) box(0.745, 0.66, 0.04, x - 2.61 + i * 0.745, TOWN_Y + 0.6, 39.87, S(i, c));      // (none behind the sack of walnuts)
+  });
+  // ('prodavac') what he sells and weighs: his scales with apples in one pan and a weight in the other, a crate of apples beside them
+  b.object(() => {
+    const P = (col, bleed, o) => ({ tag: 'prodavac', col, bleed, solid: false, ...o }), X = 29.5, Z = 40.9, Y = TOWN_Y + 0.9, AP = P('#d2352a', '#861a14', { hull: true });
+    box(0.56, 0.07, 0.32, X, Y + 0.035, Z, P('#3f6a78', '#22424c', { solid: true })); box(0.15, 0.3, 0.15, X, Y + 0.2, Z, P('#3f6a78', '#22424c')); box(0.84, 0.045, 0.06, X, Y + 0.34, Z, P('#2b2e32', '#16181a'), 0, 0, 0.12);
+    for (const e of [-1, 1]) { A(G.CYL, X + e * 0.38, Y + 0.38 + e * 0.045, Z, P('#2b2e32', '#16181a', { ink: false }), 0, 0, 0, [0.02, 0.09, 0.02]); A(G.CYL16, X + e * 0.38, Y + 0.435 + e * 0.045, Z, P('#e0b04a', '#9c741c'), 0, 0, 0, [0.21, 0.035, 0.21]); }
+    for (const [x, y, z] of [[-0.09, 0, -0.07], [0.08, 0, -0.08], [0, 0, 0.09], [0.0, 0.13, -0.02]]) A(G.SPHERE, X - 0.38 + x, Y + 0.495 + y, Z + z, AP, 0, 0, 0, 0.085);
+    A(G.CYL12, X + 0.38, Y + 0.57, Z, P('#5a6068', '#33383e'), 0, 0, 0, [0.07, 0.15, 0.07]);
+    box(0.84, 0.26, 0.62, X + 1.02, Y + 0.13, Z + 0.1, P('#b98a4c', '#7c5826', { solid: true, pat: PAT.planks, ps: 3 })); for (let i = 0; i < 12; i++) A(G.SPHERE, X + 1.02 - 0.3 + (i % 4) * 0.2, Y + 0.3 + (i % 3 === 1 ? 0.04 : 0), Z - 0.09 + Math.floor(i / 4) * 0.19, AP, 0, 0, 0, 0.105);
+  });
+  // ('orah') walnuts in an open sack with its rim rolled down: a seam runs round each wrinkled shell; two are cracked open in front, the kernel in their halves
+  b.object(() => {
+    const X = 26.4, Y = TOWN_Y, Z = 39.4, c = new THREE.Color(), wave = (g, k) => { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i), a = Math.atan2(z, x), m = 1 + k * (0.6 * Math.sin(a * 3 + 1) + 0.5 * Math.sin(a * 7 + P.getY(i) * 5)); P.setXYZ(i, x * m, P.getY(i) + k * 0.4 * Math.sin(a * 4), z * m); } g.computeVertexNormals(); return g; };
+    const turned = (pts) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), 22), SK = { tag: 'vreca', col: '#d3b47c', bleed: '#977848', hull: true, hatch: 0.8 };
+    A(wave(turned([[0.02, 0], [0.42, 0], [0.52, 0.07], [0.555, 0.26], [0.53, 0.46], [0.45, 0.64], [0.4, 0.74], [0.32, 0.72], [0.02, 0.7]]), 0.05), X, Y, Z, SK);
+    A(wave(turned([[0.36, 0.68], [0.45, 0.63], [0.51, 0.66], [0.515, 0.74], [0.47, 0.81], [0.4, 0.82], [0.36, 0.77], [0.36, 0.68]]), 0.04), X, Y, Z, { ...SK, col: '#e6cd9b', bleed: '#b0915c' });      // (the rolled rim)
+    for (let i = 0; i < 13; i++) { const a = i / 13 * 6.283 + 0.2, l = 0.12 + (i * 5 % 4) * 0.09, R1 = [[0.475, 0.62], [0.54, 0.62 - l * 0.5], [0.575, 0.62 - l]].map(([r, y], k) => [X + Math.cos(a + k * 0.03) * r, Y + y, Z + Math.sin(a + k * 0.03) * r]); for (let k = 0; k < 2; k++) { b.ink.push(...R1[k], ...R1[k + 1]); b.press.push(76 - k * 20, 56 - k * 26, 0, 0); } }      // (its folds under the rim)
+    // a round thing with furrows: its skin at (x, y, z) is pushed in by dent(...), and dark where it is
+    const nut = (g, dent, light, deep) => { g = g.index ? g.toNonIndexed() : g; const P = g.attributes.position, tint = [], dark = []; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), [k, d] = dent(x, y, z); P.setXYZ(i, x * k, y * k, z * k); c.set(light).lerp(new THREE.Color(deep), d); tint.push(c.r, c.g, c.b); c.multiplyScalar(0.62); dark.push(c.r, c.g, c.b); } g.computeVertexNormals(); g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute('dark', new THREE.Float32BufferAttribute(dark, 3)); return g; };
+    const wrinkled = (x, y, z) => { const a = Math.atan2(z, x), s = Math.exp(-((z / 0.13) ** 2)), g = Math.max(0, Math.sin(a * 6 + Math.sin(y * 5 + a) * 1.5) * Math.cos(y * 4.5 + a * 2)); return [1 + 0.09 * s - 0.09 * g * (1 - s) + (y > 0.9 ? 0.1 : 0), Math.min(1, 0.15 + g * 1.1) * (1 - s) + 0.05 * s]; };
+    const SHELL = nut(new THREE.SphereGeometry(1, 26, 16), wrinkled, '#c8965a', '#6f4721'), HALF = nut(new THREE.SphereGeometry(1, 26, 8, 0, Math.PI, 0, Math.PI), wrinkled, '#c8965a', '#6f4721');      // (HALF: open towards -z, along its seam)
+    const RIM1 = new THREE.RingGeometry(0.8, 1.08, 26).rotateY(Math.PI), BED = new THREE.CircleGeometry(0.82, 26).rotateY(Math.PI);
+    const KERNEL = nut(new THREE.SphereGeometry(1, 26, 18, Math.PI, Math.PI, 0, Math.PI), (x, y, z) => { const r = Math.hypot(x, y), g = Math.max(0, Math.sin(Math.abs(x) * 9 + Math.sin(y * 7) * 1.6) * Math.cos(y * 6.5 + Math.abs(x) * 3)), m = Math.exp(-((x / 0.09) ** 2)); return [1 - 0.16 * g - 0.3 * m * (1 - r * 0.5), Math.min(1, g * 0.8 + m * 0.9)]; }, '#f3dca8', '#a9743a');      // (two wrinkled halves with a furrow between them)
+    const N = { tag: 'orah', col: '#c8965a', bleed: '#6f4721', solid: false, hull: true, hatch: 0.3, orb: 'orah' }, one = (x, y, z, r, i) => A(SHELL, x, y, z, N, i * 2.1, 0.9 + (i % 3) * 0.35, i * 1.3, [r, r * 1.14, r]);
+    A(G.CYL12, X, Y + 0.74, Z, { tag: 'orah', col: '#6b4524', bleed: '#432a14', ink: false, hatch: 0, orb: 'orah' }, 0, 0, 0, [0.37, 0.1, 0.37]);      // (what lies under them)
+    for (const [n, r, y] of [[11, 0.3, 0.85], [6, 0.17, 0.95], [1, 0, 1.03]]) for (let i = 0; i < n; i++) { const a = i / n * 6.283 + r * 5; if (r === 0.3 && Math.abs(a - 4.71) < 0.62) continue; one(X + Math.cos(a) * r, Y + y + (i % 2) * 0.012, Z + Math.sin(a) * r, 0.092, i + n); }
+    for (let i = 0; i < 6; i++) one(27.4 + (i % 3) * 0.3 + (i % 2) * 0.03, TOWN_Y + 0.985, 40.6 + Math.floor(i / 3) * 0.3, 0.1, i);
+    for (const s of [-1, 1]) {      // the cracked one: a half to either side, lying on the rim in front, open towards the one who looks
+      b.push(mat4(X + s * 0.135 + 0.01, Y + 0.93, Z - 0.3, s * -0.12, 0.62, s * 0.16, 0.125)); A(HALF, 0, 0, 0, N, 0, 0, 0, [1, 1.12, 1]);
+      A(RIM1, 0, 0, -0.012, { ...N, col: '#a87642', bleed: '#6b4420', hull: false, ink: false }, 0, 0, 0, [1, 1.12, 1]); A(BED, 0, 0, 0.02, { ...N, col: '#7a5028', bleed: '#4a2e14', hull: false, ink: false }, 0, 0, 0, [1, 1.12, 1]); A(KERNEL, 0, 0, 0.05, { ...N, hull: false, ink: false }, 0, 0, 0, [0.7, 0.86, 0.34]); b.pop();
+    }
+  });
+  // the pictures of some words: what else takes its colour along, and from where they are seen
+  const set = (id, o) => Object.assign(k.orbs.find((x) => x.id === id), o), at = (from, to, look) => ({ from, to, look });
+  set('sljiva', { shot: 'wide', wideView: at([132.6, TOWN_Y + 3.6, 41.6], [130.6, TOWN_Y + 3.4, 41.6], [129, TOWN_Y + 3.5, 54]) });      // (one tree in front, the rest of the orchard behind it)
+  set('prodavac', { shot: 'wide', wideView: at([28.0, TOWN_Y + 2.0, 37.3], [31.2, TOWN_Y + 2.0, 37.3], [29.7, TOWN_Y + 1.2, 42.4]) });
+  set('pijaca', { shot: 'wide', also: ['bundeva', 'kupus', 'paprika', 'jabuka', 'orah', 'prodavac'], wideView: at([-1, TOWN_Y + 3, 28.5], [5, TOWN_Y + 3, 26.5], [14.5, TOWN_Y + 1.8, 41]) });      // (a market is its goods)
+  set('luka', { shot: 'wide', also: ['dizalica', 'teglenica', 'kontejner', 'bitva'], wideView: at([48, 25, -108], [68, 25, -109], [61, TOWN_Y + 5, -42]) });      // (from over the river: the quay with its cranes, the barge before it)
+  set('teglenica', { shot: 'wide', wideView: at([16, 9, -66], [20, 10, -72], [54, 1.6, -50.8]) });      // (36 m long: from its end)
+  set('trg', { also: ['fontana'], wideView: at([-6, 11.6, -7], [-22, 12.4, -7], [-24, TOWN_Y + 1, 14]) });      // (in front of the roof there)
+  set('dzamija', { shot: 'wide', also: ['munara'], wideView: at([-11, 24, -48], [-4, 24, -52], [17, TOWN_Y + 12, 9]) });
+  set('traktor', { shot: 'wide', wideView: at([88.6, TOWN_Y + 3.2, 83.2], [86.8, TOWN_Y + 3.2, 85.8], [96, TOWN_Y + 1.7, 93.4]) });      // (from the front: from behind it is a trailer)
+  set('topola', { shot: 'wide', wideView: at([80, 13, 10], [84, 13, 18], [64, TOWN_Y + 6, 54]) });      // (from the field: no roof before them)
+  set('magla', { shot: 'wide', also: ['rijeka', 'riverbank', 'hills'], wideView: at([-13, 8.6, -66], [-7, 9.0, -64.5], [11, 5.6, -98]) });      // (along the far bank: white shows only beside a colour, and mist is known by the trees and roofs that look out of it)
+  set('orah', { also: ['vreca'], view: at([25.6, TOWN_Y + 1.95, 37.3], [26.5, TOWN_Y + 1.9, 37.15], [26.5, TOWN_Y + 0.72, 39.4]) });      // (down into the sack; in an upright window it was looked for from under the table)
+
   return k.finish({ start: V(-40, PY, -40), fleur: V(-24, TOWN_Y + 26, 30), leap: V(-22, 0, -55), leafEmitters });
+}
+
+// The seller ('prodavac') gets an apron over the plain clothes of the shared people: it hangs on the figure and moves with it (called once, src/maps/brcko.js)
+export function dress(people) {
+  const p = people.find((x) => x.o.tag === 'prodavac'); if (!p) return;
+  const mat = washMat('prodavac'), put = (geo, x, y, z, col, bleed, out) => { const m = new THREE.Mesh(paintGeo(geo.translate(x, y, z), { col, bleed, seed: [p.o.x, p.o.y + 1.2, p.o.z], radius: 2.6, dur: 3.2, hatch: 0.4 }), mat); if (out) addHull(m, 1.1); p.torso.add(m); };
+  put(new THREE.BoxGeometry(0.27, 0.5, 0.02), 0, 0.27, 0.142, '#f6f0e0', '#cfc3a4', true); put(new THREE.BoxGeometry(0.35, 0.035, 0.27), 0, 0.12, 0, '#f6f0e0', '#cfc3a4');
+  for (const e of [-1, 1]) put(new THREE.BoxGeometry(0.03, 0.17, 0.012).rotateZ(e * 0.34).rotateX(-0.2), e * 0.085, 0.59, 0.118, '#f6f0e0', '#cfc3a4');
 }
