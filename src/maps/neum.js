@@ -56,13 +56,15 @@ function updateCoast(dt, time, life, ctx) {
       if (si === 0) {
         const sailor = ctx.people?.list?.find((p) => p.o.kind === 'neuSailor');
         if (sailor) {
-          const sx = nx - Math.sin(ry) * 1.15, sz = nz - Math.cos(ry) * 1.15;
-          sailor.root.position.set(sx, ny + 0.84, sz);
+          const s = Math.sin(ry), c = Math.cos(ry), sx = nx - 0.56 * c - 1.55 * s, sz = nz + 0.56 * s - 1.55 * c;      // (at the stern, beside the sail)
+          sailor.root.position.set(sx, ny + 0.93, sz);
           sailor.root.rotation.y = ry;
           if (sailor.block) sailor.block.matrixWorld.setPosition(sx, ny + 1.5, sz);
         }
       }
     }
+    // The third dolphin leaps and dives; the water splashes where it comes out and where it goes in
+    if (world.leaper) { const c = (time * 0.17 + 0.05) % 1, u = c / 0.34; world.leaper.g.visible = world.leaper.f.visible = u < 1; if (u < 1) world.leaper.at(u); }
     // Rotating golden Adriatic lighthouse beam
     if (world.lighthouseBeam) {
       world.lighthouseBeam.rotation.y = time * 0.72;

@@ -3,22 +3,22 @@
 export const WORDS = {
   // The Bregava and its mills (6)
   slap:        { word: 'slap',         en: 'waterfall',                  q: 'Where the Bregava tumbles white over a step in its bed. Which word is it?', choices: ['slap', 'bunar', 'bazen'] },
-  mlinica:     { word: 'mlinica',      en: 'little watermill',           q: 'The small stone hut on the bank where the river turns a millstone. Which word is it?', choices: ['mlinica', 'kućica', 'štala'] },
-  zlijeb:      { word: 'žlijeb',       en: 'wooden chute',               q: 'The wooden trough that leads the water down into the mill. Which word is it?', choices: ['žlijeb', 'oluk', 'most'] },
+  mlinica:     { word: 'mlinica',      en: 'little watermill',           q: 'The small stone hut on the bank where the river turns a millstone. Which word is it?', choices: ['mlinica', 'škola', 'štala'] },
+  zlijeb:      { word: 'žlijeb',       en: 'wooden chute',               q: 'The wooden trough that leads the water down into the mill. Which word is it?', choices: ['žlijeb', 'dimnjak', 'bunar'] },
   brana:       { word: 'brana',        en: 'weir',                       q: 'The low wall of stone across the river that holds the water back. Which word is it?', choices: ['brana', 'ograda', 'staza'] },
-  vir:         { word: 'vir',          en: 'deep pool',                  q: 'The deep green water at the foot of the waterfall where the children swim. Which word is it?', choices: ['vir', 'bara', 'jezero'] },
+  vir:         { word: 'vir',          en: 'deep pool',                  q: 'The deep green water at the foot of the waterfall, good for a swim. Which word is it?', choices: ['vir', 'brijeg', 'vjetar'] },
   mostic:      { word: 'mostić',       en: 'little bridge',              q: 'The small arched stone footbridge over the Bregava. Which word is it?', choices: ['mostić', 'tunel', 'kapija'] },
 
   // The old town (10)
   dzamija:     { word: 'džamija',      en: 'mosque',                     q: 'The Emperor\'s Mosque, the great stone house of prayer in the town. Which word is it?', choices: ['džamija', 'pošta', 'škola'] },
-  munara:      { word: 'munara',       en: 'minaret',                    q: 'The tall slim stone tower beside the mosque. Which word is it?', choices: ['munara', 'dimnjak', 'kula'] },
+  munara:      { word: 'munara',       en: 'minaret',                    q: 'The tall slim stone tower beside the mosque. Which word is it?', choices: ['munara', 'dimnjak', 'kapija'] },
   carsija:     { word: 'čaršija',      en: 'old bazaar street',          q: 'The old market street lined with little stone shops. Which word is it?', choices: ['čaršija', 'autoput', 'park'] },
   ducan:       { word: 'dućan',        en: 'small shop',                 q: 'One little stone shop with its goods set out at the front. Which word is it?', choices: ['dućan', 'garaža', 'bolnica'] },
   kapci:       { word: 'kapci',        en: 'wooden shutters',            q: 'The wooden boards folded open over the shop fronts. Which word is it?', choices: ['kapci', 'vrata', 'zavjese'] },
   begovina:    { word: 'begovina',     en: 'beg\'s mansion',             q: 'The walled stone house of the old beg family, the grandest home in Stolac. Which word is it?', choices: ['begovina', 'kasarna', 'tvornica'] },
   stepenice:   { word: 'stepenice',    en: 'stairs, steps',              q: 'The worn stone steps climbing up between the houses. Which word is it?', choices: ['stepenice', 'ljestve', 'tobogan'] },
   cesma:       { word: 'česma',        en: 'public fountain',            q: 'The stone fountain where people fill their bottles with cold water. Which word is it?', choices: ['česma', 'kada', 'kanta'] },
-  basta:       { word: 'bašta',        en: 'garden',                     q: 'The walled garden behind the house, full of vegetables and flowers. Which word is it?', choices: ['bašta', 'šuma', 'pustinja'] },
+  basta:       { word: 'bašta',        en: 'garden',                     q: 'The walled plot behind the house, with rows of vegetables, melons and a fig tree. Which word is it?', choices: ['bašta', 'šuma', 'pustinja'] },
   kamen:       { word: 'kamen',        en: 'stone',                      q: 'What the houses, walls and roofs of Stolac are all built of. Which word is it?', choices: ['kamen', 'drvo', 'staklo'] },
 
   // Vidoški grad, the fortress on the hill (5)
@@ -29,8 +29,8 @@ export const WORDS = {
   top:         { word: 'top',          en: 'cannon',                     q: 'The old iron gun on wooden wheels pointing out over the valley. Which word is it?', choices: ['top', 'bure', 'lula'] },
 
   // Radimlja, the field of stećci (5 + the last)
-  nekropola:   { word: 'nekropola',    en: 'necropolis, old graveyard',  q: 'The field of medieval tombstones by the road outside town. Which word is it?', choices: ['nekropola', 'livada', 'pijaca'] },
-  reljef:      { word: 'reljef',       en: 'relief carving',             q: 'The figures carved standing out from the face of the big stone. Which word is it?', choices: ['reljef', 'slika', 'natpis'] },
+  nekropola:   { word: 'nekropola',    en: 'necropolis, old graveyard',  q: 'The field of medieval tombstones by the road outside town. Which word is it?', choices: ['nekropola', 'luka', 'šuma'] },
+  reljef:      { word: 'reljef',       en: 'relief carving',             q: 'The figures carved standing out from the face of the big stone. Which word is it?', choices: ['reljef', 'bunar', 'most'] },
   vitez:       { word: 'vitez',        en: 'knight',                     q: 'The carved figure with a sword and his right hand raised high in greeting. Which word is it?', choices: ['vitez', 'kralj', 'ribar'] },
   jelen:       { word: 'jelen',        en: 'stag, deer',                 q: 'The animal with great antlers carved in the hunting scene. Which word is it?', choices: ['jelen', 'konj', 'vuk'] },
 
@@ -40,7 +40,7 @@ export const WORDS = {
   gromada:     { word: 'gromada',      en: 'huge block of stone',        q: 'One single giant stone in the wall, bigger than a car. Which word is it?', choices: ['gromada', 'cigla', 'oblutak'] },
 
   // The painters by the river (6)
-  slikar:      { word: 'slikar',       en: 'painter',                    q: 'Who sits by the Bregava painting the mills and the waterfall?', choices: ['slikar', 'pisac', 'ribar'] },
+  slikar:      { word: 'slikar',       en: 'painter',                    q: 'Who stands by the Bregava painting the hill, the river and the little bridge?', choices: ['slikar', 'pisac', 'ribar'] },
   stafelaj:    { word: 'štafelaj',     en: 'easel',                      q: 'The wooden stand on three legs that holds the picture up. Which word is it?', choices: ['štafelaj', 'stolica', 'ljestve'] },
   platno:      { word: 'platno',       en: 'canvas',                     q: 'The white cloth stretched on a frame that the picture is painted on. Which word is it?', choices: ['platno', 'papir', 'staklo'] },
   kist:        { word: 'kist',         en: 'paintbrush',                 q: 'The thin stick with soft hairs at the tip, dipped in colour. Which word is it?', choices: ['kist', 'olovka', 'češalj'] },

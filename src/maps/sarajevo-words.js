@@ -28,7 +28,7 @@ export const WORDS = {
   kahvana:     { word: 'kahvana',     en: 'traditional coffee house',           q: 'People sit here for hours over Bosnian coffee. Which word is it?',                           choices: ['škola', 'pošta', 'kahvana'] },
   konobar:     { word: 'konobar',     en: 'waiter',                             q: 'Who is carrying the coffee on a tray?',                                                      choices: ['konobar', 'vozač', 'pekar'] },
   dzezva:      { word: 'džezva',      en: 'džezva (coffee pot)',                q: 'Bosnian coffee is made and served in this little copper pot with a long handle. Which word is it?', choices: ['čaša', 'džezva', 'tanjir'] },
-  kahva:       { word: 'kahva',       en: 'coffee',                             q: 'Poured from the pot into small cups without handles. What are they drinking?',               choices: ['kahva', 'čaj', 'sok'] },
+  kahva:       { word: 'kahva',       en: 'coffee',                             q: 'Poured from the pot into small cups without handles. What are they drinking?',               choices: ['kahva', 'limunada', 'sok'] },
   razgovarati: { word: 'razgovarati', en: 'to talk',                            q: 'One talks, the other listens. What are these two friends doing?',                            choices: ['pjevati', 'razgovarati', 'spavati'] },
 
   // Gazi Husrev-beg mosque and the Brusa bezistan (2)
@@ -64,7 +64,7 @@ export const WORDS = {
   novine:      { word: 'novine',      en: 'newspaper',                          q: 'What is the grandfather reading?',                                                           choices: ['novine', 'tanjir', 'olovka'] },
 
   // The mahala hill (19)
-  brdo:        { word: 'brdo',        en: 'hill',                               q: 'The green slope that rises behind the town. Which word is it?',                              choices: ['rijeka', 'brdo', 'trg'] },
+  brdo:        { word: 'brdo',        en: 'hill',                               q: 'The green slope that rises behind the town. Which word is it?',                              choices: ['most', 'brdo', 'trg'] },
   lisce:       { word: 'lišće',       en: 'leaves',                             q: 'What has fallen from the trees and lies all over the ground?',                               choices: ['snijeg', 'cvijeće', 'lišće'] },
   mahala:      { word: 'mahala',      en: 'mahala (old neighbourhood)',         q: 'The old neighbourhood of houses climbing the hill. Which word is it?',                       choices: ['mahala', 'čaršija', 'pijaca'] },
   strma:       { word: 'strma',       en: 'steep',                              q: 'Which word describes this street climbing the hill?',                                        choices: ['ravna', 'strma', 'široka'] },
@@ -72,7 +72,7 @@ export const WORDS = {
   avlija:      { word: 'avlija',      en: 'courtyard (of a house)',             q: 'The walled yard of an old Sarajevo house, paved with pebbles. Which word is it?',            choices: ['avlija', 'ulica', 'pijaca'] },
   kapija:      { word: 'kapija',      en: 'gate',                               q: 'The big wooden gate in the courtyard wall. Which word is it?',                               choices: ['prozor', 'kapija', 'krov'] },
   paprike:     { word: 'paprike',     en: 'peppers',                            q: 'Red vegetables roasted in autumn to make ajvar. Which word is it?',                          choices: ['jabuke', 'krompiri', 'paprike'] },
-  peci:        { word: 'peći',        en: 'to roast, to bake',                  q: 'What is she doing with the peppers?',                                                        choices: ['peći', 'brati', 'mesti'] },
+  peci:        { word: 'peći',        en: 'to roast, to bake',                  q: 'What is she doing with the peppers?',                                                        choices: ['peći', 'čitati', 'mesti'] },
   dunja:       { word: 'dunja',       en: 'quince',                             q: 'A fragrant yellow fruit, kept on windowsills in autumn. Which word is it?',                  choices: ['paradajz', 'dunja', 'krompir'] },
   grozdje:     { word: 'grožđe',      en: 'grapes',                             q: 'What is hanging from the vine over the courtyard?',                                          choices: ['hljeb', 'sir', 'grožđe'] },
   orah:        { word: 'orah',        en: 'walnut',                             q: 'This tree drops nuts in hard shells. Which word is it?',                                     choices: ['orah', 'cvijet', 'jaje'] },
