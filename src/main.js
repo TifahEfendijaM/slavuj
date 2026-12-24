@@ -3,7 +3,7 @@ import S from './settings.js';
 import { shared, setResolution, tags, tag, SUN_DIR, paintGeo, washMat, addHull } from './paper.js';
 import { BANK } from './world.js';
 import M from './maps/current.js';
-import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, unlocked, progress, answered } from './maps/index.js';
+import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, waitsFor, progress, answered } from './maps/index.js';
 import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
@@ -40,9 +40,10 @@ audio.loadMapSfx(M.id);
 document.title = 'Slavuj · ' + M.name; for (const e of document.querySelectorAll('.town')) e.textContent = M.name;
 document.getElementById('backMap').href = mapUrl(null);
 document.getElementById('toMap').addEventListener('click', () => { location.href = mapUrl(null); });
+// (the line is read once this town is finished: with the course's plan the next one then waits for nothing but, maybe, its level)
 { const i = MAPS.findIndex((m) => m.id === M.id), nx = MAPS.slice(i + 1).find((m) => m.season);      // (the planned towns, with no season yet, are only pins on the Bosnia map)
   if (nx) document.getElementById('nextMap').innerHTML = nx.soon ? `Next: ${nx.name}, still in development. Coming soon!`
-    : nx.level && !unlocked(MAPS.indexOf(nx)) ? `Next: ${nx.name}, which opens at level ${nx.level} of the course.` : `<a href="${mapUrl(nx.id)}">Fly on to ${nx.name} →</a>`; }
+    : waitsFor(MAPS.indexOf(nx))?.level ? `Next: ${nx.name}, which opens at level ${nx.level} of the course.` : `<a href="${mapUrl(nx.id)}">Fly on to ${nx.name} →</a>`; }
 
 const $ = (id) => document.getElementById(id);
 const clamp = THREE.MathUtils.clamp, V = (x, y, z) => new THREE.Vector3(x, y, z);
