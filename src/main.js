@@ -8,7 +8,7 @@ import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
 import { rng } from './paper.js';
-import { look as artLook, setStyle, STYLES, onStyle } from './paper.js';
+import { look as artLook, setStyle, STYLES, onStyle, stage as townParts } from './paper.js';
 import { createDraw } from './look.js';
 import { createLight } from './shade.js';
 import { createPace, sharp } from './pace.js';
@@ -45,7 +45,7 @@ const k = (rate, dt) => 1 - Math.exp(-rate * dt);
 const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 
 // ---------- scene ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });      // (a computer with two graphics chips takes the strong one)
 renderer.setClearColor(S.colors.paper);
 renderer.domElement.id = 'gl'; document.body.prepend(renderer.domElement);
 const canvas = renderer.domElement;
@@ -1011,7 +1011,10 @@ function updateGuide(on) {
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
-function frame() { const dt = clock.getDelta(); pace(dt * 1000, live && !document.hidden); tick(Math.min(dt, 0.05)); requestAnimationFrame(frame); }
+function frame(now) {
+  if (pace.even(now)) return requestAnimationFrame(frame);      // (a weak device, thirty pictures a second: not this turn of the screen)
+  const dt = clock.getDelta(); pace(dt * 1000, live && !document.hidden, !started && cards.isReady() && !document.hidden); tick(Math.min(dt, 0.05)); requestAnimationFrame(frame);
+}
 function tick(dt) {
   time += dt; shared.uTime.value = time; shared.uFlow.value += dt * shared.uLife.value;
   for (const t of painting) t.uT.value += dt * t.haste;
@@ -1087,10 +1090,11 @@ renderer.compile(effects.root, camera, scene); frame();      // (what the effect
 requestAnimationFrame(() => requestAnimationFrame(cards.ready));      // the town has been drawn: the first card can be left
 
 // for testing from the console
-window.__game = { renderer, scene, flight, inp, keys, mouse, bird, orbs, byId, world, camera, S, tags, shared, diver, fleur, audio,
+window.__game = { renderer, scene, stage: townParts, flight, inp, keys, mouse, bird, orbs, byId, world, camera, S, tags, shared, diver, fleur, audio,
   get state() { return state; }, get paused() { return paused; }, get noLock() { return noLock; }, get cut() { return cut; },
   start() { started = true; noLock = true; cards.leaveStart(); $('hud').classList.remove('off'); refreshOrbs(false); showFleur(); },
   view(...a) { dbg = a.length ? a : null; },
+  draw(cam = camera) { brush.draw(scene, cam); },
   step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); },
   // writes this save's own journal photos into assets/photos/ (dev server only); returns the ids saved
   async exportPhotos() { const ids = []; for (const [id, d] of Object.entries(pics)) if ((await fetch(photoQuery(id), { method: 'POST', body: d })).ok) ids.push(id); return ids; },
