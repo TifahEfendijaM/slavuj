@@ -585,9 +585,11 @@ function pen(o) {
       float run = length( ( ndcEnd.xy - ndcStart.xy ) * resolution ) * 0.5; vEnds = vec3( w0 * 0.5, w1 * 0.5, run );
       float along = position.y < 0.0 ? 0.0 : position.y < 0.5 ? vEnds.x : position.y < 1.5 ? vEnds.x + run : vEnds.x + run + vEnds.y;`)
     // (its depth goes on past its two ends as it runs between them: with the depth of an end at the outer corners, the stroke would lie deeper
-    // than what it is drawn on along one half, and show in dots there)
-    .replace('gl_Position = clip;', `float deeper = run > 0.5 ? ( ndcEnd.z - ndcStart.z ) / run : 0.0;
-      clip.z = clamp( ( position.y < 0.5 ? ndcStart.z : ndcEnd.z ) + deeper * ( position.y < 0.0 ? - vEnds.x : position.y > 1.0 ? vEnds.y : 0.0 ), - 1.0, 1.0 ) * clip.w;
+    // than what it is drawn on along one half, and show in dots there. An end itself keeps the depth it has, also one that lies nearer than
+    // the camera can see: brought into sight, it would push the whole stroke that runs past the camera behind what it is drawn on)
+    .replace('gl_Position = clip;', `float far = ndcEnd.z - ndcStart.z, deeper = run > 0.5 ? far / run : 0.0, here = position.y < 0.5 ? ndcStart.z : ndcEnd.z;
+      float on = here + clamp( deeper * ( position.y < 0.0 ? - vEnds.x : position.y > 1.0 ? vEnds.y : 0.0 ), - abs( far ), abs( far ) );
+      clip.z = ( abs( here ) < 1.0 ? clamp( on, - 1.0, 1.0 ) : on ) * clip.w;
       gl_Position = clip; vAlong = vec2( along, 1.0 ) * clip.w;`);
   m.fragmentShader = m.fragmentShader.replace('void main() {', 'varying vec4 vAir; varying vec3 vEnds; varying vec2 vAlong;\n void main() {').replace('vec4( diffuse, alpha )', 'vec4( mix( diffuse, vAir.rgb, vAir.a ), alpha )');
   if (four) m.fragmentShader = m.fragmentShader.replace(ROUND, `{
