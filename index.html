@@ -170,6 +170,13 @@
   #fade i { position: absolute; top: -4%; bottom: -4%; left: -22%; width: 144%; transform: translate3d(-103%, 0, 0); } #fade svg { position: absolute; inset: 0; width: 100%; height: 100%; }
   #fade.on i { transform: none; transition: transform .2s cubic-bezier(.3, .1, .5, 1); } #fade.out i { transform: translate3d(103%, 0, 0); transition: transform .3s cubic-bezier(.5, 0, .7, .6); }
   /* skipping a colouring scene */
+  /* a short wait (another look is being mixed): a pot of paint and a brush stirring in it. The brush turns by transform alone, so it goes on turning
+     while the page itself is busy; it comes at once and goes as soon as the wait is over */
+  #busy { position: fixed; left: 50%; top: 50%; z-index: 9; display: flex; align-items: center; gap: 12px; padding: 10px 20px 12px 14px; background: var(--card); border: 2px solid var(--ink); border-radius: 14px 9px 16px 10px; box-shadow: var(--sh2); font: 700 24px/1 'Caveat', cursive; color: var(--ink); transform: translate(-50%, -50%) rotate(-1.5deg); transition: opacity .12s; white-space: nowrap; }
+  #busy.off { transition: opacity .2s; } #busy .pot { position: relative; width: 44px; height: 44px; flex: none; } #busy .pot > svg, #busy .stir svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  #busy .stir { position: absolute; inset: 0; transform-origin: 50% 39%; will-change: transform; animation: stir 1.1s linear infinite; } #busy.off .stir { animation-play-state: paused; }
+  @keyframes stir { from { transform: rotate(0deg) translateX(6px) rotate(0deg); } to { transform: rotate(360deg) translateX(6px) rotate(-360deg); } }
+  @media (prefers-reduced-motion: reduce) { #busy .stir { animation-duration: 3.2s; } }
   #skip { position: fixed; right: calc(18px + env(safe-area-inset-right)); bottom: 2.4vh; z-index: 6; background: var(--card); font-size: 18px; line-height: 1.2; padding: 4px 16px 6px 12px; cursor: pointer; box-shadow: var(--sh1); transition: opacity .3s, transform .2s var(--pop), background .2s; -webkit-tap-highlight-color: transparent; } #skip.off { visibility: hidden; transition: opacity .3s, visibility 0s .3s; } #skip::before { content: ''; position: absolute; inset: -9px -14px; }      /* (a bigger place to press than it looks) */
   @media (hover: hover) { #skip:hover { background: var(--butter); transform: translate(-1px, -2px) rotate(-.7deg); } } #skip:active { transform: scale(.96); }
 
@@ -316,7 +323,7 @@
   #learn .pola { padding: 10px 10px 11px; transform: rotate(-3deg); box-shadow: var(--sh3); } #learn b { display: block; font-size: clamp(38px, 2.9vw, 50px); margin-top: 5px; } #learn i { display: block; font-size: 18px; opacity: .85; margin-top: 4px; }
 
   /* ---- the feather journal: an album that opens like a book ---- */
-  #journal { z-index: 7; background: #3b352f73; outline: none; transition: opacity .2s; } #journal.off { transition: opacity .18s var(--in) .06s; }
+  #journal { z-index: 7; background: #3b352f73; outline: none; transition: opacity .2s; } #journal.off { transition: opacity .17s var(--in) .27s; }      /* (it fades when the book has closed, not while it closes: see l-leafout) */
   .book { --bh: min(880px, 90vh); position: relative; width: min(95vw, 1400px, max(var(--bh) * 1.62, 1060px)); height: var(--bh); transform: rotate(-.5deg); }
   @supports (height: 1dvh) { .book { --bh: min(880px, 90dvh); } }
   .leaf { position: absolute; left: 0; top: 0; width: 50%; height: 100%; transform-origin: 100% 50%; z-index: 1; }
@@ -333,9 +340,9 @@
   .turning .cover { display: grid; place-content: center; justify-items: center; position: absolute; inset: 0; transform: rotateY(180deg); background: var(--blue); border: 2.5px solid var(--ink); border-radius: 0 14px 13px 0; box-shadow: inset 16px 0 0 #1a4fc0, inset 18px 0 0 var(--ink); }
   .cover span { font: 700 46px/1 'Caveat', cursive; background: var(--card); border: 2px solid var(--ink); padding: 8px 26px 14px; border-radius: 5px 9px 6px 11px; transform: rotate(-2deg); } .cover svg { width: 92px; margin-bottom: 18px; }
   #journal:not(.off) .turning { animation: l-bookin .5s cubic-bezier(.3, .1, .2, 1) backwards; } #journal:not(.off) .turning .leaf { animation: l-leafin .5s cubic-bezier(.45, .05, .25, 1) backwards; }
-  #journal.off .turning { animation: l-bookout .24s var(--in) forwards; } #journal.off .turning .leaf { animation: l-leafout .24s cubic-bezier(.5, 0, .8, .7) forwards; }
+  #journal.off .turning { animation: l-bookout .42s cubic-bezier(.4, 0, .3, 1) forwards; } #journal.off .turning .leaf { animation: l-leafout .38s cubic-bezier(.45, .05, .3, 1) forwards; }      /* (the cover comes over in its own time and settles: it used to slam in a quarter of a second, already half faded) */
   @keyframes l-bookin { from { transform: translateX(-25%) rotate(-3deg) scale(.93); } } @keyframes l-leafin { from { transform: rotateY(180deg); } }
-  @keyframes l-bookout { to { transform: translate(-20%, 14px) rotate(-1.5deg) scale(.95); } } @keyframes l-leafout { to { transform: rotateY(168deg); } }
+  @keyframes l-bookout { 70% { transform: translate(-22%, 4px) rotate(-1deg) scale(.97); } to { transform: translate(-22%, 12px) rotate(-1.6deg) scale(.95); } } @keyframes l-leafout { 85% { transform: rotateY(176deg); } to { transform: rotateY(172deg); } }
   .page h2 { font-family: 'Caveat', cursive; font-size: 46px; margin: 0; line-height: 1; } .page .small { font-size: 17px; opacity: .75; margin: 1px 0 10px; }
   html.platform #album { padding-bottom: 66px; }      /* (easybosnian.com draws a button over this corner: the last row can be scrolled clear of it) */
   #album .jline { display: flex; align-items: center; gap: 16px; font-size: 18px; margin: 4px 0 14px; white-space: nowrap; } #jbar { flex: 1; max-width: 330px; }
@@ -495,6 +502,7 @@
   <div class="pola"><img id="cardImg" alt="" draggable="false"><div class="cap"><b lang="bs"></b><i></i></div><button type="button" class="say"></button></div>
   <button type="button" class="flip next" aria-label="Next picture"></button>
 </div>
+<div id="busy" class="off" role="status" aria-live="polite"><span class="pot" aria-hidden="true"><svg viewBox="0 0 44 44"><path class="i-l" d="M9 17 Q8 34 14 37 Q22 40 30 37 Q36 34 35 17 Z" fill="#fffaf0"/><path d="M11.4 20 Q12 33 15.4 35 Q22 37.4 28.6 35 Q32 33 32.6 20 Z" fill="#2466e8" opacity=".85"/><ellipse class="i-l" cx="22" cy="17" rx="13" ry="3.6" fill="#8fb4f7"/></svg><span class="stir"><svg viewBox="0 0 44 44"><path class="i-l" d="M22 16 L27 3" style="stroke-width:2.4"/><path d="M20.4 15.6 Q22 20 23.6 15.6 Z" fill="#3b352f"/></svg></span></span><span class="lb">Mixing the paints…</span></div>
 <div id="pause" class="overlay off" role="dialog" aria-modal="true" aria-labelledby="ptitle"><div class="card wobbly">
     <svg class="edge" aria-hidden="true"><use href="#p-edge"/></svg>
     <div class="side">

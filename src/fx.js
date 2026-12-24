@@ -77,7 +77,7 @@ export function createEffects({ scene, camera, flight, bird, orbHere }) {
     for (let i = 0; i < 2; i++) { const w = bird.tips[i]; w.updateWorldMatrix(true, false); t[i].setFromMatrixPosition(w.matrixWorld); }
     // (in level flight the ground right under the bird is out of the picture: so the light behind it stands as low as it must for the shadow to lie in the lower part of what the camera sees)
     slant += ((flying ? clamp(1 / Math.tan(Math.asin(clamp(camera.matrixWorld.elements[9], -1, 1)) + 0.42), 0.7, 1.35) : 0.7) - slant) * (1 - Math.exp(-dt * 5));
-    marks.shadow(p, flight.perchH, fx, fz, (t[0].x - p.x) * fz - (t[0].z - p.z) * fx, (t[0].x - p.x) * fx + (t[0].z - p.z) * fz, (t[1].x - p.x) * fz - (t[1].z - p.z) * fx, (t[1].x - p.x) * fx + (t[1].z - p.z) * fz, bird.root.visible ? 1 : 0, flight.mode === 'perched' && !flight.hop ? flight.groundY : null, slant);
+    // (the bird's shadow is no longer a patch laid on the ground ahead of it: the light that throws the town's shadows throws its own, src/cast.js)
     const dy = Math.atan2(Math.sin(flight.yaw - yaw), Math.cos(flight.yaw - yaw)); yaw = flight.yaw; if (dt > 0) bank += (clamp(dy / dt, -4, 4) - bank) * (1 - Math.exp(-dt * 9));      // how fast it turns (radians a second, to its left above 0)
     gone = script ? gone + dt : 0;
     if (script) {      // the finale: a trail of gold behind it as it leaves the lily, as wide as the distance needs
@@ -93,11 +93,12 @@ export function createEffects({ scene, camera, flight, bird, orbHere }) {
   }
 
   // ---- its feet: dust when it lands, feathers when it leaves in a hurry, rings while it swims ----
-  function puff(x, y, z, n, k, nx, ny, nz) {      // n puffs of dust, k: how hard (0 to 1); the surface faces nx, ny, nz
+  const snowy = new THREE.Color('#fdfeff'); let onSnow = () => false;      // (in a winter town: is the bird on snow? Then what its feet throw up is snow)
+  function puff(x, y, z, n, k, nx, ny, nz, col = dust) {      // n puffs of dust, k: how hard (0 to 1); the surface faces nx, ny, nz
     const a0 = Math.random() * 6.28;
     for (let i = 0; i < n; i++) {
       const a = a0 + ((i + Math.random() * 0.5) / n) * 6.283, v0 = (0.7 + 1.9 * k) * (0.7 + 0.6 * Math.random()), dx = Math.sin(a), dz = Math.cos(a), up = 0.25 + 0.45 * k * Math.random() - (dx * nx + dz * nz) * v0 / Math.max(0.3, ny);
-      const q = specks.add(PUFF, x + dx * 0.09, y + 0.035, z + dz * 0.09, dx * v0, up, dz * v0, 0.03, 0.42 + 0.3 * k + 0.15 * Math.random(), dust, 1); if (q < 0) return;
+      const q = specks.add(PUFF, x + dx * 0.09, y + 0.035, z + dz * 0.09, dx * v0, up, dz * v0, 0.03, 0.42 + 0.3 * k + 0.15 * Math.random(), col, 1); if (q < 0) return;
       s.to[q] = (0.05 + 0.085 * k) * (0.75 + 0.5 * Math.random()); s.drag[q] = 5; s.rot[q] = Math.random() * 6.28; s.spin[q] = (Math.random() - 0.5) * 2; s.ink[q] = 0.65;
     }
   }
@@ -127,10 +128,13 @@ export function createEffects({ scene, camera, flight, bird, orbHere }) {
     // the bird landed, took off, bumped into something (what flight.js reports)
     event(name) {
       const p = flight.pos, f = flight.feet?.[0].n;
-      if (name === 'land') { const k = clamp((flight.landHit - 1) / 15, 0.06, 1); puff(p.x, flight.groundY, p.z, calm.matches ? 3 : 4 + Math.round(6 * k), k, f ? f.x : 0, f ? f.y : 1, f ? f.z : 0); }
+      if (name === 'land') { const k = clamp((flight.landHit - 1) / 15, 0.06, 1), snow = onSnow(); puff(p.x, flight.groundY, p.z, calm.matches ? 3 : 4 + Math.round(6 * k) + (snow ? 3 : 0), snow ? Math.max(k, 0.3) : k, f ? f.x : 0, f ? f.y : 1, f ? f.z : 0, snow ? snowy : dust); }
       else if (name === 'takeoff') { if (flight.events.indexOf('splash') < 0) puff(p.x, p.y - flight.perchH - 0.1, p.z, 3, 0.12, 0, 1, 0); feathers(2 + (Math.random() < 0.4)); }
       else if (name === 'bump') { puff(p.x + Math.sin(flight.yaw + Math.PI) * 0.25, p.y, p.z + Math.cos(flight.yaw + Math.PI) * 0.25, 3, 0.2, 0, 1, 0); feathers(3); }
     },
+    set onSnow(fn) { onSnow = fn; },
+    // snow falls off the bird (from its beak, from a foot): a few white crumbs, slowly
+    shed(x, y, z, n = 3) { for (let i = 0; i < n; i++) { const q = specks.add(PUFF, x + (Math.random() - 0.5) * 0.04, y, z + (Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.5, 0.15 + 0.35 * Math.random(), (Math.random() - 0.5) * 0.5, 0.016, 0.5 + 0.3 * Math.random(), snowy, 1); if (q < 0) return; s.to[q] = 0.012 + 0.012 * Math.random(); s.drag[q] = 1.2; s.fall[q] = 3.2; s.rot[q] = Math.random() * 6.28; s.spin[q] = (Math.random() - 0.5) * 3; s.ink[q] = 0.5; } },
     // something falls into the water at p (power: 0 to 1): drops thrown up, rings running out
     splash(p, power = 1) {
       const m = pixel * p.distanceTo(camera.position), n = Math.round((calm.matches ? 0.35 : 1) * (5 + 19 * power)), y = p.y;

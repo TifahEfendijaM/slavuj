@@ -206,7 +206,7 @@ export function buildPerucicaWorld(scene) {
     A(G.SPHERE, OB[0], TOWN_Y + 3.2, OB[1] + 1.36, { tag: 'kora', col: '#2f2822', bleed: '#17120e', solid: false, ink: false }, 0, 0, 0, [0.42, 0.56, 0.08]);
     A(new THREE.TorusGeometry(1, 0.13, 5, 16), OB[0], TOWN_Y + 3.2, OB[1] + 1.4, { tag: 'kora', col: '#aaa598', bleed: '#6a665e', solid: false, hull: true }, 0, 0, 0, [0.44, 0.58, 0.6]);
     // the dormouse sits on the rim: round ears, big black eyes, a white belly, its paws together, the bushy tail hanging out
-    b.push(mat4(OB[0], TOWN_Y + 2.82, OB[1] + 1.52));
+    b.push(mat4(OB[0], TOWN_Y + 2.82, OB[1] + 1.52)); b.figure('dormouse', [OB[0], TOWN_Y + 2.82, OB[1] + 1.52], () => {      // (a figure of its own: it breathes and sniffs once the forest is alive)
     const PH = { tag: 'puh', col: '#a7a49e', bleed: '#5f5b57' }, PW = { tag: 'puh', col: '#f6efdf', bleed: '#c0ad86', solid: false, ink: false }, PD = { tag: 'puh', col: '#1a1613', bleed: '#0c0a08', solid: false, ink: false };
     A(BALL, 0, 0.16, -0.02, { ...PH, hull: true }, 0, 0, 0, [0.19, 0.22, 0.16]); A(BALL, 0, 0.13, 0.06, PW, 0, 0, 0, [0.135, 0.17, 0.115]);
     A(BALL, 0, 0.44, 0.04, { ...PH, hull: true }, 0, 0.12, 0, [0.165, 0.145, 0.165]); A(BALL, 0, 0.39, 0.15, PW, 0, 0, 0, [0.09, 0.065, 0.075]); A(G.ICO0, 0, 0.415, 0.225, { ...PW, col: '#e59a94', bleed: '#b5625e' }, 0, 0, 0, 0.022);
@@ -217,7 +217,7 @@ export function buildPerucicaWorld(scene) {
       for (const y of [0.0, 0.03]) b.add(ROD, stick([s * 0.05, 0.4, 0.2], [s * 0.21, 0.38 + y * 2, 0.21], 0.004), PD);
     }
     A(BALL, 0.22, -0.12, 0.05, { ...PH, hull: true }, 0, 0, 0.5, [0.075, 0.22, 0.07]); A(BALL, 0.31, -0.36, 0.05, { ...PH, col: '#8d8a84', hull: true }, 0, 0, 0.15, [0.085, 0.17, 0.075]);
-    b.pop();
+    }); b.pop();
   });
   // the fallen giant ('trupac') with its torn-up root plate
   b.object(() => {

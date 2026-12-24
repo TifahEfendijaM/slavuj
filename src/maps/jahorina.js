@@ -102,6 +102,7 @@ export default {
   ORDER,
   CULTURE,
   ground: PLATEAU_Y,
+  snow: 'white',      // (a winter town: whatever is painted white here is snow. The bird sinks into it, shivers, and carries some off: src/main.js "Winter")
   bounds: { boundsRadius: 145, ceiling: 90 },
   build,
 

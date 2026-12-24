@@ -1,7 +1,8 @@
 // Light and air: the shadows things throw, and what distance does to the drawing.
 // The town stands still, so its shadows cost nothing while playing: once, when everything is built, it is drawn as the light sees it into a
 // picture of distances (a depth map), and every painted surface only looks up in it whether the light reaches it (inShade() in src/paper.js).
-// There are two lights, the drawing's own (uLight) and the evening sun of the finished town, so there are two pictures. The evening's is made
+// The light comes from where the sun is drawn (uLight, see prepare). There are two pictures of it: the day's, in which the people stand as
+// still as the town, and the evening's of the finished town, in which they are not (they walk about: folk() in src/paper.js). The evening's is made
 // when the finale begins (or at once in a town that is already finished), and the day's is let go when the evening has come everywhere.
 import * as THREE from 'three';
 import S from './settings.js';
@@ -13,6 +14,7 @@ const FLIGHT = { near: 18, range: 170, focus: 18 }, MOST = [0.72, 0.6];      // 
 const CLEAR = { pencil: 0.85, crayon: 0.85, gouache: 0.75, spray: 0.65, pixel: 0.65, cel: 0.5, comic: 0.4 };      // (looks of flat, strong colour have clearer air)
 const PIGMENT = { watercolor: 1.2, pencil: 1.35, crayon: 1.5 };      // how much stronger than its name a colour comes out in these (the end of the shader in src/paper.js)
 const smooth = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+const LOW = 30 * Math.PI / 180;      // the lowest the light stands (see prepare). Under the true light of a sun 12 to 20 degrees up, as half the towns draw theirs, every shadow is three to five times as long as its thing is high: the bird's own lay metres away from it as a streak, and the streets lay in the shade of their houses
 
 export function createLight(renderer, scene, camera, world, people) {
   // ---- shadows ----
@@ -74,7 +76,7 @@ export function createLight(renderer, scene, camera, world, people) {
     if (day) { on.x = eye; on.z = off; soft.x = r / w; soft.y = r / h; } else { on.y = eye; on.w = off; soft.z = r / w; soft.w = r / h; }
   }
   function drop(which) { if (!maps[which]) return; const day = which === 'day'; shared.uSh.value[day ? 'x' : 'y'] = 0; (day ? shared.uShDay : shared.uShEve).value = null; maps[which].dispose(); maps[which] = null; }
-  const evening = () => shared.uSunDir.value.clone().add(new THREE.Vector3(0, 0.3, 0));
+  const evening = () => shared.uLight.value.clone();      // (the evening's light is the day's: there is one sun. Its picture is another, for by then nobody stands still)
   // the browser took the graphics chip away and gave it back (a phone asleep for long): the pictures are gone with it, draw them again
   renderer.domElement.addEventListener('webglcontextrestored', () => { maps.day = maps.eve = shared.uShDay.value = shared.uShEve.value = null; shared.uSh.value.x = shared.uSh.value.y = 0; });
 
@@ -119,6 +121,10 @@ export function createLight(renderer, scene, camera, world, people) {
   // clear above and pale at the horizon
   function prepare() {
     ready = true; const sun = tags.sun?.source; if (sun) shared.uSunDir.value.copy(sun).normalize();
+    // The light that throws the shadows comes from where the sun is drawn, by day as in the evening: every shadow points straight away from it. (It used
+    // to come from one fixed side in every town: in Mostar a quarter turn away from the sun in the sky, in Jajce more than that.) It stands as high as
+    // the sun does; only under a sun that is very low it is taken a little higher (LOW), or the shadows of the houses would lie over the whole drawing
+    if (sun) { const d = shared.uSunDir.value, flat = Math.hypot(d.x, d.z) || 1, el = Math.max(Math.asin(Math.min(1, Math.max(-1, d.y))), LOW); shared.uLight.value.set(d.x / flat * Math.cos(el), Math.sin(el), d.z / flat * Math.cos(el)); }
     scene.traverse((m) => {
       const g = m.geometry, a = g?.attributes; if (horizon || !m.isMesh || !tags.sky || m.material.uniforms?.uT !== tags.sky.uT || !a.aPar) return;
       if (!g.boundingSphere) g.computeBoundingSphere(); if (g.boundingSphere.radius < 150) return;

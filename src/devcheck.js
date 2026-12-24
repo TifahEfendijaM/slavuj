@@ -51,7 +51,7 @@ export async function check() {
 }
 
 // check() looks at places; this one flies. For each word on its own the bird comes from 12 sides, 13 m away (if hardly any of those ways is free: from lower, from higher, from nearer by), steers at the landing
-// ring (without a ring: at the thing itself), lands and rests a moment. Named is every word it opened from fewer than half of its ways, with [opened, ways, where]. {} is what a town should give.
+// ring (without a ring: at the thing itself), lands and rests a moment. Named is every word it opened from fewer than half of its ways (or fewer than three, where there are more), with [opened, ways, where]. A way begins in the open, never inside a rock or under the ground. {} is what a town should give.
 // (Travnik's clock numbers had such places, all of them under the tower's roof, where nobody could fly in: check() was content, and the town could never be finished.)
 export function openable() {
   const G = g(), F = G.flight, V = F.pos.constructor, { spots } = G.scene.getObjectByName('effects').userData, idle = { dx: 0, dy: 0, turn: 0, tilt: 0, walk: 0, flap: false, dive: false, takeoff: false, pointer: null }, out = {};
@@ -59,14 +59,19 @@ export function openable() {
   for (const o of G.orbs) {
     for (const a of G.orbs) a.alive = a === o;
     const d = o.def, m = d.swim || d.near, s = spots.find(o, 1e9), T = s ? s.p.clone() : m ? new V(...xyz(m.p)) : d.at.clone(); if (!s) { const h = ray(new V(T.x, T.y + 0.5, T.z), 0, -1, 0, 60); if (h) T.copy(h.point); }
-    const start = (a, far, up) => { const p = T.clone().add(new V(Math.sin(a) * far, up, Math.cos(a) * far)), to = T.clone().setY(T.y + 0.6).sub(p); return ray(p, to.x, to.y, to.z, to.length() - 0.3) || ray(p, 0, 1, 0, 0.4) || ray(p, 0, -1, 0, 0.5) ? null : { p, a, tip: -Math.min(0.61, Math.atan2(up, far)) }; };
+    const start = (a, far, up) => { const p = T.clone().add(new V(Math.sin(a) * far, up, Math.cos(a) * far)), to = T.clone().setY(T.y + 0.6).sub(p); return ray(p, to.x, to.y, to.z, to.length() - 0.3) || ray(p, 0, 1, 0, 0.4) || ray(p, 0, -1, 0, 0.5) || F.behind(p, true) ? null : { p, a, tip: -Math.min(0.61, Math.atan2(up, far)) }; };      // (behind: a way that begins inside a rock or under the ground is no way: a ray sees nothing in there, and every word of a cave used to pass from inside its walls)
     let ways = []; for (const [far, up] of [[11.5, 6.1], [12.7, 2.4], [9.5, 9], [5.5, 11.8], [2.3, 12.8], [7.5, 1.4], [6.4, 3.2], [5, 5], [2.5, 6.5], [4, 0.9], [3.2, 2]]) { const n = far === 11.5 ? 12 : 24; for (let i = 0; i < n; i++) ways.push(start((i / n) * 6.283, far, up)); ways = ways.filter(Boolean); if (ways.length > (far === 11.5 ? 2 : 5)) break; }
     let good = 0; for (const { p, a, tip } of ways) {
       Object.assign(F, { mode: 'flying', feet: null, hop: null, landedOn: null, landEase: null, power: false, diving: false, flare: 0, lift: 0, roll: 0, walk: 0, speed: 9, yaw: a + Math.PI, camYaw: a + Math.PI, pitch: tip, mousePitch: tip, grace: 0 }); F.pos.copy(p); F.vel.set(0, 0, 0);
       for (let i = 0; i < 480 && F.mode === 'flying'; i++) { const x = T.x - F.pos.x, z = T.z - F.pos.z, h = Math.hypot(x, z); if (h > 5 || (h > 0.8 && Math.sin(F.yaw) * x + Math.cos(F.yaw) * z > 0)) F.camYaw = Math.atan2(x, z); F.mousePitch = Math.max(-0.61, Math.min(0.35, Math.atan2(T.y + 0.17 - F.pos.y, Math.max(0.4, h)))); F.update(1 / 60, idle); }
-      if (F.mode !== 'flying') { G.orbHere(); for (let i = 0; i < 40; i++) F.update(1 / 60, idle); if (G.orbHere() === o) good++; }
+      if (F.mode !== 'flying') {
+        G.orbHere(); for (let i = 0; i < 40; i++) F.update(1 / 60, idle);
+        // landed a step short of a small place (flying low along a cave's passage): it walks the step, as a player does
+        if (G.orbHere() !== o && F.mode === 'perched' && Math.hypot(T.x - F.pos.x, T.z - F.pos.z) < 2.5 && Math.abs(T.y - F.pos.y) < 1) for (let i = 0; i < 150 && G.orbHere() !== o && F.mode === 'perched'; i++) { F.camYaw = Math.atan2(T.x - F.pos.x, T.z - F.pos.z); F.update(1 / 60, { ...idle, dive: true }); }
+        if (G.orbHere() === o) good++;
+      }
     }
-    if (good < ways.length / 2 || !ways.length) out[d.id] = [good, ways.length, T.toArray().map((v) => +v.toFixed(1)).join(', ')];
+    if (good < Math.min(3, ways.length / 2) || !ways.length) out[d.id] = [good, ways.length, T.toArray().map((v) => +v.toFixed(1)).join(', ')];      // (three free ways in are enough for a place in a yard or a cave)
   }
   F.events.length = 0; return out;
 }
@@ -91,7 +96,7 @@ export async function finalePhoto(map) {
 // where the rendered paintings are seen from (the other towns have a drawn one)
 const ART = {
   bijambare: [[36, 16, 50], [0, 8, -40]], blagaj: [[30, 13, 10], [2, 9, -42]], brcko: [[-40, 14, -3], [-24, 7.6, 36]], konjic: [[-24, 7, 26], [8, 5, -4]],
-  perucica: [[-10, 14, 84], [-30, 16, -20]], stolac: [[24, 7, -14], [-30, 9, 18]], trebevic: [[17, 13, -56], [27, -21, -124]], visoko: [[40, 20, 70], [0, 30, -110]],
+  perucica: [[-10, 14, 84], [-30, 16, -20]], stolac: [[24, 7, -14], [-30, 9, 18]], trebevic: [[-120, 58, 118], [-10, -14, -70]], visoko: [[40, 20, 70], [0, 30, -110]],
 };
 // the living town in all its colours, on white paper with the edges of a brush: long dry strokes at the left and the right, short dabs above and below (the journal turns that white into its own paper)
 export async function art(map, from = ART[map]?.[0], look = ART[map]?.[1]) {

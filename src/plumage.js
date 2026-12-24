@@ -209,8 +209,10 @@ export function createPlumage(body) {
   const beak = (L, w, up, low, y0, hook, on, col, tip) => shell(5, 9, (i, j) => { const t = [0, 0.35, 0.65, 0.88, 1][i], k = 1 - t ** 1.5, g = (j / 8) * Math.PI * 2, s = Math.sin(g); return { p: V(Math.cos(g) * w * k, y0 + s * (s > 0 ? up : low) * k - hook * t * t, BEAK.from + t * L).add(HEAD), n: V(Math.cos(g), s, 0.35).normalize(), col: col.clone().lerp(tip, 0.6 * t), bleed: tip, on, place: [g * 0.05, 0, t * 0.2] }; }, { weight: 0.7 });
   beak(BEAK.long, 0.032, 0.027, 0.004, -0.008, 0.013, [I(head)], horn.clone().lerp(amber, 0.25), horn); beak(BEAK.long - 0.022, 0.027, 0.003, 0.017, -0.014, 0.005, [I(jaw)], gold, amber);
   for (const [on, y, up] of [[I(jaw), -0.0105, 1], [I(head), -0.0125, -1]]) leaf({ L: 0.085, w: 0.019, ts: SHORT, from: mouth, to: mouth, dim: 0, edge: 0, weight: 0, on: () => [on], at: (x, t) => ({ p: V(x, y, BEAK.from + t * 0.085).add(HEAD), n: V(0, up, 0) }) });
-  // the feathers of the crown and the nape: no crest, only short tips lying back over the skull, which lift a little when it ruffles itself or sings
-  const plume = (f0, g, L, w) => leaf({ L, w, ts: SHORT, from: blue.clone().lerp(dark, 0.4 * smooth(Math.sin(f0 * RAD) * Math.cos(g * RAD) * 1.4 - 0.3)), to: blue, tc: 0.45, root: 0.75, lift: 0.022, shake: 0.003, weight: 0.3, push: 0.014, dim: 0, open: 0.4, edge: 0.4, pool: 0.5, on: () => [I(head)],
+  // the feathers of the crown and the nape: no crest, only short tips lying back over the skull
+  // (In its first drawing each of them had a pen line round it and stood up when the bird ruffled itself: from behind, where the player sees it from, that
+  // was a row of spikes on its head. Now they are only a softer tone in the blue, without a line, and hardly lift: a smooth round head.)
+  const plume = (f0, g, L, w) => leaf({ L, w, ts: SHORT, from: blue.clone().lerp(dark, 0.16 * smooth(Math.sin(f0 * RAD) * Math.cos(g * RAD) * 1.4 - 0.3)), to: blue, tc: 0.45, root: 0.75, lift: 0.007, shake: 0.001, weight: 0, push: 0.014, dim: 0, open: 0.4, edge: 0, pool: 0.5, on: () => [I(head)],
     at: (x, t) => { const f = (f0 - (t * L / SKULL[4]) / RAD) * RAD, q = g * RAD + x / (SKULL[0] * Math.max(0.3, Math.sin(f))), d = V(Math.sin(f) * Math.sin(q), Math.sin(f) * Math.cos(q), -Math.cos(f)); return { p: onHead(d, -0.003 + 0.007 * t), n: skullN(d) }; } });
   for (const g of [0, 42, -42, 84, -84]) plume(60, g, 0.095, 0.056);
 

@@ -1,63 +1,84 @@
-// Trebević (winter): 43 learnable words + the finale word 'olimpijada', plus the culture travelogue page.
+// Trebević (winter): 62 learnable words + the finale word 'olimpijada', plus the culture travelogue page.
 // Keep this module import-free so the Bosnia map (src/maps/counts.js) stays light.
 export const WORDS = {
-  // The cable car (5)
-  zicara:      { word: 'žičara',       en: 'cable car',                  q: 'The cable car that carries people from the city up the mountain. Which word is it?', choices: ['žičara', 'jedrilica', 'podmornica'] },
-  kabina:      { word: 'kabina',       en: 'cable car cabin',            q: 'The little red boxes with windows gliding up and down on the cable. Which word is it?', choices: ['kabina', 'autobus', 'balon'] },
-  sajla:       { word: 'sajla',        en: 'steel cable',                q: 'The thick steel rope stretched from the city to the mountain top. Which word is it?', choices: ['sajla', 'lopata', 'kanta'] },
-  stub:        { word: 'stub',         en: 'pylon',                      q: 'The tall steel towers holding the cable up over the slope. Which word is it?', choices: ['stub', 'jarbol', 'dimnjak'] },
-  kotac:       { word: 'kotač',        en: 'wheel (pulley)',             q: 'The great round wheel at the top station that the cable runs round. Which word is it?', choices: ['kotač', 'sat', 'tanjir'] },
+  // The cable car and its upper station (10)
+  zicara:      { word: 'žičara',       en: 'cable car',                  q: 'The line that carries people in cabins from the city up the mountain. Which word is it?', choices: ['žičara', 'željeznica', 'podmornica'] },
+  kabina:      { word: 'kabina',       en: 'cable car cabin',            q: 'The little coloured box with windows that hangs on the cable and carries people. Which word is it?', choices: ['kabina', 'kolica', 'čamac'] },
+  sajla:       { word: 'sajla',        en: 'steel cable',                q: 'The thick steel rope the cabins hang on, stretched from pylon to pylon. Which word is it?', choices: ['sajla', 'ljestve', 'cijev'] },
+  stub:        { word: 'stub',         en: 'pylon',                      q: 'The tall steel tower that holds the cable up over the slope. Which word is it?', choices: ['stub', 'jarbol', 'dimnjak'] },
+  kotac:       { word: 'kotač',        en: 'wheel',                      q: 'The great round thing in the station that the cable runs round. Which word is it?', choices: ['kotač', 'sat', 'tanjir'] },
+  stanica:     { word: 'stanica',      en: 'station',                    q: 'The building at the top where the cabins arrive and people get out. Which word is it?', choices: ['stanica', 'škola', 'pekara'] },
+  terasa:      { word: 'terasa',       en: 'terrace',                    q: 'The wide open deck in front of the station, out over the slope, with a railing round it. Which word is it?', choices: ['terasa', 'pijaca', 'podrum'] },
+  klupa:       { word: 'klupa',        en: 'bench',                      q: 'The wooden seat for several people, with snow on it. Which word is it?', choices: ['klupa', 'ljuljačka', 'kada'] },
+  zastava:     { word: 'zastava',      en: 'flag',                       q: 'The blue and yellow cloth with stars, flying from its pole. Which word is it?', choices: ['zastava', 'zavjesa', 'ćebe'] },
+  dvogled:     { word: 'dvogled',      en: 'binoculars',                 q: 'The two tubes on a post for looking at the city far below. Which word is it?', choices: ['dvogled', 'fenjer', 'zvono'] },
 
-  // The lookout and the old observatory (5)
-  vidikovac:   { word: 'vidikovac',    en: 'lookout',                    q: 'The wooden platform at the edge with the whole city spread out below. Which word is it?', choices: ['vidikovac', 'balkon', 'most'] },
-  dvogled:     { word: 'dvogled',      en: 'binoculars',                 q: 'The viewer on a post for looking far down into the valley. Which word is it?', choices: ['dvogled', 'naočale', 'kamera'] },
-  zvjezdarnica:{ word: 'zvjezdarnica', en: 'observatory',                q: 'The round ruined building where astronomers once watched the stars. Which word is it?', choices: ['zvjezdarnica', 'bolnica', 'tvornica'] },
-  kupola:      { word: 'kupola',       en: 'dome',                       q: 'The rounded roof of the observatory, now only bare ribs. Which word is it?', choices: ['kupola', 'kula', 'česma'] },
-  teleskop:    { word: 'teleskop',     en: 'telescope',                  q: 'The long white tube pointed at the sky for looking at the stars. Which word is it?', choices: ['teleskop', 'top', 'mikroskop'] },
+  // The lookout and the way up (2)
+  vidikovac:   { word: 'vidikovac',    en: 'lookout',                    q: 'The wooden platform on the rock, built for looking out over the valley. Which word is it?', choices: ['vidikovac', 'mlin', 'bunar'] },
+  putokaz:     { word: 'putokaz',      en: 'signpost',                   q: 'The post with pointed boards that show which way each path goes. Which word is it?', choices: ['putokaz', 'semafor', 'strašilo'] },
 
-  // The mountain hut (8)
-  koliba:      { word: 'koliba',       en: 'mountain hut',               q: 'The little wooden house in the snow where walkers warm up. Which word is it?', choices: ['koliba', 'palata', 'škola'] },
-  dim:         { word: 'dim',          en: 'smoke',                      q: 'The grey puffs curling up from the hut\'s chimney. Which word is it?', choices: ['dim', 'magla', 'oblak'] },
-  drva:        { word: 'drva',         en: 'firewood',                   q: 'The split logs stacked against the hut wall for the stove. Which word is it?', choices: ['drva', 'cigle', 'kosti'] },
-  sjekira:     { word: 'sjekira',      en: 'axe',                        q: 'The tool stuck in the chopping block, for splitting logs. Which word is it?', choices: ['sjekira', 'lopata', 'čekić'] },
-  caj:         { word: 'čaj',          en: 'tea',                        q: 'The hot steaming drink waiting on the porch rail. Which word is it?', choices: ['čaj', 'sok', 'voda'] },
-  solja:       { word: 'šolja',        en: 'mug, cup',                   q: 'What the hot tea is in, with a handle to hold. Which word is it?', choices: ['šolja', 'flaša', 'tanjir'] },
-  ledenica:    { word: 'ledenica',     en: 'icicle',                     q: 'The long pointed spikes of ice hanging from the roof edge. Which word is it?', choices: ['ledenica', 'svijeća', 'olovka'] },
-  krov:        { word: 'krov',         en: 'roof',                       q: 'The steep top of the hut, heavy with snow. Which word is it?', choices: ['krov', 'pod', 'zid'] },
+  // Sarajevo in the valley (7)
+  grad:        { word: 'grad',         en: 'city',                       q: 'Sarajevo, spread out far below with all its houses and streets. Which word is it?', choices: ['grad', 'more', 'pustinja'] },
+  krovovi:     { word: 'krovovi',      en: 'rooftops',                   q: 'The hundreds of red tops of the houses, seen from above. Which word is it?', choices: ['krovovi', 'podovi', 'tepisi'] },
+  dzamija:     { word: 'džamija',      en: 'mosque',                     q: 'The house of prayer with a great dome in the old town. Which word is it?', choices: ['džamija', 'tvornica', 'pijaca'] },
+  munara:      { word: 'munara',       en: 'minaret',                    q: 'The slim white tower with a pointed cap beside the mosque. Which word is it?', choices: ['munara', 'svjetionik', 'vjetrenjača'] },
+  rijeka:      { word: 'rijeka',       en: 'river',                      q: 'The Miljacka, the water that runs through the middle of the city. Which word is it?', choices: ['rijeka', 'cesta', 'pruga'] },
+  most:        { word: 'most',         en: 'bridge',                     q: 'The old stone crossing on arches over the river. Which word is it?', choices: ['most', 'tunel', 'brana'] },
+  vijecnica:   { word: 'vijećnica',    en: 'city hall',                  q: 'The great striped building with arches by the river, the old City Hall of Sarajevo. Which word is it?', choices: ['vijećnica', 'štala', 'koliba'] },
 
-  // Winter fun (8)
-  snjegovic:   { word: 'snjegović',    en: 'snowman',                    q: 'The round white figure built of three balls of snow. Which word is it?', choices: ['snjegović', 'lutka', 'strašilo'] },
-  mrkva:       { word: 'mrkva',        en: 'carrot',                     q: 'The orange thing stuck in the snowman\'s face for a nose. Which word is it?', choices: ['mrkva', 'banana', 'paprika'] },
-  sal:         { word: 'šal',          en: 'scarf',                      q: 'The striped woolly thing wrapped round the snowman\'s neck. Which word is it?', choices: ['šal', 'kaiš', 'pojas'] },
-  rukavice:    { word: 'rukavice',     en: 'gloves, mittens',            q: 'The pair of woolly things for warm hands, left on the snowman\'s arms. Which word is it?', choices: ['rukavice', 'čarape', 'papuče'] },
-  grudva:      { word: 'grudva',       en: 'snowball',                   q: 'The round balls of packed snow piled up for a snowball fight. Which word is it?', choices: ['grudva', 'lopta', 'kamen'] },
-  sanke:       { word: 'sanke',        en: 'sled',                       q: 'The wooden sled with runners waiting at the top of the slope. Which word is it?', choices: ['sanke', 'kolica', 'čamac'] },
-  skije:       { word: 'skije',        en: 'skis',                       q: 'The pair by the hut wall that you strap to your boots to glide down the snow. Which word is it?', choices: ['skije', 'čizme', 'klizaljke'] },
-  skijas:      { word: 'skijaš',       en: 'skier',                      q: 'Who is gliding across the snow on two long boards?', choices: ['skijaš', 'plivač', 'biciklist'] },
+  // The mountain lodge (13)
+  brvnara:     { word: 'brvnara',      en: 'log cabin',                  q: 'The house built of whole logs laid one on another, where walkers warm up. Which word is it?', choices: ['brvnara', 'šator', 'neboder'] },
+  dimnjak:     { word: 'dimnjak',      en: 'chimney',                    q: 'The stone stack on the roof that lets the smoke of the stove out. Which word is it?', choices: ['dimnjak', 'bunar', 'toranj'] },
+  dim:         { word: 'dim',          en: 'smoke',                      q: 'The grey puffs curling up out of the chimney. Which word is it?', choices: ['dim', 'kiša', 'duga'] },
+  drva:        { word: 'drva',         en: 'firewood',                   q: 'The split logs stacked under the eaves for the stove. Which word is it?', choices: ['drva', 'cigle', 'knjige'] },
+  sjekira:     { word: 'sjekira',      en: 'axe',                        q: 'The tool with a heavy steel head for splitting logs. Which word is it?', choices: ['sjekira', 'metla', 'kašika'] },
+  panj:        { word: 'panj',         en: 'tree stump, chopping block', q: 'The short thick piece of a trunk on which the logs are split. Which word is it?', choices: ['panj', 'bure', 'jastuk'] },
+  ledenica:    { word: 'ledenica',     en: 'icicle',                     q: 'The long pointed spikes of ice hanging from the edge of the roof. Which word is it?', choices: ['ledenica', 'svijeća', 'olovka'] },
+  fenjer:      { word: 'fenjer',       en: 'lantern',                    q: 'The lamp with a little flame behind glass, hanging by the door. Which word is it?', choices: ['fenjer', 'kanta', 'zvono'] },
+  caj:         { word: 'čaj',          en: 'tea',                        q: 'The hot steaming drink in a glass, with its little pot beside it on the table outside. Which word is it?', choices: ['čaj', 'sladoled', 'hljeb'] },
+  lopata:      { word: 'lopata',       en: 'shovel',                     q: 'The tool with a wide blade for clearing the snow off the path. Which word is it?', choices: ['lopata', 'sjekira', 'kišobran'] },
+  skije:       { word: 'skije',        en: 'skis',                       q: 'The pair of long boards you strap to your boots to glide over the snow. Which word is it?', choices: ['skije', 'vesla', 'ljestve'] },
+  ruksak:      { word: 'ruksak',       en: 'backpack',                   q: 'The bag with two straps that a walker carries on the back. Which word is it?', choices: ['ruksak', 'kofer', 'korpa'] },
+  pas:         { word: 'pas',          en: 'dog',                        q: 'The animal trotting beside its owner on a lead. Which word is it?', choices: ['pas', 'ovca', 'kokoš'] },
 
-  // The mountain's nature (9)
-  jela:        { word: 'jela',         en: 'fir tree',                   q: 'The dark green evergreen trees with snow on their branches. Which word is it?', choices: ['jela', 'breza', 'vrba'] },
-  smreka:      { word: 'smreka',       en: 'spruce',                     q: 'The tall blue-green spruces rising above the others. Which word is it?', choices: ['smreka', 'bukva', 'hrast'] },
-  lisica:      { word: 'lisica',       en: 'fox',                        q: 'The red animal with a bushy white-tipped tail, out on the snow. Which word is it?', choices: ['lisica', 'mačka', 'pas'] },
-  srna:        { word: 'srna',         en: 'roe deer',                   q: 'The slender brown deer standing at the edge of the forest. Which word is it?', choices: ['srna', 'krava', 'ovca'] },
-  zec:         { word: 'zec',          en: 'hare',                       q: 'The animal with long ears that hops across the snowy meadow. Which word is it?', choices: ['zec', 'miš', 'jež'] },
-  sova:        { word: 'sova',         en: 'owl',                        q: 'The round-faced bird sitting on the old stump with big round eyes. Which word is it?', choices: ['sova', 'golub', 'kokoš'] },
-  djetlic:     { word: 'djetlić',      en: 'woodpecker',                 q: 'The red-capped bird clinging to a trunk, knocking on the bark. Which word is it?', choices: ['djetlić', 'vrabac', 'patka'] },
-  vjeverica:   { word: 'vjeverica',    en: 'squirrel',                   q: 'The little red animal with a fluffy tail nibbling a cone on a stump. Which word is it?', choices: ['vjeverica', 'kuna', 'zec'] },
-  tragovi:     { word: 'tragovi',      en: 'footprints, tracks',         q: 'The marks left in the fresh snow by an animal walking past. Which word is it?', choices: ['tragovi', 'rupe', 'kamenčići'] },
+  // Winter fun on the meadow (9)
+  snjegovic:   { word: 'snjegović',    en: 'snowman',                    q: 'The white figure built of three balls of snow. Which word is it?', choices: ['snjegović', 'kip', 'strašilo'] },
+  mrkva:       { word: 'mrkva',        en: 'carrot',                     q: 'The orange vegetable stuck in the snowman\'s face for a nose. Which word is it?', choices: ['mrkva', 'banana', 'jabuka'] },
+  sal:         { word: 'šal',          en: 'scarf',                      q: 'The striped woolly thing wrapped round the snowman\'s neck. Which word is it?', choices: ['šal', 'kaiš', 'čarapa'] },
+  grudva:      { word: 'grudva',       en: 'snowball',                   q: 'The round balls of packed snow, piled up ready to be thrown. Which word is it?', choices: ['grudva', 'jaja', 'kamenje'] },
+  sanke:       { word: 'sanke',        en: 'sled',                       q: 'The wooden seat on two runners for sliding down the snowy hill. Which word is it?', choices: ['sanke', 'kolica', 'ljuljačka'] },
+  djeca:       { word: 'djeca',        en: 'children',                   q: 'Who is sliding down the hill, laughing in the snow?', choices: ['djeca', 'vojnici', 'ribari'] },
+  iglu:        { word: 'iglu',         en: 'igloo',                      q: 'The little round house built of blocks of snow. Which word is it?', choices: ['iglu', 'šator', 'pećina'] },
+  skijas:      { word: 'skijaš',       en: 'skier',                      q: 'Who is gliding across the snow on two long boards, a pole in each hand?', choices: ['skijaš', 'plivač', 'biciklist'] },
+  planinar:    { word: 'planinar',     en: 'hiker, mountaineer',         q: 'Who is walking up the mountain with a backpack and two sticks?', choices: ['planinar', 'ribar', 'kuhar'] },
 
-  // The city below (3)
-  grad:        { word: 'grad',         en: 'city',                       q: 'Sarajevo, spread out in the valley far below the mountain. Which word is it?', choices: ['grad', 'selo', 'more'] },
-  dolina:      { word: 'dolina',       en: 'valley',                     q: 'The long low land between the mountains where the city lies. Which word is it?', choices: ['dolina', 'vrh', 'pećina'] },
-  krovovi:     { word: 'krovovi',      en: 'rooftops',                   q: 'The hundreds of red roofs of the city seen from above. Which word is it?', choices: ['krovovi', 'prozori', 'mostovi'] },
+  // The forest and its animals (12)
+  jela:        { word: 'jela',         en: 'fir tree',                   q: 'The dark green tree shaped like a cone, with snow lying on its branches. Which word is it?', choices: ['jela', 'palma', 'vrba'] },
+  bor:         { word: 'bor',          en: 'pine tree',                  q: 'The tall tree with a long bare reddish trunk and a flat crown of needles high up. Which word is it?', choices: ['bor', 'jabuka', 'breza'] },
+  sisarka:     { word: 'šišarka',      en: 'cone (of a conifer)',        q: 'The brown scaly thing that hangs on a conifer and holds its seeds. Which word is it?', choices: ['šišarka', 'kruška', 'gljiva'] },
+  planina:     { word: 'planina',      en: 'mountain',                   q: 'Trebević itself: the great snowy height rising above the forest. Which word is it?', choices: ['planina', 'ostrvo', 'pećina'] },
+  tragovi:     { word: 'tragovi',      en: 'tracks, footprints',         q: 'The marks an animal\'s paws have left in the fresh snow. Which word is it?', choices: ['tragovi', 'cvjetovi', 'oblaci'] },
+  lisica:      { word: 'lisica',       en: 'fox',                        q: 'The red animal with a bushy white-tipped tail, out on the snow. Which word is it?', choices: ['lisica', 'krava', 'kornjača'] },
+  zec:         { word: 'zec',          en: 'hare',                       q: 'The animal with very long ears that hops across the snow. Which word is it?', choices: ['zec', 'jež', 'medvjed'] },
+  sova:        { word: 'sova',         en: 'owl',                        q: 'The bird with a round face and big round eyes, sitting quite still. Which word is it?', choices: ['sova', 'roda', 'patka'] },
+  srna:        { word: 'srna',         en: 'roe deer',                   q: 'The slender brown animal on thin legs at the edge of the forest. Which word is it?', choices: ['srna', 'svinja', 'vidra'] },
+  vjeverica:   { word: 'vjeverica',    en: 'squirrel',                   q: 'The little red animal with a big fluffy tail, sitting on a stump. Which word is it?', choices: ['vjeverica', 'žaba', 'krtica'] },
+  djetlic:     { word: 'djetlić',      en: 'woodpecker',                 q: 'The red-capped bird that clings to a trunk and knocks on the bark. Which word is it?', choices: ['djetlić', 'labud', 'galeb'] },
+  vrana:       { word: 'vrana',        en: 'crow',                       q: 'The black bird hopping about on the snow near the table. Which word is it?', choices: ['vrana', 'roda', 'paun'] },
+
+  // The observatory on Čolina kapa (4)
+  zvjezdarnica:{ word: 'zvjezdarnica', en: 'observatory',                q: 'The ruined building on the hilltop where astronomers once watched the stars. Which word is it?', choices: ['zvjezdarnica', 'pekara', 'štala'] },
+  kupola:      { word: 'kupola',       en: 'dome',                       q: 'The round roof like half a ball on top of the observatory tower. Which word is it?', choices: ['kupola', 'ograda', 'kapija'] },
+  teleskop:    { word: 'teleskop',     en: 'telescope',                  q: 'The long tube on three legs, pointed at the sky for looking at the stars. Which word is it?', choices: ['teleskop', 'štap', 'kišobran'] },
+  stepenice:   { word: 'stepenice',    en: 'stairs',                     q: 'The stone steps that lead up the hill to the observatory. Which word is it?', choices: ['stepenice', 'tobogan', 'ograda'] },
 
   // The Olympic bobsleigh track (4 + the last)
-  bob:         { word: 'bob',          en: 'bobsleigh',                  q: 'The old racing sled on display at the start of the track. Which word is it?', choices: ['bob', 'auto', 'kajak'] },
-  krivina:     { word: 'krivina',      en: 'bend, curve',                q: 'Where the track sweeps round in a steep banked turn. Which word is it?', choices: ['krivina', 'raskrsnica', 'pećina'] },
-  grafit:      { word: 'grafit',       en: 'graffiti',                   q: 'The bright painted pictures and letters covering the old track walls. Which word is it?', choices: ['grafit', 'tapeta', 'poster'] },
-  beton:       { word: 'beton',        en: 'concrete',                   q: 'The grey pillars of cast stone holding the track up. Which word is it?', choices: ['beton', 'drvo', 'staklo'] },
+  bob:         { word: 'bob',          en: 'bobsleigh',                  q: 'The racing sled with a rounded nose in which a crew shot down the ice track. Which word is it?', choices: ['bob', 'bicikl', 'kajak'] },
+  krivina:     { word: 'krivina',      en: 'bend, curve',                q: 'Where the track sweeps round in a great turn with a high wall on its outside. Which word is it?', choices: ['krivina', 'raskrsnica', 'stepenice'] },
+  grafit:      { word: 'grafit',       en: 'graffiti',                   q: 'The bright pictures and letters sprayed all over the old concrete walls. Which word is it?', choices: ['grafit', 'ćilim', 'zavjesa'] },
+  boja:        { word: 'boja',         en: 'paint, colour',              q: 'What is in the open tins, red, blue and yellow, with a brush beside them? Which word is it?', choices: ['boja', 'supa', 'med'] },
   // the last word: the track itself
-  staza:       { word: 'staza',        en: 'track',                      q: 'The winding Olympic bobsleigh run of 1984, snaking down through the forest. Which word is it?', choices: ['staza', 'cesta', 'rijeka'] },
+  staza:       { word: 'staza',        en: 'track',                      q: 'The Olympic bobsleigh run of 1984, winding down through the forest on its concrete pillars. Which word is it?', choices: ['staza', 'rijeka', 'ograda'] },
 
   // Finale
   olimpijada:  { word: 'olimpijada',   en: 'the Olympic Games' },
@@ -69,11 +90,11 @@ export const CULTURE = {
   place: 'Trebević',
   subtitle: 'Bosnia and Herzegovina · the mountain above Sarajevo',
   facts: [
-    ['Sarajevo\'s mountain', 'Trebević rises right above Sarajevo, to 1,629 metres. For generations it has been the city\'s place for walks, picnics, sledging and fresh air, close enough to reach on foot from the old town.'],
-    ['1984', 'At the 1984 Winter Olympics, the bobsleigh and luge races were held on Trebević, on a concrete track winding 1,300 metres down through the forest.'],
-    ['The graffiti track', 'Damaged in the war of the 1990s and left to the forest, the old track has become a gallery of graffiti, visited by walkers and artists from all over the world.'],
-    ['The cable car', 'The cable car from Bistrik in the old town up to Trebević first opened in 1959. Destroyed in the war, it was rebuilt and opened again in 2018, carrying people up in about ten minutes.'],
-    ['The observatory', 'On the mountain stand the ruins of an astronomical observatory from before the war, once used by the city\'s stargazers.'],
-    ['Winter on the mountain', 'In winter the forests of fir and spruce fill with snow; foxes, roe deer and hares leave their tracks around the mountain huts.'],
+    ['Sarajevo\'s mountain', 'Trebević rises straight out of the old town of Sarajevo to 1,627 metres. For generations it has been the city\'s own mountain: for walks, picnics, sledging and clean air above the winter fog.'],
+    ['The cable car', 'The Trebević cable car first ran in 1959, from Bistrik in the old town up to the lookout at 1,160 metres. Destroyed in the war, it was rebuilt and opened again in 2018; its cabins are painted in the colours of the Olympic rings and of the flag.'],
+    ['1984', 'At the Winter Olympics of 1984 the bobsleigh and luge races were run on Trebević, on a concrete track winding 1,300 metres down through the forest in thirteen bends.'],
+    ['The graffiti track', 'Damaged in the war of the 1990s and left to the forest, the old track has become an open-air gallery: every metre of it is covered in graffiti, and walkers come from all over the world to follow it downhill.'],
+    ['Čolina kapa', 'On a hilltop of the mountain stand the ruins of the observatory of Čolina kapa, built on an old Austro-Hungarian fort. Its domes are empty now, but the sky above it is as clear as ever.'],
+    ['Winter on the mountain', 'In winter the firs and pines are heavy with snow, the mountain lodges keep their stoves burning, and foxes, hares and roe deer leave their tracks between the trees.'],
   ],
 };

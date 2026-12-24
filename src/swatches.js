@@ -12,5 +12,11 @@ const SWATCH = {
   pixel: S(`<path d="M4 8 H8 V4 H24 V8 H32 V12 H36 V16 H28 V20 H12 V16 H4 Z" fill="${B}"/><path d="M12 8 H20 V12 H12 Z" fill="#6f9bf5"/><path d="M24 12 H28 V16 H20 V16 H24 Z" fill="#1a4fc0"/>`),
   cel: S(`<path d="${BLOB}" fill="${B}"/><path d="M5 14 C 14 17 28 16 35.2 9 C 36 17 27 19 19 18.6 C 12 18.4 6 18 5 14 Z" fill="#1a4fc0"/><path d="${BLOB}" fill="none" stroke="${I}" stroke-width="2"/>`),
   comic: S(`<path d="${BLOB}" fill="#9dbbf7"/>` + dots([[9, 8, 1.5], [14, 8, 1.5], [19, 8, 1.5], [24, 8, 1.5], [29, 8, 1.5], [6.6, 12, 1.6], [11.6, 12, 1.7], [16.6, 12, 1.7], [21.6, 12, 1.7], [26.6, 12, 1.7], [31.6, 12, 1.6], [9, 16, 1.6], [14, 16, 1.7], [19, 16, 1.7], [24, 16, 1.7], [29, 16, 1.4]], B) + `<path d="${BLOB}" fill="none" stroke="${I}" stroke-width="2.2"/>`),
+  // the looks that are a choice of colours: the same wash, in theirs
+  sepia: S(`<path d="${BLOB}" fill="#a9825a" opacity=".55"/><path d="M8 13 C 10 8 18 7 24 8 S 31 14 24 15.6 S 7 17 8 13 Z" fill="#5b3c22" opacity=".5"/><path d="${BLOB}" fill="none" stroke="#4a3220" stroke-width="1.3" opacity=".7"/>`),
+  blueprint: S(`<path d="${BLOB}" fill="#1c4f96"/><path d="M8 9 H30 M8 13 H30 M13 6 V16 M19 6 V16 M25 6 V16" stroke="#eef3f6" stroke-width=".8" opacity=".75" fill="none"/>`),
+  pastel: S(`<path d="M3 12 C 4 5 13 3 20 4 C 20 9 20 14 19 18.6 C 11 18.6 2.6 18.6 3 12 Z" fill="#f3b8c6"/><path d="M20 4 C 27 4 35 4 35.4 11 C 35.6 17 27 19 19 18.6 C 20 14 20 9 20 4 Z" fill="#a9d3ee"/><path d="M9 12 C 14 9 24 9 30 12" stroke="#fdf3c8" stroke-width="2.4" stroke-linecap="round" fill="none"/>`),
+  dusk: S(`<path d="${BLOB}" fill="#3a3f86"/><path d="M5 14 C 14 17 28 16 35.2 9 C 36 17 27 19 19 18.6 C 12 18.4 6 18 5 14 Z" fill="#23244f"/><circle cx="27" cy="9" r="2.6" fill="#ffb347"/><circle cx="12" cy="10" r="1.2" fill="#ffd27a"/>`),
+  kilim: S(`<path d="M3 4 H35 V18 H3 Z" fill="#a11c1c"/><path d="M8 11 L13 6 L18 11 L13 16 Z M20 11 L25 6 L30 11 L25 16 Z" fill="#dfa02b"/><path d="M11 11 L13 9 L15 11 L13 13 Z M23 11 L25 9 L27 11 L25 13 Z" fill="#1f2b6e"/><path d="M3 4 H35 M3 18 H35" stroke="#f2e6c4" stroke-width="1.6"/>`),
 };
 export const swatch = (style) => SWATCH[style] || '';

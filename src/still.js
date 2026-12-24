@@ -5,12 +5,13 @@
 // once, as the town opens: each corner at its place in the town, all of one paint in one part, by the squares of the town (the town's own
 // parts, src/paper.js, stand beside them in `stage`). A piece that moves after all, is hidden, or gets another shape, is taken out of its
 // part at once and drawn on its own again, as it always was (wake); when it has stood still for a while, it goes back in (rest).
-// When the town comes alive, everything moves: the parts are given up, the last of them as the life begins.
+// When the town comes alive, everything moves: the parts are given up, the last of them as the life begins, and the pieces go into the
+// parts of the living town instead (LIVE, below), where they move and are still drawn together.
 //
 // It also sees to where everything is (tend): three.js works that out anew for every object in every picture, moved or not. Here only
 // what has changed since the last picture is worked out, and whatever hangs on it.
 import * as THREE from 'three';
-import { stage, shared, stillMat, isWash, isHull, CELL, SPLIT, UNSEEN } from './paper.js';
+import { stage, shared, stillMat, liveMat, isWash, isHull, CELL, SPLIT, UNSEEN } from './paper.js';
 
 const CALM = 40;      // pictures a piece has to stand still for before it goes (back) into its part
 const NUMBERS = { position: 3, normal: 3, uv: 2, aCol: 3, aBleed: 3, aSeed: 3, aPar: 4, aAni: 4, aOwn: 3, aOwnN: 3, aRx: 4, aRz: 3 }, KEPT = ['uv', 'aCol', 'aBleed', 'aSeed', 'aPar', 'aAni'], EDGE = ['position', 'normal', 'aSeed', 'aAni', 'aOwn'];
@@ -93,7 +94,7 @@ function rest(r) {
 // Once, before the town's first picture (by then everybody has taken up the pose they stand in): everything that fits is put into parts.
 // In a town that is alive already there is nothing to do
 function settle(scene) {
-  on = true; if (shared.uLife.value > 0) return;
+  on = true; const alive = shared.uLife.value > 0;
   scene.updateMatrixWorld();
   // the pieces, by their paint and (where there is much of one paint) by the square of the town they stand in
   const groups = new Map(), seen = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
@@ -102,6 +103,8 @@ function settle(scene) {
     const w = weld(m.geometry), r = { mesh: m, geo: m.geometry, mat: m.material, hulls: edgeOf(m), first: w.first, tri: w.tri, M: new Float64Array(16), asleep: false, calm: 0, seen: 0, shown: seen(m), ani: -1, pos: m.geometry.attributes.position.version, edges: [] };
     let list = groups.get(m.material); if (!list) groups.set(m.material, list = []); list.push(r); of.set(m, r); all.push(r);
   });
+  if (alive) return;      // (a town that is alive already: its pieces go straight into the parts of the living town, see quicken)
+  warm(groups);
   for (const [mat, list] of groups) {
     const whole = list.reduce((s, r) => s + r.first.length, 0) < SPLIT, cells = new Map();
     for (const r of list) { const e = r.mesh.matrixWorld.elements, key = whole ? '' : Math.floor(e[12] / CELL) + ' ' + Math.floor(e[14] / CELL); let c = cells.get(key); if (!c) cells.set(key, c = []); c.push(r); }
@@ -152,11 +155,15 @@ const intact = () => { for (let i = 0; i < nodes.length; i++) { const o = nodes[
 export function tend(scene) {
   frame++; if (scene.matrixWorldAutoUpdate) scene.matrixWorldAutoUpdate = false;
   if (!on) settle(scene);
-  const sketch = banks.length > 0 && !(shared.uLife.value > 0);
+  const alive = shared.uLife.value > 0, sketch = banks.length > 0 && !alive;
   if (stirred || nodes[0] !== scene || (frame % 32 === 0 && !intact())) listed(scene);
   pass(sketch);
+  if (alive) {      // (the town is alive: the parts of the sketch are given up, and every piece goes into the parts of the living town)
+    if (!live) { for (const r of all) if (r.asleep) wake(r); for (const b of banks) for (const m of b.meshes) { stage.remove(m); m.geometry.dispose(); } banks.length = 0; quicken(); }
+    else { for (const r of all) if (r.slot >= 0 && r.seen !== frame && r.put !== 0) { r.put = 0; live.data.fill(0, r.slot * 16, r.slot * 16 + 16); live.dirty = true; } if (live.dirty) { live.tex.needsUpdate = true; live.dirty = false; } }      // (seen: one that was taken out of the town is drawn nowhere)
+    return;
+  }
   if (!banks.length) return;
-  if (!sketch) { for (const r of all) { if (r.asleep) wake(r); } for (const b of banks) for (const m of b.meshes) { stage.remove(m); m.geometry.dispose(); } banks.length = all.length = 0; of = new WeakMap(); notes.fill(null); return; }      // (the town is alive)
   for (const r of all) if (r.asleep && r.seen !== frame) wake(r);      // (it has been taken out of the town)
   // the evening comes before the life does: from then on a few pieces a picture go back to being drawn on their own, so that not all of them come at once when it begins
   if (shared.uSun.value > 0) for (let k = 0; k < 14 && next < all.length; next++) if (all[next].asleep) { wake(all[next]); all[next].gone = true; k++; }
@@ -184,6 +191,12 @@ function pass(sketch) {
     went[i] = +moved; const r = notes[i];
     if (!r && !kids[i]) continue;      // (nothing hangs on it and it is in no part: whether it is to be seen is nobody's business here)
     const shown = shows[i] = (a < 0 || shows[a] === 1) && nodes[i].visible ? 1 : 0;
+    if (r && live) {      // the living town: where the piece is now goes into the list its part reads (nothing at all, if it is hidden)
+      if (!(r.slot >= 0)) continue; r.seen = frame; const o = r.mesh;
+      if (o.geometry !== r.geo || o.material !== r.mat || r.geo.attributes.position.version !== r.pos) { live.data.fill(0, r.slot * 16, r.slot * 16 + 16); live.dirty = true; r.slot = -1; show(r, true); continue; }      // (another shape or another paint: from now on it is drawn on its own)
+      if (moved || shown !== r.put) { const d = live.data, at = r.slot * 16; if (shown) { const e = world[i].elements; for (let j = 0; j < 16; j++) d[at + j] = e[j]; } else d.fill(0, at, at + 16); r.put = shown; live.dirty = true; }
+      continue;
+    }
     if (!r || !sketch) continue;
     const o = r.mesh; r.seen = frame; let same = shown === 1 && !r.gone && o.geometry === r.geo && o.material === r.mat && r.geo.attributes.position.version === r.pos;
     for (let h = 0; h < r.hulls.length; h++) if (!r.hulls[h].visible || r.hulls[h].parent !== o) same = false;
@@ -192,6 +205,58 @@ function pass(sketch) {
     else if (!r.asleep) { if (++r.calm > CALM) rest(r); }
     else if (r.ani !== r.geo.attributes.aAni.version) { times(r); r.bank.attrs.aAni.addUpdateRange(r.at * 4, r.first.length * 4); r.bank.attrs.aAni.needsUpdate = true; }
   }
+}
+
+// ---- the living town ----
+// When the town is alive nearly everything moves, and every piece used to be sent to the graphics chip on its own again, with its outline:
+// over a thousand things for one picture of Jahorina, where the sketch needs ninety. On a weak phone that sending took several pictures' time.
+// So the pieces stay together: all of one paint are one part (and their outlines one more), each corner knows which piece it belongs to,
+// and where that piece is just now stands in a list of matrices that the part looks up (LIVE in src/paper.js). A piece that moves costs
+// sixteen numbers written into that list; one that is hidden is written as nothing.
+let live = null, dummies = [];
+const LISTS = { position: 3, normal: 3, uv: 2, aCol: 3, aBleed: 3, aSeed: 3, aPar: 4, aAni: 4, aPiece: 1 }, OUTLINE = ['position', 'normal', 'aSeed', 'aAni', 'aPiece'];
+function quicken() {
+  for (const m of dummies) { stage.remove(m); m.geometry.dispose(); } dummies = [];
+  const recs = all.filter((r) => !r.gone && r.mesh.geometry === r.geo && r.mesh.material === r.mat), n = recs.length;
+  if (!n) { live = { n: 0, data: new Float32Array(0), tex: { needsUpdate: false }, dirty: false }; return; }
+  const H = Math.ceil(n * 4 / 256), data = new Float32Array(256 * H * 4), tex = new THREE.DataTexture(data, 256, H, THREE.RGBAFormat, THREE.FloatType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; shared.uPieces.value = tex;
+  const groups = new Map(), seen = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return 0; return 1; };
+  // All paints of one kind are one part now, whatever word they belong to: in a living town every word is painted, so its own moment of the paint
+  // (uT, the one thing in which two paints of a kind differ) no longer counts. So the whole of the town's people and animals is three or four things to draw
+  const kindOf = (m) => JSON.stringify([m.side, m.userData.defines || {}, m.uniforms.uVivid?.value || 0, m.uniforms.uFar?.value ?? 1]), first = new Map();
+  recs.forEach((r, i) => { r.slot = i; r.put = seen(r.mesh); r.seen = frame; if (r.put) data.set(r.mesh.matrixWorld.elements, i * 16); const key = kindOf(r.mat); if (!first.has(key)) first.set(key, r.mat); const mat = first.get(key); let l = groups.get(mat); if (!l) groups.set(mat, l = []); l.push(r); });
+  for (const [mat, list] of groups) {
+    const nv = list.reduce((t, r) => t + r.first.length, 0), ni = list.reduce((t, r) => t + r.tri.length, 0), Index = nv > 65535 ? Uint32Array : Uint16Array, lists = {}, attrs = {};
+    for (const k in LISTS) { lists[k] = new Float32Array(nv * LISTS[k]); attrs[k] = new THREE.BufferAttribute(lists[k], LISTS[k]); }
+    const index = new Index(ni), edges = new Map(); let at = 0, i0 = 0;
+    for (const r of list) for (const h of r.hulls) { let e = edges.get(h.material); if (!e) edges.set(h.material, e = { n: 0 }); e.n += r.tri.length; }
+    for (const e of edges.values()) { e.index = new Index(e.n); e.n = 0; }
+    for (const r of list) {
+      const g = r.geo.attributes, f = r.first, t = r.tri, turned = r.mesh.matrixWorld.determinant() < 0;      // (a mirrored piece: its triangles the other way round)
+      for (const k in LISTS) {
+        if (k === 'aPiece') { lists.aPiece.fill(r.slot, at, at + f.length); continue; }
+        const a = g[k]; if (!a) continue; const size = LISTS[k], from = a.array, to = lists[k]; for (let i = 0, c = at * size; i < f.length; i++, c += size) { const j = f[i] * size; for (let q = 0; q < size; q++) to[c + q] = from[j + q]; }
+      }
+      const put = (a, o) => { if (!turned) for (let i = 0; i < t.length; i++) a[o + i] = at + t[i]; else for (let i = 0; i < t.length; i += 3) { a[o + i] = at + t[i]; a[o + i + 1] = at + t[i + 2]; a[o + i + 2] = at + t[i + 1]; } };
+      put(index, i0); for (const h of r.hulls) { const e = edges.get(h.material); put(e.index, e.n); e.n += t.length; }
+      at += f.length; i0 += t.length; r.asleep = false; show(r, false);
+    }
+    const make = (names, ix, material, order) => {
+      const pg = new THREE.BufferGeometry(); for (const k of names) pg.setAttribute(k, attrs[k]); pg.setIndex(new THREE.BufferAttribute(ix, 1)); pg.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+      const lm = liveMat(material); if (lm.uniforms.uT) lm.uniforms = { ...lm.uniforms, uT: { value: 1e6 } };      // (painted, all of it)
+      const m = new THREE.Mesh(pg, lm); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; stage.add(m);
+    };
+    make(Object.keys(LISTS), index, mat, 0); for (const [material, e] of edges) make(OUTLINE, e.index, material, 1);
+  }
+  tex.needsUpdate = true; live = { n, data, tex, dirty: false };
+}
+// The paints of the living town are other programs for the graphics chip than those of the sketch. So that none of them has to be prepared in
+// the middle of the finale, one of each kind is in the town from the start, drawing nothing
+function warm(groups) {
+  const kinds = new Map(), note = (m) => { const key = JSON.stringify([isHull(m), m.side, m.userData.defines || {}]); if (!kinds.has(key)) kinds.set(key, m); };
+  for (const [mat, list] of groups) { note(mat); for (const r of list) for (const h of r.hulls) note(h.material); }
+  for (const m of kinds.values()) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(9), 3)); const d = new THREE.Mesh(g, liveMat(m)); d.frustumCulled = false; d.matrixAutoUpdate = false; stage.add(d); dummies.push(d); }
 }
 
 // for the picture of the shadows (src/shade.js): is this piece drawn with others just now, and the parts with those of them that throw a shadow

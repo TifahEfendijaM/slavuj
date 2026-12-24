@@ -1,6 +1,6 @@
 // Values you can tweak. Save the file and the game reloads with the new values.
 export default {
-  style: 'watercolor',   // the look: 'watercolor' (the original), or the trials 'pencil', 'crayon', 'gouache', 'spray', 'pixel'. The pause menu's Style button and ?style=... in the address override it
+  style: 'watercolor',   // the look: 'watercolor' (the original), the trials 'pencil', 'crayon', 'gouache', 'spray', 'pixel', 'cel', 'comic', or a choice of colours over the watercolour: 'sepia', 'blueprint', 'pastel', 'dusk', 'kilim'. The pause menu's Style button and ?style=... in the address override it
   flight: {
     cruiseSpeed: 14,      // normal flying speed
     minSpeed: 6,          // slowest the bird can fly
@@ -46,7 +46,7 @@ export default {
   camera: { fov: 60, distance: 2.7, flightDistance: 2.2,   // how far behind the bird the camera sits: when perched or swimming, and in flight
     smooth: 6, diveFovBoost: 12 },
   bird: { scale: 0.5, blue: '#2466e8', blueDark: '#1a4fc0', yellow: '#ffc61a' },
-  orb: { hoverHeight: 2, size: 0.5 },   // how high an orb floats above its object, and how big it is
+  orb: { hoverHeight: 2, size: 0.42, apart: 7 },   // how high an orb floats above its object, how big it is, and how far apart at least the orbs are that are out at the same time (the others of a heap wait their turn)
   guide: { near: 70 },   // the edge arrow to the nearest orb shows only while no orb is in view within this many metres
   cutscene: {
     closeDuration: 8.6,    // seconds, when one object is coloured

@@ -20,6 +20,7 @@ export function townModule(d) {
       next.length = 0; for (const c of d.calls || []) next.push(c[4] * (0.4 + Math.random() * 0.6));
       return world;
     },
+    snow: d.snow || null,      // (a winter town: the paint tags whose surfaces lie under snow; see "winter" in src/main.js)
     sideOf: d.sideOf || (() => 0),
     swimClamp: d.swimClamp,
     waterDrift: d.waterDrift,
