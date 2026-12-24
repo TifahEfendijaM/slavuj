@@ -31,9 +31,10 @@ for (const m of ALL) if (m.wip && import.meta.env.PROD) m.soon = true;
 const params = new URLSearchParams(location.search);
 const slot = params.get('slot') ? '-' + params.get('slot') : '';
 
-// The course's plan (Fahrudin, for easybosnian): the page /slavuj passes ?plan=a1:neum.blagaj.mostar,a2:konjic.sarajevo,...
-// (the towns the course's journey visits, in its order, each under the level that first reaches it) and ?open=a1.a2
-// (the levels this player has reached). Only those towns are shown, each opening at its level. Kept for the whole visit.
+// The course's plan (Fahrudin, for easybosnian): the page /slavuj passes ?plan=a1:neum.blagaj.mostar,a2:konjic.vrelobosne,...
+// (the towns the course's journey visits, in its order, each under a level of the course) and ?open=a1.a2 (the levels this
+// player has reached). Only those towns are shown, and they open one after the other, as far as the player's level goes
+// (waitsFor, below). Kept for the whole visit.
 const PLAN_KEY = 'slavuj-plan';
 function readPlan() {
   let plan = params.get('plan'), open = params.get('open');
@@ -79,9 +80,17 @@ export function markFinished(id) { keep(wonKey(id), '1'); }
 export const finished = (id) => { try { if (localStorage.getItem(wonKey(id))) return true; } catch (e) { /* */ } return !!progress(id).finale; };
 // finished maps (not wip/soon) are all open for now so players can fly straight to any ready town;
 // wip maps stay behind the previous town locally (?unlock opens them too) and are marked soon in builds
-// with a plan: a town opens at its level, and a town the player has already started stays open (begun anew too)
+// with a plan the towns are flown in its order: a town opens once the player has reached its level of the course and has
+// finished the town before it (Fahrudin, 2026-12-25). A town the player has already started stays open (begun anew too)
 const begun = (id) => finished(id) || (progress(id).done || []).length > 0 || !!progress(id).restarted;
-export const unlocked = (i) => PLAN ? !MAPS[i].soon && (PLAN.open.has(MAPS[i].level) || begun(MAPS[i].id))
+const before = (i) => MAPS.slice(0, i).reverse().find((m) => !m.soon);      // (the town to finish first; the first one has none)
+// what a town of the plan still waits for: { level } (the course has not come that far), { town } (the one before it is not
+// finished), or null: nothing, it is open. The level comes first: until it is reached, finishing the town before opens nothing
+export function waitsFor(i) {
+  const m = MAPS[i]; if (!PLAN || begun(m.id)) return null;
+  const prev = before(i); return !PLAN.open.has(m.level) ? { level: m.level } : prev && !finished(prev.id) ? { town: prev } : null;
+}
+export const unlocked = (i) => PLAN ? !MAPS[i].soon && !waitsFor(i)
   : (!MAPS[i].wip && !MAPS[i].soon) || params.has('unlock') || (i > 0 && finished(MAPS[i - 1].id));
 const asked = MAPS.findIndex((m) => m.id === params.get('map'));
 export const MAP_ID = asked >= 0 && !MAPS[asked].soon && (!PLAN || unlocked(asked)) ? MAPS[asked].id : null;

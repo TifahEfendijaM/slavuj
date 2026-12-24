@@ -2,7 +2,7 @@
 // town along a dotted route, and a postcard of the town that is chosen. The nightingale sits on that town's pin.
 // The ground is painted once (src/bosnia-ground.js), the bird is in src/bosnia-bird.js; no three.js here, so the page stays light.
 import './bosnia.css';
-import { MAPS, progress, unlocked, mapUrl, finished } from './maps/index.js';
+import { MAPS, progress, unlocked, waitsFor, mapUrl, finished } from './maps/index.js';
 import { WORD_COUNTS } from './maps/counts.js';
 import { ring, brushBar, reduced, smoothPath, mayFocus } from './sketch.js';
 import { at, dice, paintGround } from './bosnia-ground.js';
@@ -95,7 +95,8 @@ export function showBosnia() {
   });
   // a town that has opened since the map was last looked at (the course has moved on, or the game has grown)
   if (mem.seen) for (const t of towns) t.fresh = t.open && !t.words && !(t.m.id in mem.seen);
-  const why = (t) => (t.state === 'soon' ? 'Still in the making. Coming soon!' : t.m.level ? `Opens at level ${t.m.level} of the course` : `Opens when ${towns[t.i - 1]?.m.name} is finished`);
+  // why a town is shut. With the course's plan: its level is not reached yet, or (the level is) the town before it is not finished
+  const why = (t) => { const w = waitsFor(t.i); return t.state === 'soon' ? 'Still in the making. Coming soon!' : w?.level ? `Opens at level ${w.level} of the course` : `Opens when ${(w?.town || towns[t.i - 1]?.m)?.name} is finished`; };
   const counted = (t) => (t.done && t.words >= t.n ? `all ${t.n} words` : `${t.words} of ${t.n} words`);
   const spoken = (t) => [t.m.name, t.m.level ? `level ${t.m.level}` : `town ${t.i + 1} of ${towns.length}`, t.m.en, ...(t.state === 'locked' || t.state === 'soon' ? ['locked', why(t)[0].toLowerCase() + why(t).slice(1).replace('!', '')] : [counted(t), t.done ? 'finished' : t.fresh ? 'open, new' : 'open'])].join(', ');
   // where to begin: the town flown to last, if it is not finished; then the next open one after it. Without a memory: a town already begun, then the first open one
