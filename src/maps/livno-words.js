@@ -5,7 +5,7 @@
 export const WORDS = {
   // Zone 1: Krug Plateau & Wild Horses (11)
   krdo: {
-    word: 'krdo', en: 'herd', choices: ['krdo', 'stado', 'jato'],
+    word: 'krdo', en: 'herd', choices: ['krdo', 'roj', 'jato'],
     note: 'Over eight hundred wild horses roam free across the windswept Krug plateau above Livno, descended from farm horses released in the 1970s.',
     hint: 'On the snowy Krug plateau above the river, a free band of horses stands together.',
   },
@@ -40,17 +40,17 @@ export const WORDS = {
     hint: 'Behind the charging wild horse on the southern plateau, snow sprays high into the air.',
   },
   visoravan: {
-    word: 'visoravan', en: 'plateau', choices: ['visoravan', 'dolina', 'ravnica'],
+    word: 'visoravan', en: 'plateau', choices: ['visoravan', 'klisura', 'pećina'],
     note: 'The Krug highland plateau sits above 1,100 metres between Livno and Mount Cincar, open to crisp sun and mountain winds.',
-    hint: 'A wide snow-blanketed highland terrace rises on the far western side.',
+    hint: 'High up, yet wide and level on top, this snowy land rises on the far western side.',
   },
   pasnjak: {
     word: 'pašnjak', en: 'pasture', choices: ['pašnjak', 'njiva', 'voćnjak'],
     note: 'Rich summer alpine pastures around Livno are filled with wild thyme and sage, which give famous Livanjski sir its unmistakable flavour.',
-    hint: 'Golden tufts of winter grass peek through the snow on the southern plateau meadow.',
+    hint: 'Two wild horses feed here on the golden winter grass that peeks through the snow.',
   },
   pojilo: {
-    word: 'pojilo', en: 'watering trough', choices: ['pojilo', 'bunar', 'korito'],
+    word: 'pojilo', en: 'watering trough', choices: ['pojilo', 'gnijezdo', 'zvono'],
     note: 'Local volunteers and mountaineers maintain stone watering troughs and salt blocks on the Krug plateau so the wild horses thrive in deep winter.',
     hint: 'A carved stone watering trough sits near the plateau path where the horses gather.',
   },
@@ -72,9 +72,9 @@ export const WORDS = {
     hint: 'A dark arched cave mouth opens at the base of the Duman limestone cliff.',
   },
   siga: {
-    word: 'siga', en: 'icicle', choices: ['siga', 'pahulja', 'grad'],
-    note: 'Spray from the rushing Duman spring freezes along the overhanging cliff rocks on crisp January mornings, forming gleaming curtains of icicles.',
-    hint: 'Glittering frozen icicles hang beneath the limestone arch above the Duman spring.',
+    word: 'siga', en: 'dripstone', choices: ['siga', 'pahulja', 'grad'],
+    note: 'Water that seeps through the karst around Livno leaves a little lime behind, drop by drop, and over thousands of years hanging cones of stone grow from the roofs of the caves.',
+    hint: 'Drop by drop, water has left these hanging cones of brown stone under the arch of the Duman spring.',
   },
   poledica: {
     word: 'poledica', en: 'black ice', choices: ['poledica', 'bljuzga', 'mraz'],
@@ -87,19 +87,19 @@ export const WORDS = {
     hint: 'White frost-feathered branches gleam beside the western bank near the spring.',
   },
   bura: {
-    word: 'bura', en: 'cold north wind', choices: ['bura', 'jugo', 'povjetarac'],
+    word: 'bura', en: 'cold north wind', choices: ['bura', 'munja', 'duga'],
     note: 'The fierce dry north-easterly bura sweeps down from the Dinaric peaks across Livanjsko polje, polishing the sky to a brilliant crystalline blue.',
     hint: 'A wind-sculpted pine leans south with swirling frosty wind ribbons above the western ridge.',
   },
   vijavica: {
-    word: 'vijavica', en: 'snowstorm drift', choices: ['vijavica', 'oluja', 'pljusak'],
+    word: 'vijavica', en: 'snowstorm drift', choices: ['vijavica', 'duga', 'pljusak'],
     note: 'Even under bright winter sun, strong mountain gusts lift loose powder snow into sweeping snowdrifts across the open karst slopes.',
     hint: 'Sculpted swirling snowdrift crests rise on the windward slope north of the dairy.',
   },
   hladnoca: {
     word: 'hladnoća', en: 'coldness', choices: ['hladnoća', 'vrućina', 'sparina'],
     note: 'High mountain elevation gives Livno crisp, dry winters where frosted crystals cling to stone posts long past noon.',
-    hint: 'A frosted brass outdoor thermometer post ringed with icy blue crystals stands on the east bank.',
+    hint: 'The thermometer on the east bank shows many degrees below zero, and blue ice grows round its post.',
   },
 
   // Zone 3: Livanjski Sir Artisan Dairy & Wool Craft (11)
@@ -111,7 +111,7 @@ export const WORDS = {
   sirana: {
     word: 'sirana', en: 'cheese cellar', choices: ['sirana', 'pivara', 'uljara'],
     note: 'Livanjski sir has been aged on wooden spruce boards since 1885, developing its firm golden wheel and savoury mountain aroma.',
-    hint: 'Inside the timber-roofed cheese curing house next to the dairy, golden wheels line the shelves.',
+    hint: 'Golden wheels ripen on the long shelves of this stone house next to the dairy.',
   },
   sirutka: {
     word: 'sirutka', en: 'whey', choices: ['sirutka', 'kajmak', 'puter'],
@@ -119,9 +119,9 @@ export const WORDS = {
     hint: 'A glazed earthenware jug brimming with pale golden whey stands outside the cheese house.',
   },
   kaca: {
-    word: 'kaca', en: 'wooden tub', choices: ['kaca', 'bačva', 'kanister'],
+    word: 'kaca', en: 'wooden tub', choices: ['kaca', 'vreća', 'kanister'],
     note: 'Round iron-hooped oak tubs are traditional in Dinaric farmhouses for salting cheese wheels, brining milk curds, and storing winter provisions.',
-    hint: 'A wide wooden oak vat bound with dark iron hoops sits in the dairy yard.',
+    hint: 'A wide, open oak vat, bound with dark iron hoops and full of milk, stands in the dairy yard.',
   },
   cjedilo: {
     word: 'cjedilo', en: 'strainer', choices: ['cjedilo', 'rende', 'mlin'],
@@ -134,7 +134,7 @@ export const WORDS = {
     hint: 'A shepherd holding a tall carved wooden crook stands beside the dairy yard.',
   },
   gunj: {
-    word: 'gunj', en: 'wool cloak', choices: ['gunj', 'kaput', 'prsluk'],
+    word: 'gunj', en: 'wool cloak', choices: ['gunj', 'kaiš', 'šešir'],
     note: 'Woven from thick fulled mountain wool, a traditional Bosnian gunj sheds freezing wind and sleet during long days on high pastures.',
     hint: 'A heavy dark wool shepherd cloak with red trim hangs on a wooden stand beside the shepherd.',
   },
@@ -154,7 +154,7 @@ export const WORDS = {
     hint: 'A sturdy wooden hand-loom strung with red and cream threads stands outside the creamery.',
   },
   cebe: {
-    word: 'ćebe', en: 'blanket', choices: ['ćebe', 'jorgan', 'čaršaf'],
+    word: 'ćebe', en: 'blanket', choices: ['ćebe', 'zavjesa', 'čaršaf'],
     note: 'A thick hand-woven wool blanket keeps every mountain room warm when frosty winter stars glitter over Livanjsko polje.',
     hint: 'A brightly striped wool blanket is folded over a wooden bench near the loom.',
   },
@@ -171,7 +171,7 @@ export const WORDS = {
     hint: 'Freshly split hardwood logs are neatly stacked right beside the stone hearth.',
   },
   drvarnica: {
-    word: 'drvarnica', en: 'woodshed', choices: ['drvarnica', 'šupa', 'tavan'],
+    word: 'drvarnica', en: 'woodshed', choices: ['drvarnica', 'škola', 'bolnica'],
     note: 'Every mountain home builds a sturdy timber woodshed to keep dry winter firewood clear of deep January snow.',
     hint: 'A snow-roofed timber woodshed packed with neatly stacked logs stands behind the hearth.',
   },
@@ -203,7 +203,7 @@ export const WORDS = {
   kutlaca: {
     word: 'kutlača', en: 'ladle', choices: ['kutlača', 'viljuška', 'kašičica'],
     note: 'Long-handled wooden and copper ladles serve rich stew straight from the clay pot into warm earthenware bowls.',
-    hint: 'A curved wooden ladle rests right across the rim of the steaming soup pot.',
+    hint: 'This deep wooden scoop on a long handle serves the soup; now it lies on the table beside the pot.',
   },
   slanik: {
     word: 'slanik', en: 'salt cellar', choices: ['slanik', 'šećernica', 'biber'],
@@ -213,9 +213,9 @@ export const WORDS = {
 
   // Zone 5: Winter Village, Snow Fun & Wind Ridge (10)
   stala: {
-    word: 'štala', en: 'barn', choices: ['štala', 'ambar', 'mlinica'],
+    word: 'štala', en: 'barn', choices: ['štala', 'crkva', 'mlinica'],
     note: 'Warm timber-and-stone barns shelter mountain livestock and aromatic summer hay through Livno\'s snowy months.',
-    hint: 'A cosy timber-and-stone barn with a snow-laden gable roof stands on the southern plateau.',
+    hint: 'A cosy red barn with thick snow on its roof stands on the southern plateau.',
   },
   stog: {
     word: 'stog', en: 'haystack', choices: ['stog', 'snop', 'bala'],
@@ -245,7 +245,7 @@ export const WORDS = {
   subara: {
     word: 'šubara', en: 'fur hat', choices: ['šubara', 'šešir', 'kačket'],
     note: 'A tall warm sheepskin šubara protects ears and brow against freezing mountain blasts on the Dinaric highlands.',
-    hint: 'A plush dark brown sheepskin winter hat rests on a wooden stump near the snowshoes.',
+    hint: 'Made of dark brown sheepskin, it lies on a little stool and keeps your head and ears warm in the frost.',
   },
   vjetrenjaca: {
     word: 'vjetrenjača', en: 'wind turbine', choices: ['vjetrenjača', 'elektrana', 'antena'],
@@ -253,7 +253,7 @@ export const WORDS = {
     hint: 'A tall white wind turbine tower stands on the breezy north-western highland ridge.',
   },
   elisa: {
-    word: 'elisa', en: 'rotor blade', choices: ['elisa', 'krilo', 'točak'],
+    word: 'elisa', en: 'rotor blade', choices: ['elisa', 'pumpa', 'ograda'],
     note: 'Sweeping three-bladed rotors catch high-altitude mountain currents smoothly, turning slowly against the crisp winter sky.',
     hint: 'Look high at the three sweeping white blades mounted on the wind turbine hub.',
   },
@@ -287,17 +287,17 @@ export const WORDS = {
   tetrijeb: {
     word: 'tetrijeb', en: 'capercaillie', choices: ['tetrijeb', 'ćuran', 'paun'],
     note: 'The shy woodland capercaillie is Europe\'s largest grouse, living high in quiet Bosnian conifer forests where snow lies deep.',
-    hint: 'A proud dark forest grouse with a fanned tail perches on a snowy log by the larch ridge.',
+    hint: 'A proud dark forest grouse with a fanned tail perches on a log by the larch ridge.',
   },
   zeba: {
-    word: 'zeba', en: 'chaffinch', choices: ['zeba', 'kos', 'crvendać'],
+    word: 'zeba', en: 'chaffinch', choices: ['zeba', 'kos', 'vrana'],
     note: 'Small russet-breasted chaffinches brighten winter gardens across Livno, hopping along snowy fences in search of seeds.',
-    hint: 'A tiny russet-and-slate songbird perches on a snowy wooden fence post near the hearth.',
+    hint: 'A tiny russet-and-slate songbird perches on a wooden post near the hearth.',
   },
   cavka: {
     word: 'čavka', en: 'jackdaw', choices: ['čavka', 'svraka', 'čvorak'],
     note: 'Clever silver-eyed jackdaws love nesting in the stone crevices of old fortress walls and limestone cliffs above Duman.',
-    hint: 'A charcoal bird with a pale grey nape perches on the stone steps leading up to the fortress.',
+    hint: 'A charcoal bird with a pale grey nape perches on a snow-capped rock at the foot of the cliff.',
   },
   jazbina: {
     word: 'jazbina', en: 'den', choices: ['jazbina', 'gnijezdo', 'košnica'],
@@ -310,7 +310,7 @@ export const WORDS = {
     hint: 'A bundled hiker wearing a tall backpack and holding trekking poles stands at the northern trailhead.',
   },
   lovac: {
-    word: 'lovac', en: 'tracker', choices: ['lovac', 'čuvar', 'vodič'],
+    word: 'lovac', en: 'tracker', choices: ['lovac', 'mlinar', 'krojač'],
     note: 'Experienced mountain trackers follow fresh hoof and paw prints across the winter snow to watch over wildlife herds.',
     hint: 'A forest tracker in a green wool jacket gazes through binoculars on the north-eastern ridge.',
   },
@@ -322,7 +322,7 @@ export const WORDS = {
     hint: 'A massive broad-winged mountain vulture perches high on the pale western cliff pinnacle.',
   },
   sedlo: {
-    word: 'sedlo', en: 'mountain saddle', choices: ['sedlo', 'vrh', 'klisura'],
+    word: 'sedlo', en: 'mountain saddle', choices: ['sedlo', 'ostrvo', 'more'],
     note: 'High snow-swept saddles between Dinaric peaks have guided shepherds and trade caravans between Bosnia and Dalmatia for millennia.',
     hint: 'Look north above the Duman cliff where a smooth white pass dips between two snow ridges.',
   },

@@ -20,28 +20,28 @@ export const WORDS = {
   // Zone 2: Neum Beach, Sun & Relaxation (16)
   plaza:       { word: 'plaža',       en: 'beach',                   prompt: 'Sunlit pebbles and sand curve along the waterfront for swimmers. Which word is it?',   choices: ['livada', 'plaža', 'trg'] },
   pijesak:     { word: 'pijesak',     en: 'sand',                    prompt: 'Warm fine golden grains cover the family stretch beside the sea. Which word is it?',   choices: ['snijeg', 'zemlja', 'pijesak'] },
-  sljunak:     { word: 'šljunak',     en: 'pebbles',                 prompt: 'Smooth rounded white stones crunch underfoot along the Adriatic shore. Which word is it?', choices: ['šljunak', 'trava', 'lišće'] },
-  suncobran:   { word: 'suncobran',   en: 'beach umbrella',          prompt: 'Bright striped canopies shade bathers from the midday summer sun. Which word is it?',  choices: ['kišobran', 'suncobran', 'šator'] },
-  peskir:      { word: 'peškir',      en: 'beach towel',             prompt: 'Colourful striped cloth mats are spread neatly across the sunny shore. Which word is it?', choices: ['ćilim', 'deka', 'peškir'] },
+  sljunak:     { word: 'šljunak',     en: 'pebbles',                 prompt: 'Smooth rounded little stones, white, grey and brown, crunch underfoot along the shore. Which word is it?', choices: ['šljunak', 'trava', 'lišće'] },
+  suncobran:   { word: 'suncobran',   en: 'beach umbrella',          prompt: 'Bright canopies with white edges shade bathers from the midday summer sun. Which word is it?',  choices: ['čamac', 'suncobran', 'jedro'] },
+  peskir:      { word: 'peškir',      en: 'beach towel',             prompt: 'Colourful striped cloth mats are spread neatly across the sunny shore. Which word is it?', choices: ['šešir', 'kofer', 'peškir'] },
   lezaljka:    { word: 'ležaljka',    en: 'sun lounger',             prompt: 'Wooden reclining deckchairs face the sparkling water on the beach. Which word is it?', choices: ['ležaljka', 'klupa', 'stolica'] },
   dvorac:      { word: 'dvorac',      en: 'sandcastle / castle',     prompt: 'Children sculpted tiny towers and walls out of damp sand by the tide. Which word is it?', choices: ['koliba', 'dvorac', 'mlin'] },
-  lopatica:    { word: 'lopatica',    en: 'beach spade',             prompt: 'A bright little plastic shovel sticks out of the sandcastle moat. Which word is it?',  choices: ['kašika', 'sjekira', 'lopatica'] },
-  dusek:       { word: 'dušek',       en: 'air mattress / float',    prompt: 'An inflatable striped pad bobs lazily on the turquoise shallows. Which word is it?',   choices: ['dušek', 'čamac', 'splav'] },
+  lopatica:    { word: 'lopatica',    en: 'beach spade',             prompt: 'A bright little plastic shovel stands beside a yellow bucket near the sandcastle. Which word is it?',  choices: ['kašika', 'sjekira', 'lopatica'] },
+  dusek:       { word: 'dušek',       en: 'air mattress / float',    prompt: 'An inflatable striped pad bobs lazily on the turquoise shallows. Which word is it?',   choices: ['dušek', 'šešir', 'kišobran'] },
   kolut:       { word: 'kolut',       en: 'swim ring',               prompt: 'This bright round inflatable hoop helps young swimmers float safely. Which word is it?', choices: ['točak', 'kolut', 'lopta'] },
   papuce:      { word: 'papuče',      en: 'flip-flops / sandals',    prompt: 'Light open beach footwear waits neatly beside the striped towel. Which word is it?',   choices: ['čizme', 'klizaljke', 'papuče'] },
   sesir:       { word: 'šešir',       en: 'sun hat',                 prompt: 'A wide-brimmed woven straw piece shields the bather from bright sun. Which word is it?', choices: ['šešir', 'kapa', 'kaciga'] },
   suncati:     { word: 'sunčati se',  en: 'to sunbathe',             prompt: 'What are the relaxed holidaymakers doing on the warm deckchairs?',                     choices: ['klizati', 'sunčati se', 'skijati'] },
-  spavati:     { word: 'spavati',     en: 'to sleep',                prompt: 'What is the tired traveller doing quietly under the striped parasol?',                 choices: ['trčati', 'pjevati', 'spavati'] },
+  spavati:     { word: 'spavati',     en: 'to sleep',                prompt: 'What is the tired traveller doing quietly on a green towel on the sand?',                 choices: ['trčati', 'pjevati', 'spavati'] },
   citati:      { word: 'čitati',      en: 'to read',                 prompt: 'What is the woman doing with the open paperback under her umbrella?',                  choices: ['čitati', 'pisati', 'slikati'] },
-  knjiga:      { word: 'knjiga',      en: 'book',                    prompt: 'An open summer story lies beside the beach towel and sunglasses. Which word is it?',   choices: ['novine', 'knjiga', 'karta'] },
+  knjiga:      { word: 'knjiga',      en: 'book',                    prompt: 'An open summer story lies on the sand beside the beach towel. Which word is it?',   choices: ['novine', 'knjiga', 'karta'] },
 
   // Zone 3: Water Sports, Snorkelling & Lifeguard (10)
   roniti:      { word: 'roniti',      en: 'to dive / snorkel',       prompt: 'What is the swimmer with mask and fins doing above the clear reef?',                   choices: ['veslati', 'pecati', 'roniti'] },
-  maska:       { word: 'maska',       en: 'diving mask',             prompt: 'This clear-lensed gear lets swimmers see fish underwater. Which word is it?',          choices: ['maska', 'naočale', 'kaciga'] },
+  maska:       { word: 'maska',       en: 'diving mask',             prompt: 'This clear-lensed gear lets swimmers see fish underwater. Which word is it?',          choices: ['maska', 'torba', 'kaciga'] },
   peraje:      { word: 'peraje',      en: 'swim fins',               prompt: 'Broad rubber blades worn on the feet help divers glide fast underwater. Which word is it?', choices: ['skije', 'peraje', 'čizme'] },
   spasilac:    { word: 'spasilac',    en: 'lifeguard',               prompt: 'Who watches carefully over the swimmers from the tall wooden beach tower?',            choices: ['poštar', 'vozač', 'spasilac'] },
   pojas:       { word: 'pojas',       en: 'lifebuoy',                prompt: 'A red-and-white floating rescue ring hangs ready on the seaside post. Which word is it?', choices: ['pojas', 'vijenac', 'sat'] },
-  tus:         { word: 'tuš',         en: 'beach shower',            prompt: 'Fresh water rinses off sea salt beneath this metal stand by the steps. Which word is it?', choices: ['česma', 'tuš', 'bunar'] },
+  tus:         { word: 'tuš',         en: 'beach shower',            prompt: 'Fresh water rinses off sea salt beneath this metal stand by the promenade. Which word is it?', choices: ['česma', 'tuš', 'bunar'] },
   odbojka:     { word: 'odbojka',     en: 'volleyball',              prompt: 'Players volley a ball back and forth over the net on the sand court. Which word is it?', choices: ['fudbal', 'šah', 'odbojka'] },
   skakati:     { word: 'skakati',     en: 'to jump',                 prompt: 'What is the player at the net doing high off the sand to spike the ball?',             choices: ['skakati', 'sjediti', 'čekati'] },
   pedolina:    { word: 'pedolina',    en: 'pedal boat',              prompt: 'A bright yellow boat with foot pedals and a little slide floats offshore. Which word is it?', choices: ['kajak', 'pedolina', 'ratrak'] },
@@ -49,7 +49,7 @@ export const WORDS = {
 
   // Zone 4: Harbour, Pier & Lighthouse (12)
   luka:        { word: 'luka',        en: 'harbour / port',          prompt: 'Boats shelter safely inside this stone coastal basin. Which word is it?',              choices: ['luka', 'stanica', 'pijaca'] },
-  mol:         { word: 'mol',         en: 'pier / jetty',            prompt: 'A long stone and timber walkway reaches straight out into the bay. Which word is it?', choices: ['most', 'mol', 'put'] },
+  mol:         { word: 'mol',         en: 'pier / jetty',            prompt: 'A long stone and timber walkway reaches straight out into the bay. Which word is it?', choices: ['tunel', 'mol', 'toranj'] },
   jedrilica:   { word: 'jedrilica',   en: 'sailboat',                prompt: 'This graceful wind-powered vessel glides quietly across the blue bay. Which word is it?', choices: ['autobus', 'tramvaj', 'jedrilica'] },
   jedro:       { word: 'jedro',       en: 'sail',                    prompt: 'A tall white triangular canvas catches the warm Adriatic breeze. Which word is it?',   choices: ['jedro', 'zastava', 'oblak'] },
   jedriti:     { word: 'jedriti',     en: 'to sail',                 prompt: 'What is the sailor at the tiller doing as the wind fills the canvas?',                 choices: ['hodati', 'jedriti', 'voziti'] },
@@ -73,7 +73,7 @@ export const WORDS = {
   limunada:    { word: 'limunada',    en: 'lemonade',                prompt: 'A chilled yellow citrus drink with ice cools guests on the sunny terrace. Which word is it?', choices: ['kahva', 'mlijeko', 'limunada'] },
   lubenica:    { word: 'lubenica',    en: 'watermelon',              prompt: 'Juicy bright red wedges with green rinds sit chilled on a summer platter. Which word is it?', choices: ['lubenica', 'jabuka', 'dunja'] },
   lignje:      { word: 'lignje',      en: 'calamari / squid',        prompt: 'Grilled golden Adriatic rings served with fresh lemon slices sit on the plate. Which word is it?', choices: ['ćevapi', 'lignje', 'burek'] },
-  salata:      { word: 'salata',      en: 'salad',                   prompt: 'A crisp bowl of ripe tomatoes, olives, and greens sits on the table. Which word is it?', choices: ['supa', 'hljeb', 'salata'] },
+  salata:      { word: 'salata',      en: 'salad',                   prompt: 'A crisp bowl of ripe tomatoes and greens sits on the table. Which word is it?', choices: ['supa', 'hljeb', 'salata'] },
   razglednica: { word: 'razglednica', en: 'postcard',                prompt: 'Colourful souvenir photo cards of Neum spin on a rack by the promenade. Which word is it?', choices: ['razglednica', 'novine', 'slika'] },
 
   // Zone 6: Herzegovinian Hillside & Mediterranean Nature (11)
@@ -86,7 +86,7 @@ export const WORDS = {
   nar:         { word: 'nar',         en: 'pomegranate',             prompt: 'Round ruby-red Herzegovinian fruit hangs heavy on the sunlit orchard bush. Which word is it?', choices: ['orah', 'nar', 'jagoda'] },
   kaktus:      { word: 'kaktus',      en: 'cactus',                  prompt: 'Thick spiky green pads with yellow blossoms thrive on the warm karst rock. Which word is it?', choices: ['trska', 'mahovina', 'kaktus'] },
   guster:      { word: 'gušter',      en: 'lizard',                  prompt: 'A quick green reptile basks motionless on the sun-warmed stone wall. Which word is it?', choices: ['gušter', 'miš', 'mačka'] },
-  ulica:       { word: 'ulica',       en: 'street',                  prompt: 'A bright stepped coastal lane winds down between white walls toward the sea. Which word is it?', choices: ['staza', 'ulica', 'obala'] },
+  ulica:       { word: 'ulica',       en: 'street',                  prompt: 'A bright stepped coastal lane winds down between white walls toward the sea. Which word is it?', choices: ['pijaca', 'ulica', 'škola'] },
   sest:        { word: 'šest',        en: 'six',                     prompt: 'How many tall coastal palm trees stand in a neat row along the promenade?',             choices: ['tri', 'četiri', 'šest'] },
 
   // Finale (1)

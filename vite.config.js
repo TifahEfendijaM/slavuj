@@ -1,13 +1,15 @@
 import { defineConfig } from 'vite';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // The folders these write into are not watched (a new file there would reload every open page, the recorder
 // too); instead the module that lists them is marked stale, so the game picks the new files up when it next loads.
 const stale = (server, file) => { for (const m of server.moduleGraph.getModulesByFile(path.resolve(__dirname, file)) || []) server.moduleGraph.invalidateModule(m); };
 
-// Dev only: lets the game save the journal photos of a full play-through into assets/photos/,
-// where they become the default photos for words a player skipped (see BUNDLED in src/main.js).
+// Dev only: lets src/devcheck.js save the journal photos it takes into assets/photos/, where they become the default
+// photos for words a player skipped (see BUNDLED in src/main.js).
 const savePhotos = {
   name: 'save-photos',
   configureServer(server) {
@@ -58,5 +60,20 @@ const saveWords = {
   },
 };
 
+// The Bosnia map and the first card only need to know how many words each town has. In the built game the lists are counted
+// here and just the numbers go in, so that the map need not wait for all the words of all the towns.
+const countWords = {
+  name: 'count-words', apply: 'build',
+  async load(id) { if (path.resolve(id) === path.resolve(__dirname, 'src/maps/counts.js')) return 'export const WORD_COUNTS = ' + JSON.stringify((await import(pathToFileURL(id).href)).WORD_COUNTS); },
+};
+
+// public/early.js goes out as it is, with no number in its name as the other files have. A browser that still keeps the one of the
+// last version must not run it in a new page, so the page asks for it with a number after all. (The page on `main` asks for no such file: nothing to do there.)
+const stampEarly = {
+  name: 'stamp-early', apply: 'build',
+  transformIndexHtml: { order: 'post', handler: (html) => html.replace('./early.js"', () => './early.js?v=' + createHash('sha256').update(fs.readFileSync(path.resolve(__dirname, 'public/early.js'))).digest('hex').slice(0, 8) + '"') },
+};
+
 // base './': the built game uses relative paths, so it runs from any folder (itch.io serves it from a sub-folder)
-export default defineConfig({ base: './', plugins: [savePhotos, saveWords], server: { watch: { ignored: ['**/assets/audio/words/**', '**/assets/photos/**'] } } });
+// target: phones and computers a few years old too (without it the size rules for phones are written in a way they do not know)
+export default defineConfig({ base: './', build: { target: ['chrome94', 'edge94', 'firefox93', 'safari15', 'ios15'] }, plugins: [savePhotos, saveWords, countWords, stampEarly], server: { watch: { ignored: ['**/assets/audio/words/**', '**/assets/photos/**'] } } });

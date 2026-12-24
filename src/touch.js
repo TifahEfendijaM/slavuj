@@ -1,35 +1,32 @@
 // Phone and tablet controls. Only used on a touch-only device (no mouse); desktop is untouched.
 //  - Steer: a floating joystick. Wherever a thumb lands (anywhere but a button) becomes its centre;
 //    pushing sideways turns, up and down tilts. Let go and the bird flies level.
-//  - Flap (Space) and Dive (hold the mouse button) as two big round buttons on the right.
-//  - Small buttons for pause, sing, and "Open" when the bird is at an orb.
+//  - Flap (Space) and Dive (hold the mouse button) as two big round buttons on the right, flap the biggest, in the corner.
+//  - Small buttons for pause and sing, and a golden "Open" above the thumb when the bird is at an orb.
 import S from './settings.js';
 
 // phone or computer: decided by the page itself, at the very start (index.html)
 export const isTouch = document.documentElement.classList.contains('touch');
 
+const pic = (id) => `<svg aria-hidden="true"><use href="#${id}"/></svg>`;
 const ICON = {
-  flap: '<svg viewBox="0 0 48 48"><path d="M7 38 C 15 24, 27 19, 42 21 C 34 26, 30 30, 27 40 C 21 36, 13 36, 7 38 Z" fill="#2466e8" stroke="#3b352f" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 15 V 4 M18 10 l6 -6 6 6" fill="none" stroke="#3b352f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  dive: '<svg viewBox="0 0 48 48"><path d="M24 6 C 30 16, 32 26, 24 42 C 16 26, 18 16, 24 6 Z" fill="#2466e8" stroke="#3b352f" stroke-width="2.4" stroke-linejoin="round"/><path d="M14 30 l10 12 10 -12" fill="none" stroke="#3b352f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  walk: '<svg viewBox="0 0 48 48"><g fill="none" stroke="#3b352f" stroke-width="2.6" stroke-linecap="round"><path d="M15 34 V 25 M15 34 L 9 27 M15 34 L 21 27 M15 34 V 40"/><path d="M33 22 V 13 M33 22 L 27 15 M33 22 L 39 15 M33 22 V 28"/></g></svg>',
-  paddle: '<svg viewBox="0 0 48 48"><path d="M24 8 L 14 24 Q 24 30, 34 24 Z" fill="#2466e8" stroke="#3b352f" stroke-width="2.2" stroke-linejoin="round"/><path d="M6 34 q 4.5 -4 9 0 t 9 0 t 9 0 t 9 0 M6 41 q 4.5 -4 9 0 t 9 0 t 9 0 t 9 0" fill="none" stroke="#2f9a80" stroke-width="2.6" stroke-linecap="round"/></svg>',
-  pause: '<svg viewBox="0 0 32 32"><path d="M11 8 V 24 M21 8 V 24" stroke="#3b352f" stroke-width="3.4" stroke-linecap="round"/></svg>',
-  sing: '<svg viewBox="0 0 32 32"><path d="M12 24 V 8 L 24 5 V 21" fill="none" stroke="#3b352f" stroke-width="2.6" stroke-linejoin="round"/><circle cx="9" cy="24" r="3.6" fill="#2466e8" stroke="#3b352f" stroke-width="2"/><circle cx="21" cy="21" r="3.6" fill="#2466e8" stroke="#3b352f" stroke-width="2"/></svg>',
+  flap: '<svg viewBox="0 0 46 42" aria-hidden="true"><use href="#p-wing" x="2" y="12" width="42" height="30.5"/><path class="i-l" style="stroke-width:2.6" d="M23 12 V2.6 M17.6 7.4 L23 1.6 L28.4 7.4"/></svg>', dive: pic('p-dart'), walk: pic('p-feet'), paddle: pic('p-paddle'), sing: pic('p-notes'), orb: pic('p-orb'),
+  pause: '<svg viewBox="0 0 28 28" aria-hidden="true"><path d="M9.6 6 C 10 11 9.4 17 9.6 22.4 M18.6 6 C 18.2 11 18.8 17 18.6 22.4" fill="none" stroke="#3b352f" stroke-width="4.2" stroke-linecap="round"/></svg>',
 };
 
 // hooks: { canPlay(), onPause(), onSing(), onOpen(), canOpen(), onTakeoff() }
 export function setupTouch(inp, hooks) {
   document.body.classList.add('touch');
-  const el = (tag, id, cls, html) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html) e.innerHTML = html; document.body.append(e); return e; };
+  const el = (tag, id, cls, html, name) => { const e = document.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; if (html) e.innerHTML = html; if (name) e.setAttribute('aria-label', name); if (tag === 'button') e.type = 'button'; document.body.append(e); return e; };
   const zone = el('div', 'tzone'), ring = el('div', 'tring'), knob = el('div', 'tknob');
-  const flapB = el('button', 'tflap', 'tbtn big wobbly', ICON.flap + '<span>flap</span>');
-  const diveB = el('button', 'tdive', 'tbtn big wobbly', ICON.dive + '<span>dive</span>');
+  const flapB = el('button', 'tflap', 'tbtn', ICON.flap + '<span>flap</span>', 'Flap: take off, climb');
+  const diveB = el('button', 'tdive', 'tbtn', ICON.dive + '<span>dive</span>', 'Hold to dive');
   // the same button walks on the ground and paddles on the water: it shows what holding it does right now
   const HOLD = { flying: ['dive', ICON.dive], perched: ['walk', ICON.walk], swim: ['paddle', ICON.paddle] };
   let shown = 'flying';
-  const openB = el('button', 'topen', 'tbtn wobbly off', 'Open');
-  const pauseB = el('button', 'tpause', 'tbtn small wobbly', ICON.pause);
-  const singB = el('button', 'tsing', 'tbtn small wobbly', ICON.sing);
+  const openB = el('button', 'topen', 'tbtn off', ICON.orb + '<span>Open</span>', 'Open the word');
+  const pauseB = el('button', 'tpause', 'tbtn small', ICON.pause, 'Pause');
+  const singB = el('button', 'tsing', 'tbtn small', ICON.sing, 'Sing');
 
   const stick = { id: null, x0: 0, y0: 0 }, state = { flap: false, dive: false };
   inp.pointer = { x: 0, y: 0 };       // always there on a phone: a released stick means level flight
@@ -44,8 +41,8 @@ export function setupTouch(inp, hooks) {
   const release = () => { stick.id = null; inp.pointer.x = inp.pointer.y = 0; ring.classList.remove('on'); knob.classList.remove('on'); knob.style.transform = ''; };
 
   zone.addEventListener('touchstart', (e) => {
-    e.preventDefault(); if (stick.id !== null || !hooks.canPlay()) return;
-    const t = e.changedTouches[0]; stick.id = t.identifier; stick.x0 = t.clientX; stick.y0 = t.clientY;
+    if (e.cancelable) e.preventDefault(); if (stick.id !== null || !hooks.canPlay()) return;
+    const t = e.changedTouches[0]; stick.id = t.identifier; stick.x0 = t.clientX; stick.y0 = t.clientY; tried = true; demo(false);
     place(t.clientX, t.clientY); ring.classList.add('on'); knob.classList.add('on'); setStick(0, 0);
   }, { passive: false });
   addEventListener('touchmove', (e) => {
@@ -60,10 +57,11 @@ export function setupTouch(inp, hooks) {
   const fingers = new Map();      // touch id -> [button, key]
   const hold = (b, key, down) => {
     b.addEventListener('touchstart', (e) => {
-      e.preventDefault(); if (!hooks.canPlay()) return;
+      if (e.cancelable) e.preventDefault(); if (!hooks.canPlay()) return;
       for (const t of e.changedTouches) fingers.set(t.identifier, [b, key]);
       state[key] = true; b.classList.add('down'); down?.();
     }, { passive: false });
+    b.addEventListener('click', () => { if (!hooks.canPlay()) return; state[key] = true; down?.(); setTimeout(() => { state[key] = false; }, 350); });      // (a screen reader sends a click and no touches)
   };
   const lift = (e) => {
     for (const t of e.changedTouches) {
@@ -73,20 +71,47 @@ export function setupTouch(inp, hooks) {
   };
   addEventListener('touchend', lift); addEventListener('touchcancel', lift);
   hold(flapB, 'flap', () => hooks.onTakeoff()); hold(diveB, 'dive');
-  const tap = (b, fn) => b.addEventListener('touchend', (e) => { e.preventDefault(); fn(); });
+  const over = (b, t, m = 12) => { const r = b.getBoundingClientRect(); return t.clientX > r.left - m && t.clientX < r.right + m && t.clientY > r.top - m && t.clientY < r.bottom + m; };
+  // tapped buttons: pressed while the finger is on them, done when it lifts
+  const tap = (b, fn) => {
+    const up = () => b.classList.remove('down');
+    b.addEventListener('touchstart', () => b.classList.add('down'), { passive: true }); b.addEventListener('touchcancel', up);
+    b.addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); up(); if (over(b, e.changedTouches[0])) fn(); }); b.addEventListener('click', fn);      // (sliding off it changes one's mind)
+  };
   tap(pauseB, () => hooks.onPause()); tap(singB, () => hooks.onSing()); tap(openB, () => hooks.onOpen());
 
+  // every other button waits for a click, and a browser sends none while another finger is down (a thumb resting on the stick):
+  // such a tap is passed on by hand
+  const pressed = new Map();      // touch id -> the button it began on, and whether it was ever one of several
+  document.addEventListener('touchstart', (e) => {
+    for (const t of e.changedTouches) { const b = t.target.closest?.('button, a[href]'); if (b && !b.classList.contains('tbtn')) pressed.set(t.identifier, { b, x: t.clientX, y: t.clientY, many: false }); }
+    if (e.touches.length > 1) for (const p of pressed.values()) p.many = true;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchend', (e) => {
+    for (const t of e.changedTouches) { const p = pressed.get(t.identifier); if (!p) continue; pressed.delete(t.identifier); if (p.many && Math.hypot(t.clientX - p.x, t.clientY - p.y) < 14 && over(p.b, t) && !p.b.closest('[inert], .off')) { if (e.cancelable) e.preventDefault(); p.b.click(); } }
+  }, { passive: false });
+  document.addEventListener('touchcancel', (e) => { for (const t of e.changedTouches) pressed.delete(t.identifier); });
+
+  // the button (or the stick) the hint is speaking of gets a golden ring; the stick shows how it moves until it has been tried
+  let pointed = null, tried = false;
+  const demo = (on) => { for (const e of [ring, knob]) e.classList.toggle('demo', on); if (on) place(Math.round(innerWidth * 0.24), Math.round(innerHeight * 0.56)); };
+  const point = (id) => {
+    if (id === pointed) return; if (pointed && pointed !== 'stick') document.getElementById(pointed)?.classList.remove('point');
+    if (pointed === 'stick') demo(false); pointed = id; if (id === 'stick') demo(!tried && stick.id === null); else if (id) document.getElementById(id)?.classList.add('point');
+  };
+
   document.addEventListener('gesturestart', (e) => e.preventDefault());      // no pinch zoom (iOS)
+  document.addEventListener('contextmenu', (e) => { if (!e.target.closest?.('a[href]')) e.preventDefault(); });      // (a long press on a picture of the album is no wish to download it)
   // the screen space really visible (phone browsers count their own bars into 100vh): the journal is sized from it
   const root = document.documentElement, setView = () => { root.style.setProperty('--vh', innerHeight + 'px'); root.style.setProperty('--vw', innerWidth + 'px') };
   setView(); addEventListener('resize', setView); addEventListener('orientationchange', () => setTimeout(setView, 300)); visualViewport?.addEventListener('resize', setView);
   let n = 0;
   return {
-    get flap() { return state.flap; }, get dive() { return state.dive; },
+    get flap() { return state.flap; }, get dive() { return state.dive; }, point,
     // each frame: hide the controls when they can't be used, show Open at an orb
     update(show, mode) {
       const m = HOLD[mode] ? mode : 'flying';
-      if (m !== shown) { shown = m; diveB.innerHTML = HOLD[m][1] + '<span>' + HOLD[m][0] + '</span>'; }
+      if (m !== shown) { shown = m; diveB.innerHTML = HOLD[m][1] + '<span>' + HOLD[m][0] + '</span>'; diveB.setAttribute('aria-label', 'Hold to ' + HOLD[m][0]); }
       document.body.classList.toggle('tidle', !show);
       if (!show) { if (stick.id !== null) release(); state.flap = state.dive = false; fingers.clear(); flapB.classList.remove('down'); diveB.classList.remove('down'); }
       if (++n % 6 === 0) openB.classList.toggle('off', !(show && hooks.canOpen()));

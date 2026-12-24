@@ -1,5 +1,5 @@
 // Brčko (autumn): map module (see brcko-world.js for the town).
-import { buildBrckoWorld, TOWN_Y } from './brcko-world.js';
+import { buildBrckoWorld, dress, TOWN_Y } from './brcko-world.js';
 import * as words from './brcko-words.js';
 import { townModule } from './townmod.js';
 import { createAutumnLeaves } from '../autumn-leaves.js';
@@ -9,7 +9,7 @@ import art from '../../assets/journal-brcko.webp';
 const V = (x, y, z) => new Vector3(x, y, z);
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
-export default townModule({
+const town = townModule({
   id: 'brcko', name: 'Brčko', art,
   artAlt: 'Brčko in autumn: the striped City Hall on its square, the Sava with its bridge and port, golden poplars, painted in watercolour',
   words, ground: TOWN_Y, bounds: { boundsRadius: 200, ceiling: 100 },
@@ -38,13 +38,13 @@ export default townModule({
   },
   finale: {
     word: 'zetva',
-    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'fisher', 'fish', 'bike'],
+    paints: ['riverbank', 'town', 'hills', 'props', 'passerby', 'smoke', 'fes', 'coffee', 'fisher', 'fish', 'bike', 'vreca'],
     photo: { from: V(-40, 16, -6), to: V(-24, 7, 36) },
     P: [[2.5, -30, 34, 24], [5.5, -40, 26, 4], [8.5, -56, 20, -20], [11.5, -66, 18, -48], [14.2, -50, 14, -64], [16.5, -20, 10, -62], [18.8, 10, 10, -58], [21.2, 40, 14, -50], [23.6, 70, 18, -20], [26.5, 96, 22, 20]],
     shots: [
       { t0: 0, t1: 7, from: V(-40, 22, -6), to: V(-10, 24, -10), lookFrom: V(-24, 8, 36), lookTo: V(-24, 6, 30) },
       { t0: 7, t1: 13.4, from: V(-40, 20, -20), to: V(-44, 22, -40), lookFrom: V(-70, 10, -60), lookTo: V(-70, 10, -70) },
-      { t0: 13.4, t1: 22, from: V(-20, 12, -30), to: V(30, 14, -26), lookFrom: V(0, 1, -64), lookTo: V(56, 8, -46) },
+      { t0: 13.4, t1: 22, from: V(-20, 12, -37), to: V(30, 14, -28), lookFrom: V(0, 1, -64), lookTo: V(56, 8, -46) },
       { t0: 22, t1: 26, from: V(70, 22, -10), to: V(80, 26, 0), lookFrom: V(110, 3, 60), lookTo: V(120, 3, 90) },
     ],
     cry: 'church-bell',
@@ -54,3 +54,8 @@ export default townModule({
     murmur: [[-24, TOWN_Y, 12], [18, TOWN_Y, 41], [-16, TOWN_Y, -39]],
   },
 });
+
+const moves = town.update;
+town.update = (dt, time, life, ctx) => { if (!ctx.world.dressed && ctx.people) { ctx.world.dressed = true; dress(ctx.people.list); } moves(dt, time, life, ctx); };      // (the seller's apron)
+
+export default town;
