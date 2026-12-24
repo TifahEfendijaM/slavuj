@@ -113,7 +113,7 @@ export async function art(map, from = ART[map]?.[0], look = ART[map]?.[1]) {
 // a quick look: renders views into a sheet over the page; views: [[from, look], ...]
 export function look(views, w = 1024, h = 576) {
   const G = g(), r = G.renderer, cam = G.camera; sizeFor(w, h); G.bird.root.visible = false;
-  const out = views.map(([from, at]) => { cam.position.set(...from); cam.lookAt(...at); cam.updateMatrixWorld(); r.render(G.scene, cam); return r.domElement.toDataURL('image/jpeg', 0.82); });
+  const out = views.map(([from, at]) => { cam.position.set(...from); cam.lookAt(...at); cam.updateMatrixWorld(); G.draw(cam); return r.domElement.toDataURL('image/jpeg', 0.82); });
   document.getElementById('pv')?.remove();
   const d = document.createElement('div'); d.id = 'pv'; d.style.cssText = `position:fixed;inset:0;z-index:999;background:#fff;display:grid;grid-template-columns:repeat(${views.length > 2 ? 2 : 1},1fr);gap:2px;align-content:start`;
   for (const u of out) { const i = new Image(); i.src = u; i.style.width = '100%'; d.append(i); }

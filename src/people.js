@@ -1162,9 +1162,14 @@ export function createPeople(scene, world, R) {
             const reach = p.legs.length ? Math.max(...p.legs.map((l) => 0.42 * Math.cos(l.hip.rotation.x) + 0.42 * Math.cos(l.hip.rotation.x + l.knee.rotation.x) + 0.08)) : 0.92;
             p.hips.position.y = run ? p.runHipY : reach;      // (a run sets its own height: the planted foot is solved onto the ground, and he is airborne between steps)
             if (p.legs.length && !run) {      // then exactly: the lowest point of either foot onto the ground
-              p.root.updateMatrixWorld(true); let low = Infinity;
-              for (const l of p.legs) { const pa = l.foot.geometry.attributes.position; for (let k = 0; k < pa.count; k++) low = Math.min(low, tmpA.fromBufferAttribute(pa, k).applyMatrix4(l.foot.matrixWorld).y); }
-              p.hips.position.y -= (low - p.root.position.y) / p.root.scale.y;
+              // (frozen in the sketch the pose is the same in every picture: it is worked out once, as long as he is turned and sized as he was then)
+              const q = p.root.quaternion, f = alive ? null : p.frozen;
+              if (f && f[0] === q.x && f[1] === q.y && f[2] === q.z && f[3] === q.w && f[4] === p.root.scale.y && f[5] === p.hips.position.y) p.hips.position.y = f[6];
+              else {
+                p.root.updateMatrixWorld(true); let low = Infinity; const from = p.hips.position.y;
+                for (const l of p.legs) { const pa = l.foot.geometry.attributes.position; for (let k = 0; k < pa.count; k++) low = Math.min(low, tmpA.fromBufferAttribute(pa, k).applyMatrix4(l.foot.matrixWorld).y); }
+                p.hips.position.y -= (low - p.root.position.y) / p.root.scale.y; p.frozen = alive ? null : [q.x, q.y, q.z, q.w, p.root.scale.y, from, p.hips.position.y];
+              }
             }
             if (!run) p.hips.position.y += alive ? Math.abs(Math.cos(t * cad)) * 0.015 : 0;
             // (the run's lean and arms are set above)     // leaning in, elbows bent: running

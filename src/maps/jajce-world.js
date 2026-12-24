@@ -643,7 +643,7 @@ export function buildJajceWorld(scene) {
 
   // Rainbow ('duga') arching across the waterfall mist! Nothing of it is seen before its word: then it grows from one foot to the other in its colours (jajce.js, update).
   // So it is built piece by piece along the arch, always all six bands together
-  tag('duga').mode = 'one'; tag('duga').radius = 90; tag('duga').dur = 1.2;
+  tag('duga').mode = 'one'; tag('duga').radius = 90; tag('duga').dur = 1.2; tag('duga').plain = true;      // (plain: drawn as it is built, band after band, for jajce.js lets it grow by showing more and more of its mesh)
   b.object(() => {
     const N = 28, BANDS = [['#eb5757', 8.8], ['#f2994a', 8.35], ['#f2c94c', 7.9], ['#6fcf97', 7.45], ['#56ccf2', 7.0], ['#9b51e0', 6.55]].map(([col, rad]) => [col, new THREE.TorusGeometry(rad, 0.24, 6, 1, Math.PI / N * 1.04)]);
     for (let i = 0; i < N; i++) for (const [col, geo] of BANDS) A(geo, 0.5, -0.15, 0.4, { tag: 'duga', col, bleed: col, hatch: 0, ink: false, solid: false, orb: 'duga' }, Math.PI / 2 - 0.18, 0, i * Math.PI / N);
