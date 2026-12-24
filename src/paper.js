@@ -2,6 +2,7 @@
 // so each "paint tag" (house, tree, river ...) is a single merged mesh that can be
 // coloured in as a wave by moving one number (uT).
 import * as THREE from 'three';
+import { facing, isOpen, lean, flipped } from './shells.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
@@ -11,7 +12,7 @@ import S from './settings.js';
 // pixel art is also drawn small and scaled up, src/look.js): coloured pencil, crayon, gouache, spray paint, pixel art,
 // cel shading and comic book (these two also draw bolder, darker outlines: inkFor()).
 // ?style= in the address wins, then the choice made in the pause menu ("Style"), then settings.js
-export const STYLES = ['watercolor', 'pencil', 'crayon', 'gouache', 'spray', 'pixel', 'cel', 'comic'];
+export const STYLES = ['watercolor', 'pencil', 'crayon', 'gouache', 'spray', 'pixel', 'cel', 'comic', 'sepia', 'blueprint', 'pastel', 'dusk', 'kilim'];      // (the last five are a choice of colours over the watercolour: see the end of FRAG)
 export const onStyle = [];      // called after a switch
 const STYLE_KEY = 'slavuj-style';
 const storedStyle = () => { try { return localStorage.getItem(STYLE_KEY); } catch (e) { return null; } };
@@ -20,12 +21,15 @@ export const look = { style: pickStyle(new URLSearchParams(location.search).get(
 const styleDefines = () => (look.style === 'watercolor' ? {} : { ['STYLE_' + look.style.toUpperCase()]: '' });
 const washMats = [];
 // switch the look while playing: every painted material is rebuilt with that style's part of the shader
-export function setStyle(name) {
+// later: the paints only learn their new look (so that they can be made ready while the old picture still stands), and what else belongs to a change
+// of the look (the pen, the size of the picture) is done by the function that comes back, when the first picture in it is about to be drawn
+export function setStyle(name, later) {
   look.style = pickStyle(name); try { localStorage.setItem(STYLE_KEY, look.style); } catch (e) { /* no storage */ }
   for (const m of washMats) { m.defines = { ...styleDefines(), ...m.userData.defines }; m.needsUpdate = true; }
-  applyInk();
-  for (const f of onStyle) f(look.style);
+  const rest = () => { applyInk(); for (const f of onStyle) f(look.style); };
+  if (later) return rest; rest();
 }
+
 
 export function rng(seed) {
   return () => {
@@ -91,6 +95,8 @@ export const shared = {
   // the air (src/shade.js): its colour, that around the sun, and where it begins, how quickly it thickens, how much of it there is at most, how much of the sky is painted
   uAirCol: { value: new THREE.Color(S.colors.paper) }, uAirGlow: { value: new THREE.Color(S.colors.paper) }, uAir: { value: new THREE.Vector4(20, 0.007, 0, 0) },
   // the shadows (src/shade.js), the day's and the evening's: their pictures, where a place is in them, which are there and how strong they are (x, y) and how far off a surface one looks (z, w), how soft they are
+  uPieces: { value: null },      // where every piece of the living town is: four points a piece, its matrix (src/still.js)
+  uCast: { value: null }, uCastM: { value: new THREE.Matrix4() }, uCastK: { value: new THREE.Vector4() }, uCastF: { value: new THREE.Vector2(7, 19) },      // the bird's own shadow: its picture of distances, where a place lies in it, how strong, how far it reaches (src/cast.js)
   uShDay: { value: null }, uShEve: { value: null }, uShDayM: { value: new THREE.Matrix4() }, uShEveM: { value: new THREE.Matrix4() }, uSh: { value: new THREE.Vector4(0, 0, 0.1, 0.1) }, uShR: { value: new THREE.Vector4() },
   uFolk: { value: new Float32Array(24) },      // who walks about nearby in the evening: six times where, and how tall (src/shade.js)
 };
@@ -127,6 +133,8 @@ const PEN = /* glsl */`
 uniform vec4 uNib; uniform float uFocus;
 float nib(float w, float d){ return max(w * uNib.x * clamp(pow(uFocus * projectionMatrix[1][1] / (1.732 * max(d, 0.1)), 0.52), uNib.z, uNib.w), uNib.y); }`;
 
+// LIVE: many things that move, drawn as one (the living town, src/still.js). Each corner says which piece it belongs to (aPiece), and where that
+// piece is just now is looked up in a list of matrices (uPieces): so a whole town of walkers, each of thirty pieces, is a handful of things to draw
 // STILL: many things that stand still, drawn as one (src/still.js). Each corner is already at its place in the town, and brings what the drawing
 // takes from the thing itself: its place and direction on the thing (aOwn, aOwnN) and how the thing is turned and how big it is (aRx: its
 // right and, as w, how tall; aRz: its front). So the picture is the same to the last stroke, whether a thing is drawn alone or with the others
@@ -138,12 +146,25 @@ attribute vec3 aOwn, aOwnN, aRz; attribute vec4 aRx;
 #define OWN_X aRx.xyz
 #define OWN_Z aRz
 #define OWN_SIZE vec3(length(aRx.xyz), aRx.w, length(aRz))
+#elif defined(LIVE)
+attribute float aPiece; uniform highp sampler2D uPieces; mat4 MM;
+mat4 pieceM(){ int i = int(aPiece + 0.5) * 4; ivec2 at = ivec2(i % 256, i / 256); return mat4(texelFetch(uPieces, at, 0), texelFetch(uPieces, at + ivec2(1, 0), 0), texelFetch(uPieces, at + ivec2(2, 0), 0), texelFetch(uPieces, at + ivec2(3, 0), 0)); }
+#define MODEL MM
+#define TURNED(n) normalize(transpose(inverse(mat3(MM))) * (n))
+#define OWN_AT position
+#define OWN_N normal
+#define OWN_X MM[0].xyz
+#define OWN_Z MM[2].xyz
+#define OWN_SIZE vec3(length(MM[0].xyz), length(MM[1].xyz), length(MM[2].xyz))
 #else
 #define OWN_AT position
 #define OWN_N normal
 #define OWN_X modelMatrix[0].xyz
 #define OWN_Z modelMatrix[2].xyz
 #define OWN_SIZE vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz))
+#endif
+#ifndef MODEL
+#define MODEL modelMatrix
 #endif`;
 
 const VERT = /* glsl */`
@@ -152,11 +173,18 @@ uniform float uT, uTime, uLife, uFlow; uniform vec3 uHand;
 varying vec3 vWorld, vN, vCol, vBleed, vSeed, vLocal, vLN, vHand; varying vec4 vPar, vUv; varying vec2 vAni;
 ${OWN}
 void main(){
+#ifdef LIVE
+  MM = pieceM();
+#endif
   vLocal = OWN_AT * OWN_SIZE; vLN = OWN_N;      // (the object's own: a pattern drawn with these moves with it)
-  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec4 w = MODEL * vec4(position, 1.0);
   ${SWAY}
   vWorld = w.xyz;
+#ifdef LIVE
+  vN = TURNED(normal);
+#else
   vN = normalize((vec4(normalMatrix * normal, 0.0) * viewMatrix).xyz);
+#endif
   vUv = vec4(uv, aFace * 0.01); vCol = aCol; vBleed = aBleed; vSeed = aSeed; vPar = aPar;
   vAni = vec2(clamp((uT - aAni.y) / aAni.z, 0.0, 1.0), aAni.x);
   // a thing that is turned (people, animals) has its own page's right, so that the strokes hold fast on it when it turns
@@ -172,7 +200,7 @@ void main(){
 
 const FRAG = /* glsl */`
 uniform sampler2D uNoise; uniform sampler2DShadow uShDay, uShEve;
-uniform mat4 uShDayM, uShEveM; uniform vec4 uSh, uShR;
+uniform mat4 uShDayM, uShEveM; uniform vec4 uSh, uShR; uniform highp sampler2DShadow uCast; uniform mat4 uCastM; uniform vec4 uCastK; uniform vec2 uCastF;
 uniform vec3 uPaper, uInk, uLight, uSunShadow, uSunGlow, uSunTint, uSkyGlow;
 uniform vec4 uFolk[6];
 uniform vec2 uWaterDir;
@@ -294,7 +322,7 @@ void main(){
   // the evening light arrives as a wave from the side of the sun
   float tS = clamp((150.0 - dot(vWorld.xz, uSunDir.xz)) / 300.0, 0.0, 1.0);
   float sun = sky ? 0.0 : smoothstep(tS, tS + 0.25, uSun * 1.25);
-  vec3 L = normalize(mix(uLight, uSunDir + vec3(0.0, 0.3, 0.0), sun));
+  vec3 L = uLight;      // (one sun: the light of the day and of the evening is the same, from where the sun is drawn. src/shade.js, prepare)
   float nl = dot(N, L); if (uFar < 0.5) nl = 0.6;      // (the sun itself has no shady side)
   float shade = 0.5 - 0.5 * nl;
 
@@ -316,6 +344,17 @@ void main(){
     if (sun < 1.0 && uSh.x > 0.0) thrown = inShade(uShDay, (uShDayM * vec4(P + N * uSh.z, 1.0)).xyz, uShR.xy * soft) * (1.0 - sun) * uSh.x;
     if (sun > 0.0 && uSh.y > 0.0) { float e = inShade(uShEve, (uShEveM * vec4(P + N * uSh.w, 1.0)).xyz, uShR.zw * soft); if (uFolk[0].w != 0.0 && away < 50.0 && e < 1.0) e = max(e, folk(mix(vWorld, P, 0.4), L)); thrown += e * sun * uSh.y; }
     thrown *= smoothstep(0.0, 0.14, nl);
+  }
+  // the bird's own shadow: is it between this spot and the light? (src/cast.js draws it as the light sees it, in every picture.) Its edge grows
+  // softer the further the shadow has fallen, and it thins out with the distance; not on the bird itself
+  float mine = 0.0;
+  if (!sky && uCastK.x > 0.0 && uVivid < 0.5 && nl > 0.0) {
+    vec3 u = (uCastM * vec4(vWorld + N * 0.035, 1.0)).xyz; vec2 e = abs(u.xy - 0.5);
+    if (max(e.x, e.y) < 0.5 && u.z > uCastK.y && u.z < 1.0) {
+      float fell = (u.z - uCastK.y) * uCastK.z, r = uCastK.w * (1.0 + 1.1 * fell), z = u.z - 0.0012;
+      float s = 4.0 - textureLod(uCast, vec3(u.xy + vec2(r, 0.37 * r), z), 0.0) - textureLod(uCast, vec3(u.xy + vec2(-0.37 * r, r), z), 0.0) - textureLod(uCast, vec3(u.xy + vec2(-r, -0.37 * r), z), 0.0) - textureLod(uCast, vec3(u.xy + vec2(0.37 * r, -r), z), 0.0);
+      mine = s * 0.25 * uCastK.x * (1.0 - smoothstep(uCastF.x, uCastF.y, fell)) * smoothstep(0.0, 0.14, nl) * (1.0 - smoothstep(0.42, 0.5, max(e.x, e.y))); thrown = max(thrown, mine);
+    }
   }
 
   vec3 paper = uPaper * (0.945 + 0.075 * grain);
@@ -535,6 +574,46 @@ void main(){
 #ifdef SHEER
   if (bare) discard;
 #endif
+  // the bird's shadow is drawn a little more firmly than the others: it is how the player sees where the bird is
+  if (mine > 0.0) c = mix(c, uInk, mine * (0.2 + 0.36 * hatch) * mix(0.8, 0.3, m));      // (graphite rubbed in under the strokes that every shadow has)
+  // ---- the looks that are a choice of colours: the drawing is the watercolour's, and what is painted takes the colours of an old postcard, of a
+  // blueprint, of pastel chalks, of the evening or of a kilim. The bird keeps its own blue and yellow in all of them (uVivid), the orbs their gold ----
+#if defined(STYLE_SEPIA) || defined(STYLE_BLUEPRINT) || defined(STYLE_PASTEL) || defined(STYLE_DUSK) || defined(STYLE_KILIM)
+  {
+    float L = dot(c, vec3(0.3, 0.59, 0.11)); vec3 g = c;
+  #ifdef STYLE_SEPIA
+    // an old postcard: brown ink on cream card, a breath of the old colours still in it, a little faded where it was lightest
+    vec3 ramp = mix(vec3(0.16, 0.095, 0.055), mix(vec3(0.63, 0.45, 0.28), vec3(0.985, 0.945, 0.85), smoothstep(0.4, 0.97, L)), smoothstep(0.02, 0.5, L));
+    g = mix(ramp, c * vec3(1.04, 0.98, 0.9), 0.22);
+  #endif
+  #ifdef STYLE_BLUEPRINT
+    // a cyanotype: everything in Prussian blue, the lights left as the pale paper
+    vec3 ramp = mix(vec3(0.03, 0.11, 0.33), mix(vec3(0.38, 0.58, 0.82), uPaper * vec3(0.965, 1.0, 1.035), smoothstep(0.4, 0.95, L)), smoothstep(0.03, 0.46, L));      // (its middle tones are pale: the bird's own blue has to stand out on them)
+    g = mix(ramp, c, 0.07);
+  #endif
+  #ifdef STYLE_PASTEL
+    // pastel chalks: light and soft, the colour lying as powder in the tooth of the paper
+    float chalk = texture2D(uNoise, gl_FragCoord.xy / (uPx * 64.0)).r;
+    g = mix(mix(vec3(L), c, 0.82), vec3(1.0, 0.985, 0.955), 0.36); g = mix(g, uPaper, clamp((chalk - 0.46) * 0.5, 0.0, 0.22) * m);
+  #endif
+  #ifdef STYLE_DUSK
+    // aksam, the hour after sunset: blue and violet over everything, and what was light and warm still glowing like a lit window
+    float warmth = smoothstep(0.02, 0.3, (c.r - c.b) / (c.r + 0.02)), lit = smoothstep(0.5, 0.92, L);
+    vec3 night = pow(c, vec3(1.12)) * vec3(0.44, 0.5, 0.86) + vec3(0.02, 0.018, 0.06);
+    g = mix(night, c * vec3(1.16, 0.92, 0.62), lit * mix(0.25, 0.95, warmth));
+    g = mix(c, g, m);      // (what is not painted yet stays the paper it is)
+  #endif
+  #ifdef STYLE_KILIM
+    // a kilim: the few strong colours of the wool (madder red, indigo, ochre, green, walnut, cream), flat, with the weave in them
+    const vec3 WOOL[10] = vec3[10](vec3(0.63, 0.11, 0.11), vec3(0.12, 0.17, 0.43), vec3(0.87, 0.63, 0.17), vec3(0.95, 0.9, 0.77), vec3(0.15, 0.37, 0.24), vec3(0.15, 0.11, 0.09), vec3(0.8, 0.37, 0.19), vec3(0.17, 0.44, 0.5), vec3(0.55, 0.62, 0.74), vec3(0.6, 0.46, 0.3));      // (the last: undyed camel wool, for earth and stone)
+    vec3 near = WOOL[0]; float best = 9.0;
+    for (int i = 0; i < 10; i++) { vec3 d = (c - WOOL[i]) * vec3(0.9, 1.0, 0.8); float e = dot(d, d); if (e < best) { best = e; near = WOOL[i]; } }
+    vec2 wv = wuv * (sky ? 0.6 : 26.0); float weave = 0.5 + 0.5 * sin(wv.x * 6.2832) * sin(wv.y * 6.2832), thread = 1.0 - smoothstep(0.004, 0.03, mpp);      // (the threads show only from near)
+    g = mix(c, near * (0.93 + 0.14 * weave * thread), (sky ? 0.5 : 0.74) * m);
+  #endif
+    c = mix(g, c, uVivid);
+  }
+#endif
   gl_FragColor = vec4(c, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -602,7 +681,8 @@ export const inkMaterial = pen({ color: new THREE.Color(S.ink.color), linewidth:
 const fadeMats = [];   // outlines that disappear once their tag has been coloured (grass, hanging branches)
 // cel shading and comic book draw bolder, darker outlines; every other look keeps the usual ink
 const INK = { cel: { k: 1.6, color: '#1f1b18' }, comic: { k: 2.1, color: '#100e0d' } };
-const inkFor = () => INK[look.style] || { k: 1, color: S.ink.color };
+const NIB = { sepia: '#4a3220', blueprint: '#143868', dusk: '#2a2542', kilim: '#261b16' };      // (the pen of a look that is a choice of colours)
+const inkFor = () => INK[look.style] || { k: 1, color: NIB[look.style] || S.ink.color };
 function applyInk() {
   const { k, color } = inkFor();
   shared.uInk.value.set(color); inkMaterial.color.set(color); inkMaterial.linewidth = S.ink.lineWidth * k;
@@ -617,10 +697,17 @@ ${AIR}
 ${PEN}
 ${OWN}
 void main(){
-  vec4 w = modelMatrix * vec4(position, 1.0);
+#ifdef LIVE
+  MM = pieceM();
+#endif
+  vec4 w = MODEL * vec4(position, 1.0);
   ${SWAY}
   vec4 c = projectionMatrix * viewMatrix * w;
+#ifdef LIVE
+  vec4 cn = projectionMatrix * vec4(mat3(viewMatrix) * TURNED(normal), 0.0);
+#else
   vec4 cn = projectionMatrix * vec4(normalMatrix * normal, 0.0);
+#endif
   vec3 there = w.xyz - cameraPosition; vAir = vec4(airColour(there), airAt(there) * 0.8);
   vec3 on = OWN_AT; float press = 0.8 + 0.2 * sin(on.x * 2.3 + on.y * 1.7) + 0.2 * sin(on.z * 2.9 - on.y * 1.1);      // (pressed harder here than there)
   c.xy += normalize(cn.xy + 1e-6) * (uBold > 0.0 ? uW * max(uNib.x, 0.8) : nib(uW * press, length(there))) * 2.0 / uRes * c.w;
@@ -652,6 +739,16 @@ export function stillMat(m) {
   if (!hull) washMats.push(s); stills.set(m, s); return s;
 }
 
+// the same once more for things drawn together while they move (LIVE)
+const lives = new Map();
+export function liveMat(m) {
+  let s = lives.get(m); if (s) return s;
+  const hull = isHull(m), defines = { ...m.userData.defines, LIVE: '' };
+  s = new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, uniforms: m.uniforms, userData: { ...m.userData, defines }, defines: hull ? defines : { ...styleDefines(), ...defines },
+    polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits });
+  if (!hull) washMats.push(s); lives.set(m, s); return s;
+}
+
 // A geometry for a moving object (bird, diver): the colour attributes are baked in as constants.
 export function paintGeo(geo, o = {}) {
   const g = geo.index ? geo.toNonIndexed() : geo.clone();
@@ -678,7 +775,7 @@ function lines(ink, press) {
 }
 
 // ---- the world builder: merges everything of one tag into one mesh ----
-const COLLIDE = new THREE.MeshBasicMaterial(), COLLIDE2 = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });      // (two-sided: an open ring, solid from inside too)
+export const COLLIDE = new THREE.MeshBasicMaterial(), COLLIDE2 = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });      // (two-sided: an open ring or sheet, solid from inside too)
 const edgeCache = new Map(), flats = new WeakMap();      // (what is worked out once for each shape; kept here and not on the shape, whose clones would bring it along)
 // Which corners of a shape are one and the same. A shape comes here as loose triangles, three corners each, and most corners are there four to six
 // times over: a box has 36 of them and only 24 that differ. rep[i] is the first corner that is like corner i in all it brings (place, direction,
@@ -722,6 +819,20 @@ export class Builder {
 
   add(geo, m, o) {
     if (!this.cur) return this.object(() => this.add(geo, m, o));
+    // An animal (a shape of src/fauna.js) is not drawn into the town: it becomes a figure of its own there, which can move when the town comes alive
+    // (Builder.creature, set by fauna.js). The bird feels it as before, and whoever looks for the things of its word finds where it stands
+    if (this.fig && Builder.creature) {      // (a living thing a town draws by hand, piece by piece: see figure())
+      const W = this.M.clone().multiply(m); ++this.nAdd; if (!geo.boundingBox) geo.computeBoundingBox();
+      const box = new THREE.Box3().copy(geo.boundingBox).applyMatrix4(W), size = box.getSize(_v), across = [size.x, size.y, size.z].sort((a, b) => b - a)[1];
+      tag(o.tag).subs.push({ ranges: [], hranges: [], box }); this.fig.pieces.push({ geo, W, o: { ...o } });
+      return this.solid(geo, W, o, across, true);
+    }
+    if (geo.userData.kind !== undefined && Builder.creature && o.still !== true) {
+      const W = this.M.clone().multiply(m); ++this.nAdd; if (!geo.boundingBox) geo.computeBoundingBox();
+      const box = new THREE.Box3().copy(geo.boundingBox).applyMatrix4(W), size = box.getSize(_v), across = [size.x, size.y, size.z].sort((a, b) => b - a)[1];
+      tag(o.tag).subs.push({ ranges: [], hranges: [], box }); (this.creatures ||= []).push({ geo, W, o: { ...o } });
+      return this.solid(geo, W, o, across, true);
+    }
     const t = tag(o.tag), W = this.M.clone().multiply(m), q = ++this.nAdd;
     const Wd = _jm.makeTranslation((frac(q * 0.7548776662) - 0.5) * 2 * JIT, (frac(q * 0.6180339887) - 0.5) * 2 * JIT, (frac(q * 0.5698402910) - 0.5) * 2 * JIT).multiply(W);
     const sub = this.cur.subs[o.tag] ||= (() => { const s = { ranges: [], hranges: [], box: new THREE.Box3() }; t.subs.push(s); return s; })();
@@ -774,9 +885,24 @@ export class Builder {
         }
       }
     }
+    return this.solid(geo, W, o, across, stands);
+  }
+
+  // Whatever fn adds is one living thing that its town draws by hand (Livno's horses, Perućica's dormouse): not part of the town's drawing, but a
+  // figure of its own that stands at `at` and lives as one of that kind once the town is alive (src/fauna.js). It looks and colours as it would have
+  figure(kind, at, fn) { const was = this.fig; this.fig = { kind, at, pieces: [] }; const r = fn(); (this.creatures ||= []).push(this.fig); this.fig = was; return r; }
+
+  // what the bird feels of a piece: its collider, if it has one
+  solid(geo, W, o, across, stands) {
     if (o.solid !== false || (stands && across >= LAND && !o.air)) {      // (hills and fields always: the bird must never fly through the land, whatever its map says; air: a rainbow or a mist, which it may)
-      const c = new THREE.Mesh(geo, o.twoSided ? COLLIDE2 : COLLIDE); c.matrixAutoUpdate = false; c.matrix.copy(W); c.matrixWorld.copy(W);
-      c.userData = { orb: o.orb, water: o.water, wall: o.wall, tag: o.tag, obj: this.cur.id };
+      // facing: a closed shape is solid from outside, however its faces were written. An open one (a sheet, an awning, a palm leaf, a roof without
+      // a floor) has no inside and is solid from both sides. So is the land (one wall of Jajce's canyon looked into the rock, and the bird flew into
+      // it from the river); but the land is open at its far edges as well, and a hill is a bowl turned over, so flight.js also keeps the bird from
+      // coming round such an edge to the back of it (land). Ground that was written looking down is turned over
+      const open = isOpen(geo) && !o.water, land = open && across >= LAND;
+      const c = new THREE.Mesh(land && lean(geo, W) < 0 ? flipped(geo) : facing(geo), o.twoSided || open ? COLLIDE2 : COLLIDE); c.matrixAutoUpdate = false; c.matrix.copy(W); c.matrixWorld.copy(W);
+      c.userData = { orb: o.orb, water: o.water, wall: o.wall, tag: o.tag, obj: this.cur.id }; if (land) c.userData.land = true; else if (open) c.userData.sheet = true;
+      if (o.col && !o.water) { _c.set(o.col); const hi = Math.max(_c.r, _c.g, _c.b), lo = Math.min(_c.r, _c.g, _c.b); if (lo > 0.72 && hi - lo < 0.14) c.userData.white = true; }      // (painted white: in a winter town that is snow, see "winter" in src/main.js)
       this.colliders.push(c); return c;
     }
     return null;
@@ -784,12 +910,13 @@ export class Builder {
 
   // an invisible obstacle
   block(geo, m, data = {}) {
-    const W = this.M.clone().multiply(m), c = new THREE.Mesh(geo, COLLIDE);
-    c.matrixAutoUpdate = false; c.matrix.copy(W); c.matrixWorld.copy(W); c.userData = data; this.colliders.push(c); return c;
+    const W = this.M.clone().multiply(m), open = isOpen(geo) && !data.water, c = new THREE.Mesh(facing(geo), open ? COLLIDE2 : COLLIDE);
+    c.matrixAutoUpdate = false; c.matrix.copy(W); c.matrixWorld.copy(W); c.userData = data; if (open) data.sheet = true; this.colliders.push(c); return c;
   }
 
   // fill in where each piece's colour comes from and when, then build the meshes
   finish(scene) {
+    for (const c of this.creatures || []) Builder.creature(scene, c);
     const out = {};
     for (const t of Object.values(tags)) {
       const n = t.pos.n / 3; if (!n) continue;

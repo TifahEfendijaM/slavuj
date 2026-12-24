@@ -152,6 +152,24 @@ export const LEMONADE = tinted([
   ...move(wheel(0.042, 0.011), -0.066, 0.228, 0, 1, 0, Math.PI / 2),
 ]);
 // A lemon and half a lemon, its cut face up and to the front
+// A jar of honey as it stands on a mountain table: amber glass with a paper label, a cloth tied over the lid with string. 0.24 across, 0.27 high
+export const HONEYJAR = tinted([
+  [turn([[0, 0], [0.1, 0], [0.116, 0.03], [0.118, 0.165], [0.102, 0.195], [0.086, 0.21], [0.086, 0.232], [0, 0.232]], 16), '#e9a72a', '#b9780f'],
+  [turn([[0, 0.262], [0.062, 0.264], [0.1, 0.25], [0.118, 0.222], [0.131, 0.196], [0.122, 0.192], [0.108, 0.214], [0.09, 0.228], [0, 0.23]], 16), '#c4462c', '#8e2c1a'],
+  [put(new THREE.TorusGeometry(0.094, 0.0075, 5, 16), 0, 0.226, 0, 1, 0, Math.PI / 2), '#f0e4c6', '#b9a678'],
+  [box(0, 0.098, 0.114, 0.118, 0.078, 0.012), '#f8efd8', '#cdbd92'], [box(0, 0.11, 0.1215, 0.07, 0.012, 0.004), '#8e5a1e'], [box(0, 0.088, 0.1215, 0.05, 0.01, 0.004), '#b9780f'],
+]);
+// the wooden dipper that belongs to it, lying beside the jar: a handle and a grooved head. 0.21 long, along x
+export const DIPPER = tinted([
+  [rod(-0.035, 0.014, 0, 0.0075, 0.14, 0, 0, Math.PI / 2), '#c79a5b', '#8f6a34'],
+  ...[0.052, 0.068, 0.084, 0.1].map((x, i) => [rod(x, 0.02, 0, i === 0 || i === 3 ? 0.016 : 0.02, 0.011, 0, 0, Math.PI / 2), '#b98846', '#7d5a2a']),
+]);
+// A round loaf of bread, floured and scored across, with the first slice cut and lying before it: crust outside, pale crumb inside. 0.56 across, 0.2 high
+export const LOAF = tinted([
+  [turn([[0, 0], [0.25, 0], [0.272, 0.03], [0.258, 0.082], [0.2, 0.145], [0.11, 0.188], [0, 0.2]], 18).scale(1, 1, 0.86), '#c98a42', '#965c20'],
+  ...[-0.085, 0, 0.085].map((z) => [tube([[-0.19, 0.136, z + 0.02], [-0.1, 0.181 - Math.abs(z) * 0.2, z + 0.008], [0, 0.197 - Math.abs(z) * 0.24, z], [0.1, 0.181 - Math.abs(z) * 0.2, z - 0.008], [0.19, 0.136, z - 0.02]], 0.011, 5), '#f3e2b8', '#d8bf86']),
+  [box(0.05, 0.02, 0.33, 0.2, 0.04, 0.12, 0.35), '#f6e8c4', '#dcc592'], [box(0.05, 0.02, 0.33, 0.214, 0.03, 0.134, 0.35), '#c98a42', '#965c20'],
+]);
 export const LEMONS = tinted([
   [put(turn([[0, -0.075], [0.018, -0.066], [0.045, -0.042], [0.056, 0], [0.045, 0.042], [0.018, 0.066], [0, 0.075]], 10), -0.06, 0.056, 0, 1, 0.5, 0, Math.PI / 2), ...LEM],
   ...move([[new THREE.SphereGeometry(0.056, 10, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), ...LEM], ...move(wheel(0.053, 0.006), 0, 0.001, 0)], 0.09, 0.052, 0.04, 1, 0.2, 0.75),

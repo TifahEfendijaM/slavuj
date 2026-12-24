@@ -2145,7 +2145,7 @@ export function buildSarajevoWorld(scene) {
     view: { from: [12, 26.5, -68.5], to: [24, 26.5, -68.5], look: [18, 24.5, -81.0] },
   });
   orb('nana', [18, 21.0 + 4.5, -77.1], 1.6, ['nana'], 'close', 21.0 + 4.8, {
-    requires: ['stara'], at: V(18, 21.0 + 5.2, -76.3), near: { p: [18, 21.0 + 4.0, -76.3], r: 3.6 },
+    requires: ['stara'], at: V(18, 21.0 + 5.2, -76.3), near: { p: [18, 21.0 + 4.0, -76.3], r: 4.3 },      // (r: also from the yard right under her window: its floor lies 3.7 m below this point, and 3.6 left only the roof)
     view: { from: [16.2, 21.0 + 5.0, -73.2], to: [19.8, 21.0 + 5.0, -73.2], look: [18, 21.0 + 4.55, -77.1] }, also: ['stara'],      // (the window she looks out of, in its house)
   });
   orb('mace', [16.2, 21.0 + 0.35, -72.8], 1.2, ['mace'], 'close', 21.0 + 0.6, { at: V(15.1, 23.1, -73.2), near: { p: [16.2, 21.1, -72.8], r: 3.2 }, front: 0.5 });

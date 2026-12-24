@@ -53,7 +53,7 @@ export function createSpots(ground, flight, orbHere, scene, not) {
       if (ground.crowded(x, y, z, mx, my, mz, t.r * 0.95, 0.07 + t.r * 0.07, 1.1) || ringPatch(ground, x, y, z, t.r, my, scratch) > FINE) { yield 0.3; continue; }
       for (const b of bodies) if (b.max.y > y - 0.3 && b.min.y < y + 1 && Math.hypot(x - clamp(x, b.min.x, b.max.x), z - clamp(z, b.min.z, b.max.z)) < t.r + 0.12) continue next;
       // and the bird can really stand there (or float, on water), at that very height, and has the word before it, anywhere in the ring
-      const s = solid(x, y, z), on = s?.object, sy = s?.point.y, water = !!on?.userData.water, good = s && Math.abs(sy - y) < 0.12 && (water ? ny > 0.98 : !m?.float && flight.landable(s)) && opens(o, x, sy, z, on); yield 1;
+      const s = solid(x, y, z), on = s?.object, sy = s?.point.y, water = !!on?.userData.water, good = s && Math.abs(sy - y) < 0.12 && (water ? ny > 0.98 : !m?.float && flight.landable(s) && !flight.within(s.point)) && opens(o, x, sy, z, on); yield 1;      // (within: a floor that goes on inside a house is drawn, and no place)
       if (!good) { out[t.i] = 1; continue; }
       if (!water) { const room = flight.roomAt(from.set(x, sy, z)); yield 1; if (!room) { out[t.i] = 1; continue; } }
       for (let i = 0; i < 8; i++) {

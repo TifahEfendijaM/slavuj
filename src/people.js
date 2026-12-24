@@ -893,7 +893,7 @@ export function createPeople(scene, world, R) {
       const st = grp(arms[1].el, 0, -0.30, 0.04); st.rotation.x = 1.30;
       rod(P, st, [0, -0.85, 0], [0, 0.95, 0], 0.020, '#6d4c30');
     }
-    list.push(p); return p;
+    p.n = list.length; list.push(p); return p;
   }
   function a0pose(arms, x0, x1) { arms[0].sh.rotation.x = x0; arms[1].sh.rotation.x = x1; }
   // (some towns name their animals among the people: a fox, a heron. Each goes to the list below that knows how to draw it)
@@ -1895,6 +1895,18 @@ export function createPeople(scene, world, R) {
           a0.sh.rotation.set(-1.35, 0, 0.22); a0.el.rotation.x = -1.25;
           a1.sh.rotation.set(-0.76, 0, 0.14); a1.el.rotation.x = -0.58;
           p.head.rotation.y = alive ? Math.sin(t * 0.55) * 0.42 : 0.10;
+        } else if (alive) {
+          // Whoever has no part of their own to play (two neighbours stopped for a chat, somebody who only stands there: the kinds 'chat' and 'stand' of
+          // the newer towns, and any kind nobody has written yet) is alive all the same once the town is. Two who stand together talk by turns, the one
+          // with their hands and the other nodding; one alone looks about; all of them breathe and shift their weight. (Hands that hold something keep still.)
+          const talk = o.kind === 'chat', turn = time * 0.6 + (p.n >> 1) * 1.7 + (p.n & 1 ? Math.PI : 0), mine = talk ? sm(Math.sin(turn) * 2.5) : 0, gest = Math.sin(t * 4.4), free = !o.holds;
+          p.torso.rotation.x = 0.03 + 0.09 * mine + 0.014 * Math.sin(t * 1.9); p.root.rotation.z = Math.sin(t * 0.62) * 0.022;
+          p.head.rotation.y = talk ? (1 - mine) * 0.14 * Math.sin(t * 1.3) + mine * 0.1 * gest : 0.6 * (sm(Math.sin(t * 0.45) * 2) - 0.5) + 0.1 * Math.sin(t * 1.7);
+          p.head.rotation.x = talk ? 0.12 * (1 - mine) * Math.max(0, Math.sin(t * 2.6)) : 0.05 * Math.sin(t * 0.8);
+          if (free) {
+            a0.sh.rotation.set(-0.12 - 0.75 * mine - 0.1 * mine * gest, 0, -0.1 - 0.22 * mine * gest); a0.el.rotation.x = -0.25 - 0.95 * mine;
+            a1.sh.rotation.set(-0.1 - 0.35 * mine + 0.08 * mine * gest, 0, 0.1 + 0.12 * mine); a1.el.rotation.x = -0.2 - 0.6 * mine;
+          }
         }
         if (o.lookUpOnClimax && alive && pigeonsForced > 0) p.head.rotation.x = -0.45;
       }

@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Builder, paintGeo, washMat, addHull, tag, PAT, shared } from '../paper.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as small from './small.js';
+import { HONEYJAR, DIPPER, LOAF } from './things.js';
 
 export const PLATEAU_Y = 4.0;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -508,10 +509,14 @@ export function buildJahorinaWorld(scene) {
     // Second steaming tea glass for clarity
     A(CYL, tx + 0.25, ty + 0.12, tz - 0.48, { tag: 'caj', col: '#c46424', bleed: '#8a3c10', hull: true, orb: 'caj' }, 0, 0, 0, [0.085, 0.2, 0.085]);
     // Golden mountain honey jar ('med')
-    A(CYL, tx - 0.15, ty + 0.14, tz - 0.72, { tag: 'med', col: '#e8a824', bleed: '#b87810', hull: true, orb: 'med' }, 0, 0, 0, [0.12, 0.26, 0.12]);
-    A(CYL, tx - 0.15, ty + 0.29, tz - 0.72, { tag: 'med', col: '#c4462c', solid: false }, 0, 0, 0, [0.125, 0.05, 0.125]);
+    // (a jar with its label and its cloth lid, the dipper beside it; a round loaf, floured and scored, its first slice cut: they were a plain tin and a brown
+    // ball, which nobody knew for honey and bread. Still two pieces and one, so that every later piece keeps its number; the bird stands on the shapes it stood on before)
+    A(HONEYJAR, tx - 0.15, ty + 0.01, tz - 0.72, { tag: 'med', ink: false, hull: true, solid: false }, Math.PI / 2 + 1.45);
+    A(DIPPER, tx - 0.02, ty + 0.005, tz - 0.5, { tag: 'med', ink: false, hull: true, solid: false }, 2.2);
+    b.block(CYL, mat4(tx - 0.15, ty + 0.14, tz - 0.72, 0, 0, 0, [0.12, 0.26, 0.12]), { orb: 'med', tag: 'med' });
     // Round warm Bosnian bread loaf ('hljeb')
-    A(SPHERE, tx + 0.15, ty + 0.12, tz + 0.05, { tag: 'hljeb', col: '#c98a42', bleed: '#965c20', hull: true, orb: 'hljeb' }, 0, 0, 0, [0.28, 0.16, 0.24]);
+    A(LOAF, tx + 0.15, ty + 0.005, tz + 0.05, { tag: 'hljeb', ink: false, hull: true, solid: false }, Math.PI / 2);
+    b.block(SPHERE, mat4(tx + 0.15, ty + 0.12, tz + 0.05, 0, 0, 0, [0.28, 0.16, 0.24]), { orb: 'hljeb', tag: 'hljeb' });
     // White mountain cheese ('sir'), a wedge cut out of it: the wedge and the holes are further down
     A(cheese(-Math.PI / 2 + 0.2, Math.PI * 2 - 0.9), tx - 0.28, ty + 0.08, tz + 0.28, { tag: 'sir', col: '#f7eecb', bleed: '#dcc98a', hull: true, orb: 'sir' }, 0, 0, 0, [0.22, 0.14, 0.22]);
     // Steaming soup bowl ('supa')

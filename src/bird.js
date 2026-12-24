@@ -42,10 +42,14 @@ export function createBird() {
   for (const w of p.wings) Object.assign(w, { shut: spring(1, 13, 0.85), tuck: 0, clear: 1, o: { flap: 0, sweep: 0, pitch: 0, flex: 0, arc: 0, twist: 0, bend: 0, fold: 1 } });
 
   // how it stands or flies just now, and since when
-  let t = 0, was = true, hopped = false, dived = false, cocked = false, yaw0 = null, turnBy = 0, landT = 9, airT = 9, todo = 99, fl = 0, slow = 0, load = 0, dip = 0, dart = 0, open = 0;
+  let t = 0, was = true, hopped = false, dived = false, cocked = false, yaw0 = null, turnBy = 0, landT = 9, airT = 9, todo = 99, fl = 0, slow = 0, load = 0, dip = 0, stoop = 0, dart = 0, open = 0;
   // the wingbeat: where in a beat it is, how wide, how quick; the beats of this burst, and the rest after it (on spread wings or closed)
   let ph = 0, amp = 0, freq = 4.8, beats = 0, burst = 4, rest = 0, sail = false, gust = 0, gustTo = 0;
   // what it is about, and what it does with its head
+  // winter: a shiver now and then, feet that sink into snow, and snow that clings to its beak and claws (see "the cold", below)
+  let chill = rand(3, 7), shiverT = 9, shiver = 0, snowIn = 0, beakSnow = 0, clawSnow = 0, clings = false, shakeAt = -1, dropIn = 0; const shed = [];
+  const SNOW = new THREE.MeshBasicMaterial({ color: '#f6f9fc' }), flake = new THREE.SphereGeometry(1, 7, 5), dab = (on, x, y, z, sx, sy, sz) => { const m = new THREE.Mesh(flake, SNOW); m.position.set(x, y, z); m.userData.s = [sx, sy, sz]; m.scale.setScalar(1e-4); m.visible = false; on.add(m); return m; };
+  const onBeak = [dab(p.head, 0, 0.004, BEAK.from + BEAK.long * 0.62, 0.021, 0.012, 0.05), dab(p.head, 0.006, -0.002, BEAK.from + BEAK.long * 0.93, 0.013, 0.011, 0.02)], onClaws = p.legs.map((l) => dab(l.toes, 0, 0.012, 0.06, 0.05, 0.016, 0.055));
   let sing = 0, singT = 0, walkPh = 0, stride = 0, gait = 0, rowPh = 0, rowing = 0, tailAt = 0, breath = 0, heat = 0, rear = 0, puff = 0, fluff = 0, blinkIn = 2, blinkT = 9, flickIn = 4, hold = 1, lookY = 0, lookX = 0, lookZ = 0, act = '', actT = 0, actW = 0, side = 1, calm = 0, wait = 2;
   const nose = spring(STAND, 11, 0.95), arc = spring(0, 4.5, 0.9), long = spring(0, 24, 0.45), flat = spring(0, 24, 0.5), wob = spring(0, 9, 0.6), slope = spring(0, 10, 0.95);
   const hy = spring(0, 30, 0.85), hx = spring(0, 26, 0.85), hz = spring(0, 24, 0.8), hup = spring(0, 14, 0.9), tx = spring(COCK, 17, 0.5), tz = spring(0, 9, 0.8), fan = spring(0, 13, 0.7);
@@ -78,8 +82,12 @@ export function createBird() {
   const flick = (i, much) => { p.wings[i].shut.v -= much; };
   const SETTLE = [[0.28, () => { tx.v -= 5; }], [0.46, () => flick(1, 11)], [0.55, () => { flick(0, 11); puff = 1; }], [0.8, () => { flick(0, 6); flick(1, 6); }], [0.95, () => { hold = 0; }]];
 
+  // the snow it carries falls off
+  const _w = new THREE.Vector3();
+  function drop() { dropIn = 0; if (!clings) return; clings = false; for (const m of [...onBeak, ...onClaws]) if (m.visible) { m.getWorldPosition(_w); shed.push(_w.x, _w.y, _w.z); } }
   return {
-    root, downstroke: 0,
+    get snow() { return { clings, beak: beakSnow, claws: clawSnow, shakeAt, shiver, sunk: snowIn }; },      // (for a look from outside: tests)
+    root, downstroke: 0, shed,      // shed: where snow has just fallen off it (main.js lets crumbs fall there, and empties the list)
     tips: [p.wings[1], p.wings[0]].map((w) => { const o = new THREE.Object3D(); o.position.copy(w.tipAt); w.tip.add(o); return o; }),      // the ends of the wings, right and left (-x, +x), and how open the wings are (0 to 1)
     get open() { return open; },
     act(name, to = either()) { act = name; actT = actW = 0; side = to; },      // do one of its small things now, if it is free to (for tests, or to cheer)
@@ -93,8 +101,12 @@ export function createBird() {
       if (yaw0 === null) yaw0 = st.yaw;
       if (perched !== was) {
         was = perched; const by = wrap(yaw0 - st.yaw); turnBy = wrap(turnBy + by); hy.x += by;      // (it may be set to face another way at once: its body swings round to that, and its head with it)
-        if (perched) { landT = 0; todo = 0; flat.v = 2 + Math.min(2.5, (st.landHit || 0) * 0.35); }
-        else { airT = 0; ph = 0; amp = 1; beats = 0; rest = 0; long.x = -0.09; long.v = 3; tx.v -= 4; for (const w of p.wings) w.shut.v = -16; }      // off: a crouch, a stretch, the wings snap open for a first strong stroke
+        if (perched) {
+          landT = 0; todo = 0; flat.v = 2 + Math.min(2.5, (st.landHit || 0) * 0.35);
+          // into snow: some of it mostly stays on its claws, sometimes on its beak. One time in two it shakes that off at once; otherwise it stays until it flies
+          if (st.snow && !swim) { clings = Math.random() < 0.8; if (clings) { clawSnow = 1; beakSnow = Math.random() < 0.45 ? 1 : 0; shakeAt = Math.random() < 0.5 ? rand(0.9, 1.5) : -1; } }
+        }
+        else { airT = 0; ph = 0; amp = 1; beats = 0; rest = 0; long.x = -0.09; long.v = 3; tx.v -= 4; for (const w of p.wings) w.shut.v = -16; if (clings) drop(); }      // off: a crouch, a stretch, the wings snap open for a first strong stroke (and what snow it still carried falls)
       }
       if (hopped && !hop && feet) { landT = 0.05; flat.v = 2; } hopped = hop;
       yaw0 = st.yaw; turnBy *= Math.exp(-11 * dt); landT += dt; airT += dt;
@@ -136,7 +148,7 @@ export function createBird() {
         lookY = r < 0.3 ? rand(-0.25, 0.25) : either() * rand(0.35, 1.2); lookX = rand(-0.2, 0.26); lookZ = Math.random() < 0.35 ? either() * rand(0.18, 0.4) : 0;
       }
       let gy = lookY, gx = lookX, gz = lookZ;
-      if (!perched) { gy = -turn * 0.45 + (dive ? 0 : 0.2 * lookY); gx = root.rotation.x * 0.55 + 0.04 - 0.3 * sing; gz = turn * 0.15; }
+      if (!perched) { gy = -turn * 0.45 + (dive ? 0 : 0.2 * lookY); gx = root.rotation.x * (0.55 + 0.4 * stoop) + 0.04 * (1 - stoop) - 0.3 * sing; gz = turn * 0.15; }      // (in a dive its beak leads, in line with its body)
       else if (st.sing) { gy *= 0.35; gx = -0.36 - 0.12 * note; gz *= 0.5; up = 0.03; } else if (wk > 0 || hop || landT < 0.5) gy = gx = gz = 0;
       if (busy) {
         const T = actT;
@@ -149,6 +161,15 @@ export function createBird() {
         else if (act === 'tilt') { gy = side * 0.5; gx = -0.06; gz = side * (T < 0.95 ? 0.5 : -0.42); }
         else { gy = side * 0.25; gx = 0.3; gz = 0; up = -0.045; want = 0.75; }      // nodding off
       }
+      // ---- the cold (a winter town) ----
+      if (st.cold) {      // a shiver now and then: mostly while it stands or floats, seldom and slighter in flight
+        if ((chill -= dt * (perched ? 1 : 0.35)) <= 0 && !busy && !st.sing) { chill = rand(5, 11); shiverT = 0; }
+        shiverT += dt; shiver = shiverT < 0.85 ? Math.sin(Math.PI * shiverT / 0.85) ** 0.7 * (perched ? 1 : 0.4) : 0;
+        if (shiver > 0) { shake = Math.max(shake, 0.5 * shiver); want = Math.max(want, 0.75 * shiver); up -= 0.014 * shiver; }
+      } else shiver = 0;
+      if (clings && perched && shakeAt >= 0 && landT > shakeAt && free) { shakeAt = -1; if (!act) { act = 'ruffle'; actT = actW = 0; } dropIn = 0.35; }      // (it shakes the snow off: the ruffle it knows, and the snow flies)
+      if (dropIn > 0 && (dropIn -= dt) <= 0) drop();
+      { const kq = k(clings ? 30 : 9, dt); for (const [list, to] of [[onBeak, clings ? beakSnow : 0], [onClaws, clings ? clawSnow : 0]]) for (const m of list) { const a = (m.userData.a = (m.userData.a || 0) + (to - (m.userData.a || 0)) * kq); m.visible = a > 0.02; if (m.visible) m.scale.set(m.userData.s[0] * a, m.userData.s[1] * a, m.userData.s[2] * a); } }
       if ((blinkIn -= dt) <= 0) { blinkT = 0; blinkIn = Math.random() < 0.2 ? 0.3 : rand(1.7, 5.2); } blinkT += dt;
       if (!feet) flickIn = Math.max(flickIn, 2); else if (landT > 1 && (flickIn -= dt) <= 0) { flickIn = Math.random() < 0.4 ? 0.28 : rand(2.6, 7); tx.v += rand(4, 7); }      // (it flicks its tail up)
       puff *= Math.exp(-3.5 * dt); fluff += ((perched ? Math.max(want * actW, puff * 0.7, sing * 0.2) : 0) - fluff) * k(perched ? 11 : 25, dt); p.fluff.value = fluff;
@@ -169,12 +190,17 @@ export function createBird() {
       // touchdown: a short give in the legs, quick down and gentle back up, as deep as the landing was hard (on a steep roof there is no room for it)
       const gu = landT / 0.2, give = perched && !swim && gu < 1 ? -clamp(0.02 + (st.landHit || 0) * 0.012, 0.02, 0.05) * (gu < 0.3 ? Math.sin((gu / 0.3) * Math.PI / 2) : 0.5 + 0.5 * Math.cos(((gu - 0.3) / 0.7) * Math.PI)) * Math.max(0, 1 - 2 * steep) : 0;
       const step = Math.sin(walkPh) * gait, hush = Math.sin(t * TAU * 13.5) * shake;
-      tilt.position.y = (arc.x * near + beat * 0.036 + give + (swim ? Math.sin(t * 2.4) * 0.02 - 0.03 : 0) + Math.abs(step) * 0.018 + (perched ? note * 0.012 : 0)) * SC;
+      snowIn += ((feet && st.snow ? 0.036 : 0) - snowIn) * k(feet && landT < 0.4 ? 14 : 8, dt);      // in snow it does not stand on top as on stone: its feet go in, and its body comes down with them
+      tilt.position.y = (arc.x * near + beat * 0.036 + give + (swim ? Math.sin(t * 2.4) * 0.02 - 0.03 : 0) + Math.abs(step) * 0.018 + (perched ? note * 0.012 : 0)) * SC - snowIn + Math.sin(t * TAU * 11) * 0.0035 * shiver;
       // on a slope it stands along with it, half upright
       const came = landT < 0.3 ? 30 : 0; slope.to(feet ? clamp(Math.atan2(-nl.z, nl.y), -clamp(fall, 0, 0.75), 0.75) : 0, dt, came || 10);
       nose.to(perched ? (swim ? -0.2 : STAND - (slope.x > 0 ? 0.8 : 0.3) * slope.x) - 0.08 * sing + 0.12 * wk : -0.1 - (0.72 * fl + 0.25 * slow) * lerp(0.6, 1, near), dt, came || 11);
-      const sink = Math.max(0, -pitch); dip += (0.45 * sink - dip) * k(6, dt);      // going down, it tips over a moment later than its path does, and not as far: whoever follows it sees its back, not its underside
-      let X = nose.x + Math.min(0.55 * sink, dip) - sink - Math.sin(swing) * flap * 0.055 + Math.sin(walkPh * 2) * 0.03 * gait, more = 0;
+      // Gliding down, it tips over a moment later than its path does, and not as far: whoever follows it sees its back, not its underside.
+      // A dive is another thing: there its whole body points the way it falls, beak first (stoop: how much of a dive this is, in and out
+      // within a quarter of a second, with no jump: the path itself turns over more slowly than that)
+      stoop += ((dive ? 1 : 0) - stoop) * k(dive ? 9 : 7, dt);
+      const sink = Math.max(0, -pitch), part = lerp(0.45, 1, smooth(stoop)); dip += (part * sink - dip) * k(lerp(6, 14, stoop), dt);
+      let X = nose.x * (1 - smooth(stoop)) + Math.min(lerp(0.55, 1, smooth(stoop)) * sink, dip) - sink - Math.sin(swing) * flap * 0.055 + Math.sin(walkPh * 2) * 0.03 * gait, more = 0;
       if (feet) {      // facing up a steep roof, it rears up as far as its breast and its beak need to be clear of it (facing down, it bows for its rump)
         const D = (tilt.position.y / SC - gp.y) * nl.y - gp.z * nl.z - 0.03, c = Math.cos(root.rotation.x), s = Math.sin(root.rotation.x);
         more = Math.min(0, clearing(X, -0.18, 0.24, D + 0.02, nl.y, nl.z), clearing(X, p.HEAD.y, p.HEAD.z, D + (REACH * s - 0.017 * c) * nl.y + (REACH * c + 0.017 * s) * nl.z, nl.y, nl.z)) || Math.max(0, clearing(X, -0.16, -0.17, D + 0.02, nl.y, nl.z));
@@ -240,7 +266,7 @@ export function createBird() {
         const l = p.legs[i]; let len, curl = 0;
         if (feet) {
           const ft = st.feet[i];
-          v.copy(ft.p).addScaledVector(ft.n, 0.013 * SC);
+          v.copy(ft.p).addScaledVector(ft.n, 0.013 * SC); v.y -= snowIn;
           if (gait > 0.01) { const P = walkPh + i * Math.PI, far = Math.sin(P) * (0.05 + 0.08 * stride) * SC * gait, high = Math.max(0, Math.cos(P)) * gait; v.x += Math.sin(st.yaw) * far; v.z += Math.cos(st.yaw) * far; v.y += high * (0.035 + 0.04 * stride) * SC; curl = high * 0.5; }     // stepping
           body.worldToLocal(v).sub(l.hip.position);
           len = clamp(v.length(), 0.03, 0.36);

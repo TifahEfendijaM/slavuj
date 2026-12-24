@@ -164,10 +164,10 @@ export function buildLivnoWorld(scene) {
   const LAND = [], ray = new THREE.Raycaster(), topAt = (x, z, min = TOWN_Y) => { ray.set(V(x, 300, z), V(0, -1, 0)); const h = ray.intersectObjects(LAND)[0]; return h ? Math.max(min, h.point.y) : min; };
   const land = (geo, x, y, z, o, ry, s) => { A(geo, x, y, z, o, ry, 0, 0, s); const m = new THREE.Mesh(geo); m.applyMatrix4(mat4(x, y, z, ry, 0, 0, s)); m.updateMatrixWorld(); LAND.push(m); };
   // a horse that stands still
-  const still = (t, x, z, ry, sc, pose, col, bleed, maneC, tags = {}) => b.object(() => {
+  const still = (t, x, z, ry, sc, pose, col, bleed, maneC, tags = {}) => b.object(() => b.figure(pose === 'gallop' ? 'gallop' : 'horse', [x, TOWN_Y, z], () => {      // (figure: a sketch that stands still until the town is alive; then it breathes and shifts and throws its head)
     const c = { body: [col, bleed], tail: [maneC, '#1c1814'], mane: [maneC, '#1c1814'], dark: ['#2b2622', '#171412'], hoof: ['#2b2622', '#171412'] };
     for (const [k, g] of Object.entries(horse(pose))) A(g, x, TOWN_Y, z, { tag: tags[k] || t, col: c[k][0], bleed: c[k][1], edge: k === 'mane' ? 80 : 74, orb: tags[k] || t }, ry, 0, 0, sc);
-  });
+  }));
   // a snowy conifer; far: without ink
   const fir = (x, y, z, s, far, t = 'hills') => b.object(() => {
     A(CYL, x, y + 1.0 * s, z, { tag: t, col: WOOD[0], bleed: WOOD[1], ink: far ? false : undefined }, 0, 0, 0, [0.2 * s, 2.4 * s, 0.2 * s]);
@@ -814,10 +814,10 @@ export function buildLivnoWorld(scene) {
     for (let i = 0; i < 40; i++) { const a = i * 2.39996 + 0.4, y = 0.3 + (i % 7) * 0.24; A(TUFT, ...P(a, y, -0.04), { tag: 'stog', col: i % 2 ? '#f3dc94' : '#b98c34', bleed: '#a87f24', ink: false, solid: false }, Math.PI / 2 - a, 2.15, 0, 0.62 + (i % 3) * 0.12); }
   });
   // Two of the wild horses feed on the pasture
-  for (const [x, z, ry, sc, col, bleed, hair] of [[-38.0, 28.4, 2.3, 1.0, '#a8683a', '#74421f', '#2c1d14'], [-35.0, 26.9, -2.2, 0.94, '#e6d8be', '#bda988', '#7c6a52']]) b.object(() => {
+  for (const [x, z, ry, sc, col, bleed, hair] of [[-38.0, 28.4, 2.3, 1.0, '#a8683a', '#74421f', '#2c1d14'], [-35.0, 26.9, -2.2, 0.94, '#e6d8be', '#bda988', '#7c6a52']]) b.object(() => b.figure('horse', [x, TOWN_Y + 0.08, z], () => {
     const c = { body: [col, bleed], tail: [hair, '#1c1814'], mane: [hair, '#1c1814'], dark: ['#2b2622', '#171412'], hoof: ['#2b2622', '#171412'] };
     for (const [k, g] of Object.entries(horse('graze'))) A(g, x, TOWN_Y + 0.08, z, { tag: 'props', col: c[k][0], bleed: c[k][1], edge: k === 'mane' ? 80 : 74 }, ry, 0, 0, sc);
-  });
+  }));
 
   // ==================== 11. ALL 65 ORBS, GATES & HAND-TUNED CAMERAS ====================
   // (also: what belongs to other words and takes its colour along in the picture, because without it one would not know what is seen)

@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Builder, PAT, tag, rng, shared, paintGeo, washMat, addHull } from '../paper.js';
 import * as small from './small.js';
 import S from '../settings.js';
-import { beast, moving, winging } from '../fauna.js';
+import { beast, moving, winging, lives } from '../fauna.js';
 
 export const TOWN_Y = 4.0;
 export const BRIDGE_Y = 6.2;
@@ -551,7 +551,7 @@ export function buildTrebinjeWorld(scene) {
         [ICO, ...FR, 0, 0.27, 0, [0.12, 0.2, 0.105]], [BALL, ...FR, 0, 0.52, 0.02, [0.115, 0.105, 0.105]], [BEAD, '#dca878', '#a87447', 0, 0.495, 0.12, [0.05, 0.042, 0.045]], [BEAD, ...BK, 0, 0.505, 0.162, 0.016],
         ...[-1, 1].flatMap((s) => [[batWing(s), ...WG, s * 0.07, 0.15, -0.03, [0.46, 0.42, 1]], [stick([s * 0.09, 0.34, 0.012], [s * 0.272, 0.57, 0.012], 0.014), ...FR], [stick([s * 0.272, 0.57, 0.012], [s * 0.4, 0.18, 0.012], 0.009), ...FR], [stick([s * 0.272, 0.57, 0.012], [s * 0.24, 0.12, 0.012], 0.009), ...FR],
           [CONE4, ...WG, s * 0.075, 0.655, 0.01, [0.055, 0.17, 0.035], 0, 0, s * -0.22], [BEAD, ...BK, s * 0.05, 0.55, 0.112, 0.02], [stick([s * 0.045, 0, 0], [s * 0.05, 0.12, 0], 0.014), ...WG]])], null);
-      bat.rotation.z = Math.PI; b.block(BOX, mat4(36.2, TOWN_Y + 2.6, 16, 0, 0, 0, [0.24, 0.66, 0.9]), { orb: 'sismis' });
+      bat.rotation.z = Math.PI; lives(bat, 'bat'); b.block(BOX, mat4(36.2, TOWN_Y + 2.6, 16, 0, 0, 0, [0.24, 0.66, 0.9]), { orb: 'sismis' });
     }
     // Singing cicada ('cvrcak') on olive trunk at (34, TOWN_Y + 1.6, 33.6)
     A(beast('cicada'), 34, TOWN_Y + 1.6, 33.75, { tag: 'cvrcak', orb: 'cvrcak', hull: true }, 0, 0.1 - Math.PI / 2, 0, 1.15);      // (on the bark, its head up, its back towards who looks)

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import S from './settings.js';
 import { nearest, still } from './rays.js';
+import { COLLIDE } from './paper.js';
 
 const rad = THREE.MathUtils.degToRad, clamp = THREE.MathUtils.clamp;
 const k = (rate, dt) => 1 - Math.exp(-rate * dt);
@@ -13,7 +14,7 @@ const _o = new THREE.Vector3(), _d = new THREE.Vector3();
 // the points of its underside, forward/sideways (times the bird's size): the same as where it stands (settle)
 const UNDER = [[0, 0], [0.32, 0], [-0.32, 0], [0.18, 0.15], [0.18, -0.15], [-0.18, 0.15], [-0.18, -0.15], [0, 0.21], [0, -0.21]];
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _inv = new THREE.Matrix4();
-const _nm = new THREE.Matrix3();
+const _nm = new THREE.Matrix3(), _b = new THREE.Vector3(), ROUND = [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]];
 
 export class Flight {
   constructor(colliders, bird) {
@@ -37,7 +38,19 @@ export class Flight {
   cast(origin, dir, far, only) {
     this.ray.set(origin, dir); this.ray.far = far;
     const hit = nearest(this.ray, this.colliders, only);
-    if (hit) hit.n = hit.face.normal.clone().applyMatrix3(_nm.getNormalMatrix(hit.object.matrixWorld)).normalize();
+    if (hit) { hit.n = hit.face.normal.clone().applyMatrix3(_nm.getNormalMatrix(hit.object.matrixWorld)).normalize(); if (hit.n.dot(dir) > 0) hit.n.negate(); }      // (a sheet met from behind faces the one who meets it)
+    return hit;
+  }
+  // Is this place behind the land, or inside something closed? Straight up, seen from both sides: the first thing there shows its back.
+  // (Inside a hollow thing that is open, a basin or the bell of a tree's crown, it is not: that is a sheet, and has two fronts. Nor under the lip
+  // of a bank or the rim where a hill meets a cliff, a step or two from the open: behind the land means well behind it, with its back overhead
+  // all round as well.)
+  behind(p, near) {
+    this.ray.set(p, UP); this.ray.far = 400; COLLIDE.side = THREE.DoubleSide;
+    let hit; try { hit = nearest(this.ray, this.colliders); } finally { COLLIDE.side = THREE.FrontSide; }
+    const u = hit?.object.userData; if (!hit || u.water || u.person || u.swimmer || (!u.land && (u.sheet || hit.object.material !== COLLIDE))) return null;
+    if (!(hit.face.normal.clone().applyMatrix3(_nm.getNormalMatrix(hit.object.matrixWorld)).y > 0)) return null;
+    if (u.land && !near) for (const [x, z] of ROUND) { const h = this.behind(_b.set(p.x + x, p.y, p.z + z), true); if (!h || !h.object.userData.land) return null; }
     return hit;
   }
   // into the water: a splash as big as the arrival, then it floats
@@ -120,8 +133,10 @@ export class Flight {
     if (push.length() > 0.45) return false;
     // it must still have ground under it there
     _o.set(p.x + push.x, p.y + 0.3, p.z + push.z); const g = this.cast(_o, DOWN, 0.6);
-    return g && !g.object.userData.water && Math.abs(g.point.y - p.y) < 0.25 ? g.point.clone() : false;
+    return g && !g.object.userData.water && Math.abs(g.point.y - p.y) < 0.25 && !this.within(g.point) ? g.point.clone() : false;      // (and stepping away from one rock must not lead into the next)
   }
+  // would it stand inside something closed there? (asked at its feet and at the middle of its body)
+  within(p) { for (const h of [0.05, this.perchH]) { const b = this.behind(_v3.set(p.x, p.y + h, p.z), true); if (b && !b.object.userData.land) return true; } return false; }
 
   // On the ground, holding the mouse button walks, then runs. Small steps up and down are hopped;
   // at a drop too deep to hop down it stops at the edge; into shallow-lying water it hops in and floats.
@@ -195,6 +210,8 @@ export class Flight {
   roomAt(point) { _o.copy(point); _o.y += 0.03; return !this.cast(_o, UP, 0.56 * S.bird.scale + this.perchH); }
   land(hit) {
     if (!this.roomAt(hit.point) || this.wallPush(hit.point) === false) return false;          // no room (above it, or for its body beside a wall): it does not land here
+    // nor on ground that lies inside something closed (the floor goes on under a rock: at twenty pictures a second a feeler of its underside may begin in there)
+    if (this.within(hit.point) || this.behind(_v3.set(hit.point.x, hit.point.y + this.perchH, hit.point.z))) return false;      // (nor behind the land: on the ground that goes on under a far hill)
     this.landHit = Math.max(0, -this.vel.y) + this.speed * 0.15;      // how hard it comes down (for the give in its legs)
     this.mode = 'perched'; this.speed = 0; this.vel.set(0, 0, 0); this.diving = this.power = false; this.flare = 0;
     this.hop = null; this.walk = 0; this.camElev = 0.3; this.mousePitch = 0; this.clearL = this.clearR = 1;
@@ -214,7 +231,23 @@ export class Flight {
     return true;
   }
 
-  update(dt, inp) { return still(this.colliders, () => this.move(dt, inp)); }      // (nothing but the bird moves in here)
+  update(dt, inp) { return still(this.colliders, () => { const r = this.move(dt, inp); this.neverHeld(dt, inp); return r; }); }      // (nothing but the bird moves in here)
+
+  // Nobody is ever held. Whatever a town is built like (two hills leaning together, a gap behind a stall), a bird that is knocked about in one
+  // place and gets nowhere, or takes off again and again and never leaves it, is lifted out: straight up, above everything that is over it.
+  neverHeld(dt, inp) {
+    const a = this.anchor || (this.anchor = this.pos.clone());
+    if (this.mode === 'script' || this.pos.distanceToSquared(a) > 6.25) { a.copy(this.pos); this.held = this.knocks = this.offs = 0; return; }
+    if (this.events.includes('takeoff')) this.offs = (this.offs || 0) + 1;
+    if (this.mode !== 'flying') return;
+    this.held = (this.held || 0) + dt;
+    if (!((this.held > 1.5 && this.knocks >= 4) || this.offs >= 4)) return;
+    let top = null; _o.copy(this.pos); COLLIDE.side = THREE.DoubleSide;
+    try { for (let i = 0; i < 40; i++) { this.ray.set(_o, UP); this.ray.far = 400; const h = nearest(this.ray, this.colliders, (c) => !c.userData.water && !c.userData.person && !c.userData.swimmer); if (!h) break; top = h.point.y; _o.y = top + 0.02; } } finally { COLLIDE.side = THREE.FrontSide; }
+    this.pos.y = top === null ? this.pos.y + 2.5 : top + this.perchH + 0.6;
+    this.vel.set(0, 0, 0); this.lift = 3; this.mousePitch = Math.max(this.mousePitch, 0.15); this.grace = 0.5; this.speed = Math.max(this.speed, S.flight.takeoffSpeed);
+    a.copy(this.pos); this.held = this.knocks = this.offs = 0; this.events.push('freed');
+  }
   move(dt, inp) {
     const f = S.flight, ptr = inp.pointer;
     this.camYaw -= inp.dx * f.mouseSens + (inp.turn + (ptr ? ptr.x : 0)) * (ptr && !inp.turn ? f.pointerTurnRate : f.keyTurnRate) * dt;
@@ -256,6 +289,7 @@ export class Flight {
         if (!w || !w.object.userData.water || Math.abs(w.point.y - this.waterY) > 0.3) move.set(0, 0, 0);
       }
       const was = this.pos.clone(); this.pos.addScaledVector(move, dt); this.pos.y = this.waterY + 0.14 * S.bird.scale + Math.sin(this.swimT * 2.4) * 0.03;
+      if (move.lengthSq() > 1e-6 && this.behind(this.pos) && !this.behind(was)) { this.pos.x = was.x; this.pos.z = was.z; }      // (where a river runs out of the world under the far hills, its water ends for the bird)
       this.makeWay();      // the swimmer (or the diver) comes past: the floating bird is nudged aside, never swum through
       // How far a town lets it swim holds back a bird that was inside; one that came down beyond it is never fetched, it paddles on from
       // there. Without such a limit the end of the water stops it, and out at sea the edge of the world.
@@ -359,24 +393,29 @@ export class Flight {
     }
     // a surface it can stand on ahead of its breast is simply flown on towards (the underside sweep lands it)
     const reachable = ahead && !ahead.object.userData.water && this.landable(ahead) && this.grace <= 0;
-    if (ahead && !ahead.object.userData.water && (!reachable || !this.roomAt(ahead.point))) {      // (no room to stand there: it bumps off)
-      const n = new THREE.Vector3(ahead.n.x, 0, ahead.n.z);
-      if (n.lengthSq() < 0.01) n.copy(fwd).negate(); n.normalize();
-      // the smallest turn that leads into open space: directions further and further from where it was heading,
-      // 10 degrees at a time on each side (first the side the wall deflects it to), until one is clear for 1.5 m
+    // Off a wall: the smallest turn that leads into open space. Directions further and further from where it was heading, 10 degrees at a time
+    // on each side (first the side the wall deflects it to), until one is clear for 1.5 m, and does not lead behind the land either
+    // (n: which way the wall faces, level; near: how close it is; up: it slopes, so the bird is lifted a little)
+    const bounce = (n, near, up) => {
       const head = Math.atan2(dir.x, dir.z), slide = new THREE.Vector3(dir.x, 0, dir.z).addScaledVector(n, -(dir.x * n.x + dir.z * n.z));
       const side = Math.sign(Math.sin(head) * slide.z - Math.cos(head) * slide.x) || 1;
       const fl = new THREE.Vector3(-Math.sin(head), 0, -Math.cos(head));       // nothing clear at all: back the way it came
       _o.copy(this.pos).addScaledVector(n, 0.05);
       search: for (let deg = 10; deg <= 180; deg += 10) for (const sgn of [-side, side]) {
         const yw = head + sgn * rad(deg), c = new THREE.Vector3(Math.sin(yw), dir.y * 0.5, Math.cos(yw)).normalize();
-        if (!this.cast(_o, c, 1.5)) { fl.set(c.x, 0, c.z).normalize(); break search; }
+        if (!this.cast(_o, c, 1.5) && !this.behind(_v1.copy(_o).addScaledVector(c, 1.2))) { fl.set(c.x, 0, c.z).normalize(); break search; }
       }
       this.yaw = this.camYaw = Math.atan2(fl.x, fl.z);
       this.speed = Math.max(f.minSpeed, this.speed * 0.8);
-      this.pos.addScaledVector(n, Math.max(0, R0 - ahead.distance) + 0.05);
-      this.vel.set(fl.x * this.speed, Math.max(this.vel.y, ahead.n.y > 0.2 ? 2 : 0), fl.z * this.speed);
+      this.pos.addScaledVector(n, Math.max(0, R0 - near) + 0.05);
+      this.vel.set(fl.x * this.speed, Math.max(this.vel.y, up ? 2 : 0), fl.z * this.speed);
       if (this.bumpCool <= 0) { this.events.push('bump'); this.bumpCool = 0.5; }
+      this.knocks = (this.knocks || 0) + 1;
+    };
+    if (ahead && !ahead.object.userData.water && (!reachable || !this.roomAt(ahead.point))) {      // (no room to stand there: it bumps off)
+      const n = new THREE.Vector3(ahead.n.x, 0, ahead.n.z);
+      if (n.lengthSq() < 0.01) n.copy(fwd).negate(); n.normalize();
+      bounce(n, ahead.distance, ahead.n.y > 0.2);
     }
     // the water surface anywhere along this frame's move: a steep dive covers more than a metre a frame (more still
     // on a phone running slower), which could carry it from above the surface to below it between two looks down
@@ -385,13 +424,26 @@ export class Flight {
     const mv = this.vel.length() * dt;
     if (this.vel.y < 0 && mv > 0.001) {
       const w = this.cast(this.pos, _d.copy(this.vel).normalize(), mv + this.perchH + 0.2);
-      if (w && w.object.userData.water) { this.pos.x = w.point.x; this.pos.z = w.point.z; return this.intoWater(w.point); }
+      if (w && w.object.userData.water && !this.behind(_v3.copy(w.point).setY(w.point.y + 0.1))) { this.pos.x = w.point.x; this.pos.z = w.point.z; return this.intoWater(w.point); }      // (not water that lies under the far hills)
     }
     this.pos.addScaledVector(this.vel, dt);
     // past the edge of the land there is only paper: no lower there than the last land it was over
     const land = this.cast(this.pos, DOWN, 300), low = Math.min((this.landY ?? 0) + 1, start.y);
     if (land) this.landY = land.point.y; else if (this.pos.y < low) { this.pos.y = low; this.lift = Math.max(0, this.lift); this.mousePitch = Math.max(0, this.mousePitch); }
     solid();
+    // The land is open at its far edges, and a hill is a bowl turned over: round such an edge there is a way to the back of it, where no ray
+    // finds a face. There is no such place for the bird: it is put back where it was and turns away, rising. (Should it have been there already,
+    // or inside something closed, it comes up out of it.)
+    // (Whatever the land is like at that edge, nobody is ever held there: turned back many times in a row, the bird is lifted over it, onto the land.)
+    this.backs = Math.max(0, (this.backs || 0) - dt * 2);
+    const back = this.behind(this.pos);
+    if (back && back.object.userData.land && (this.backs += 1) > 5) { this.backs = 0; this.pos.y = back.point.y + this.perchH + 0.4; this.lift = Math.max(this.lift, 2); this.mousePitch = Math.max(this.mousePitch, 0.1); this.events.push('freed'); }
+    else if (back) {
+      if (!this.behind(start)) {      // (as off a wall that stands where it left the open)
+        const n = _v2.set(start.x - this.pos.x, 0, start.z - this.pos.z); if (n.lengthSq() < 1e-8) n.set(-fwd.x, 0, -fwd.z); n.normalize();
+        this.pos.copy(start); bounce(n, R0, true); this.pos.copy(start); this.mousePitch = Math.max(this.mousePitch, 0.2); this.lift = Math.max(this.lift, 2);
+      } else if (!back.object.userData.land) { this.pos.y = back.point.y + this.perchH + 0.15; this.lift = Math.max(this.lift, 2); this.mousePitch = Math.max(this.mousePitch, 0); this.events.push('freed'); }      // (under the lip of a bank, where it came to float or stand, it simply flies on: the wall behind is a wall)
+    }
     // and should it ever end up under a water surface all the same, it comes up and floats on it
     const over = this.cast(this.pos, UP, 40);
     if (over && over.object.userData.water) return this.intoWater(over.point);

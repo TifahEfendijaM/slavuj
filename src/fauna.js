@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as small from './maps/small.js';
-import { addHull, paintGeo, washMat } from './paper.js';
+import { addHull, paintGeo, washMat, Builder } from './paper.js';
 import { BEASTS, INK, BALL, BEAD, CONE, DOME, GLINT, part, skin, two, eye, thorn, legs, feet, folded, wing, grazer } from './beasts.js';
 
 const PI = Math.PI, UP = new THREE.Vector3(0, 1, 0), side = (s) => (s > 0 ? 1 : 0), WHITE = '#fffdf4';
@@ -289,14 +289,18 @@ export function beast(kind, o = {}) {
     const tone = (hex) => { c.set(hex); const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.toArray(a, i * 3); return new THREE.BufferAttribute(a, 3); };
     out.setAttribute('position', f.attributes.position); out.setAttribute('normal', f.attributes.normal); out.setAttribute('tint', f.attributes.tint || tone(q.col)); out.setAttribute('dark', q.bleed ? tone(q.bleed) : f.attributes.dark || tone(q.col)); return out;
   });
-  const g = mergeGeometries(all); g.computeBoundingBox(); g.userData.at = J ? new THREE.Vector3().setFromMatrixPosition(J.matrixWorld) : new THREE.Vector3(...(o.at || [0, 0, 0])); made.set(key, g); return g;
+  const g = mergeGeometries(all); g.computeBoundingBox(); g.userData.at = J ? new THREE.Vector3().setFromMatrixPosition(J.matrixWorld) : new THREE.Vector3(...(o.at || [0, 0, 0]));
+  Object.assign(g.userData, { kind, o, joints: Object.keys(groups || {}).filter((k) => groups[k]?.isObject3D) }); made.set(key, g); return g;      // (what it is, for whoever is given the shape: Builder.add, and what makes it live below)
 }
 
 // ---- animals that a town moves itself ----
 // All of them fill a group g that stands where the animal is at first; tag is the word that colours it, s its size, hull how thick its outline is.
 function mesh(geo, tag, parent, g, s, hull) {
-  const at = g.getWorldPosition(new THREE.Vector3()), m = new THREE.Mesh(paintGeo(geo, { seed: at.toArray(), radius: at.lengthSq() > 0.01 ? 12 : 400, dur: 2.8, hatch: 0.45 }), washMat(tag));      // (the colour spreads from where it is)
-  m.scale.setScalar(s); if (hull) addHull(m, hull); parent.add(m); return m;
+  const at = g.getWorldPosition(new THREE.Vector3()), m = new THREE.Mesh(paintGeo(geo, { seed: at.toArray(), radius: at.lengthSq() > 0.01 ? 12 : 400, dur: 2.8, hatch: g.userData.hatch ?? 0.45, pool: g.userData.pool ?? 0 }), washMat(tag));      // (the colour spreads from where it is)
+  m.scale.setScalar(s); if (hull) addHull(m, hull); parent.add(m);
+  const u = geo.userData, role = u.o.part ? 'head' : u.o.only && u.o.only !== 'body' ? 'wing' : u.o.but || u.o.only ? 'body' : 'whole';
+  living.push({ m, kind: u.kind, role, size: s * (g.userData.size || 1), ph: (living.length * 2.399) % 6.283, s0: null, yaw: 0, to: 0, next: 0, hop: 9, peck: 9 });
+  return m;
 }
 const hung = (geo, tag, g, s, hull) => { const w = new THREE.Group(); w.position.copy(geo.userData.at).multiplyScalar(s); g.add(w); mesh(geo, tag, w, g, s, hull); return w; };
 // one that moves in one piece (a swan, a trout)
@@ -307,4 +311,78 @@ export const jointed = (kind, o, joint, tag, g, s = 1, hull = 1.2) => { moving(k
 export const winging = (kind, o, tag, g, s = 1, hull = 1.1) => { moving(kind, { ...o, only: 'body' }, tag, g, s, hull); return ['left', 'right'].map((only) => hung(beast(kind, { ...o, only }), tag, g, s, hull)); };
 // a butterfly: o.col and the other colours are those of its wings; s is how long one wing is
 export const butterfly = (o, tag, g, s = 0.42, hull = 0.9) => { moving('butterbody', {}, tag, g, s, hull); return [false, true].map((right) => hung(beast('butterwing', { ...o, right }), tag, g, s, hull)); };
+// ---- every one of them lives ----
+// A town sets many animals down and moves only a few of them itself (an eagle circles, a rooster pecks). The rest used to stand as they were
+// drawn, for ever: a bear, a wolf, a goat on its rock, in a town where everything else had come alive. So each animal that is a figure of its own
+// (whatever moving, jointed and winging make, and whatever a town hands to its builder as a plain shape: see Builder.creature) breathes and stirs
+// by its kind once the town is alive: its head looks about (a bird's in quick turns, an owl's far round), it grazes or pecks, a frog hops on the
+// spot, a snail stretches, a bat sways where it hangs. All of it is laid on the drawing itself, inside the group a town may be moving, so the two
+// never fight; and nothing is touched before the finale, when everything is a sketch that stands still.
+const living = [];
+const BIRDS = new Set(['owl', 'gull', 'sparrow', 'pigeon', 'woodpecker', 'goose', 'duck', 'heron', 'crow', 'kingfisher', 'cuckoo', 'grouse', 'vulture', 'rooster', 'pheasant', 'partridge', 'eagle', 'swallow', 'swan', 'raptor']);
+const GRAZE = new Set(['goat', 'sheep', 'donkey', 'roe', 'deer', 'horse', 'boar', 'hare']), PECK = new Set(['sparrow', 'pigeon', 'rooster', 'pheasant', 'partridge', 'grouse', 'crow', 'goose', 'duck']), SMALL = new Set(['hedgehog', 'mole', 'marten', 'badger', 'beaver', 'otter', 'squirrel', 'hare', 'fox', 'dormouse']);
+const hash = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }, ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+export function enliven(time, dt, life) {
+  if (!(life > 0.5)) return;
+  const k = (rate) => 1 - Math.exp(-rate * dt);
+  for (const e of living) {
+    const { m, kind, role, ph } = e, t = time + ph; if (!m.parent) continue;
+    if (!e.s0) e.s0 = m.scale.clone();
+    if (role === 'wing') continue;      // (wings are their town's to beat)
+    const bird = BIRDS.has(kind);
+    if (role === 'head') {
+      if (bird) {      // a quick turn, held, another: and now and then a peck at the ground
+        if (time > e.next) { const n = Math.floor(time * 3 + ph * 7); e.next = time + 0.5 + 1.9 * hash(n); e.to = (hash(n + 0.5) - 0.5) * (kind === 'owl' ? 2.6 : 1.3); if (PECK.has(kind) && hash(n + 0.25) < 0.3) e.peck = 0; }
+        e.yaw += (e.to - e.yaw) * k(kind === 'owl' ? 9 : 18); e.peck += dt;
+        const peck = e.peck < 0.5 ? Math.sin(Math.PI * e.peck / 0.5) ** 2 : 0;
+        m.rotation.set(0.05 * Math.sin(t * 1.3) + 0.75 * peck, e.yaw * (1 - peck), 0.06 * Math.sin(t * 0.9));
+      } else {      // a slow look about; those that graze put their heads down to it for a while
+        const graze = GRAZE.has(kind) ? ease(Math.sin(t * 0.33) * 2.2 - 0.9) : 0, chew = graze * Math.sin(t * 7) * 0.035;
+        m.rotation.set(0.08 * Math.sin(t * 0.7) + 0.34 * graze + chew, (0.42 * Math.sin(t * 0.37) + 0.12 * Math.sin(t * 1.13)) * (1 - 0.7 * graze), 0.05 * Math.sin(t * 0.53));
+      }
+      continue;
+    }
+    // the body: breath, and what its kind does where it stands
+    let sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 0, y = 0, z = 0;
+    const breath = Math.sin(t * (bird || SMALL.has(kind) ? 3.1 : 1.7));
+    if (kind === 'frog') { e.hop += dt; if (e.hop > 4.5 + 4 * hash(Math.floor(time * 0.2) + ph)) e.hop = 0; const h = e.hop < 0.5 ? Math.sin(Math.PI * e.hop / 0.5) : 0; y = 0.22 * h; rx = -0.35 * h * Math.cos(Math.PI * e.hop / 0.5); sy = 1 + 0.035 * (1 + Math.sin(t * 5.5)); sx = 1 + 0.02 * (1 + Math.sin(t * 5.5)); }
+    else if (kind === 'snail') { sz = 1 + 0.07 * Math.sin(t * 0.8); z = 0.03 * Math.sin(t * 0.4); ry = 0.1 * Math.sin(t * 0.23); }
+    else if (kind === 'scallop') { sy = 1 + 0.2 * Math.max(0, Math.sin(t * 1.4)) ** 3; }
+    else if (kind === 'urchin') { sx = sy = sz = 1 + 0.045 * Math.sin(t * 1.5); ry = 0.3 * Math.sin(t * 0.2); }
+    else if (kind === 'cicada') { const song = ease(Math.sin(t * 0.7) * 2); rz = 0.035 * song * Math.sin(time * 190); sy = 1 + 0.05 * song * Math.sin(time * 60); ry = 0.08 * Math.sin(t * 0.4); }
+    else if (kind === 'mantis') { rz = 0.11 * Math.sin(t * 1.1); ry = 0.18 * Math.sin(t * 0.31); rx = 0.05 * Math.sin(t * 0.77); }
+    else if (kind === 'bat') { rz = 0.12 * Math.sin(t * 1.3); rx = 0.06 * Math.sin(t * 0.9); sx = 1 + 0.03 * Math.sin(t * 9) * ease(Math.sin(t * 0.5) * 3); }
+    else if (kind === 'crayfish' || kind === 'crab') { ry = 0.14 * Math.sin(t * 0.6); rx = 0.05 * Math.sin(t * 1.7); z = 0.025 * Math.sin(t * 0.45); }
+    else if (kind === 'turtle') { ry = 0.07 * Math.sin(t * 0.3); rx = 0.03 * Math.sin(t * 0.5); sy = 1 + 0.012 * breath; }
+    else if (kind === 'lizard') { const up = ease(Math.sin(t * 0.9) * 3 - 1.6); rx = -0.16 * up * (0.6 + 0.4 * Math.sin(t * 9)); sy = 1 + 0.02 * breath; }
+    else if (kind === 'swan' || kind === 'dolphin' || kind === 'fish' || kind === 'river' || kind === 'jellyfish' || kind === 'octopus') { rz = 0.03 * Math.sin(t * 0.8); rx = 0.025 * Math.sin(t * 0.6); }      // (on or in the water: it rocks with it)
+    else if (bird) { sy = 1 + 0.02 * breath; sx = 1 + 0.015 * breath; rx = 0.035 * Math.sin(t * 2.3); if (role === 'whole') { e.hop += dt; if (e.hop > 3 + 5 * hash(Math.floor(time * 0.25) + ph)) e.hop = 0; ry = 0.35 * Math.sin(t * 0.5) + (e.hop < 0.25 ? 0.2 * Math.sin(Math.PI * e.hop / 0.25) : 0); y = e.hop < 0.25 ? 0.05 * Math.sin(Math.PI * e.hop / 0.25) : 0; } }
+    else if (kind === 'gallop') { const b = Math.sin(t * 7.5); rx = 0.07 * b; y = 0.07 * Math.abs(Math.cos(t * 7.5)); rz = 0.02 * Math.sin(t * 3.75); }      // (a horse drawn in full gallop: it bounds where it is, rocking from its forelegs to its hind legs)
+    else if (kind === 'horse') { const toss = ease(Math.sin(t * 0.41) * 4 - 2.9); sy = 1 + 0.016 * breath; sx = 1 + 0.012 * breath; rz = 0.022 * Math.sin(t * 0.55); ry = 0.07 * Math.sin(t * 0.23); rx = 0.02 * Math.sin(t * 0.8) - 0.06 * toss * Math.abs(Math.sin(t * 5)); }      // (weight from side to side, a look round, and now and then it throws its head up)
+    else { sy = 1 + (SMALL.has(kind) ? 0.03 : 0.018) * breath; sx = 1 + 0.012 * breath; rz = 0.014 * Math.sin(t * 0.6); if (role === 'whole') { ry = 0.05 * Math.sin(t * 0.29); rx = 0.02 * Math.sin(t * 0.83); } if (SMALL.has(kind)) rx += 0.03 * Math.sin(t * 6) * ease(Math.sin(t * 0.8) * 2); }      // (weight from one side to the other; the small ones sniff)
+    m.scale.set(e.s0.x * sx, e.s0.y * sy, e.s0.z * sz); m.rotation.set(rx, ry, rz); m.position.set(0, y * e.size, z * e.size);
+  }
+}
+// An animal a town sets down as a plain shape (A(beast('bear'), ...)) is not drawn into the town with its stones: it becomes a figure of its own,
+// its head on a joint where its kind has one, exactly where and as large as the town put it
+Builder.creature = (scene, { geo, W, o, pieces, kind: hand, at }) => {
+  if (pieces) {      // drawn by hand, piece by piece: each piece as it was, in a group that stands where the animal does
+    const g = new THREE.Group(); g.position.set(...at); scene.add(g); g.updateMatrixWorld(); const inv = g.matrixWorld.clone().invert();
+    for (const q of pieces) {
+      const m = new THREE.Mesh(paintGeo(q.geo, { col: q.o.col, bleed: q.o.bleed ?? q.o.col, seed: at, radius: 12, dur: 2.8, hatch: q.o.hatch ?? 1, pool: q.o.pool ?? 0, pat: q.o.pat ?? 0, ps: q.o.ps ?? 1 }), washMat(q.o.tag));
+      inv.clone().multiply(q.W).decompose(m.position, m.quaternion, m.scale); if (q.o.hull ?? ((q.o.edge ?? 0) >= 40 && q.o.ink !== false)) addHull(m, 1.2); g.add(m);
+    }
+    return lives(g, hand, 1);
+  }
+  const { kind, o: opt, joints } = geo.userData, g = new THREE.Group(); W.decompose(g.position, g.quaternion, g.scale); g.userData = { hatch: o.hatch ?? 1, pool: o.pool ?? 0, size: Math.abs(g.scale.y) }; scene.add(g); g.updateMatrixWorld();
+  const joint = ['hd', 'neck'].find((j) => joints.includes(j)), hull = o.hull === false || o.ink === false && !o.hull ? 0 : 1.2;
+  if (joint && !opt.only && !opt.part && !opt.but) jointed(kind, opt, joint, o.tag, g, 1, hull); else mesh(geo, o.tag, g, g, 1, hull);
+  return g;
+};
+// a figure a town has built by hand (Trebinje's bat under the cellar arch): it lives as one of that kind. What it is made of goes into a group of
+// its own inside it, so that the way its town has turned it stays as it is
+export function lives(g, kind, size = 1) {
+  const inner = new THREE.Group(); while (g.children.length) inner.add(g.children[0]); g.add(inner);
+  living.push({ m: inner, kind, role: 'whole', size, ph: (living.length * 2.399) % 6.283, s0: null, yaw: 0, to: 0, next: 0, hop: 9, peck: 9 }); return g;
+}
 export const KINDS = [...Object.keys(BEASTS), ...Object.keys(MORE)].filter((k) => k !== 'cat' && k !== 'dog');      // (those two live from the start: src/people.js)

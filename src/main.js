@@ -7,13 +7,15 @@ import { saveKey, picsKey, keep, makeRoom, mapUrl, MAPS, markFinished, unlocked,
 import { createBird } from './bird.js';
 import { createDiver } from './diver.js';
 import { createPeople } from './people.js';
+import { enliven } from './fauna.js';
 import { rng } from './paper.js';
 import { look as artLook, setStyle, STYLES, onStyle, stage as townParts } from './paper.js';
 import { createDraw } from './look.js';
 import { createLight } from './shade.js';
+import { createCast } from './cast.js';
 import { createPace, sharp } from './pace.js';
 import { Flight } from './flight.js';
-import { nearest } from './rays.js';
+import { nearest, still } from './rays.js';
 import * as audio from './audio.js';
 import * as platform from './platform.js';
 import * as cards from './cards.js';
@@ -59,6 +61,10 @@ if (M.bounds) Object.assign(S.world, M.bounds);      // how far out and up this 
 const world = M.build(scene);
 for (const b of world.birds || []) b.g.rotation.y = b.ry;      // (those that sit look their way from the start, not only when the town wakes and they turn their heads)
 const bird = createBird(); scene.add(bird.root);
+// Winter: a town that says where its snow lies (snow: 'white' for whatever is painted white, or a list of paint tags, or both in a list). There the bird
+// shivers, its feet sink in where it lands on snow, and some snow comes away on its beak and claws (src/bird.js, "the cold")
+const WINTER = !!M.snow, SNOWY = new Set(Array.isArray(M.snow) ? M.snow : []), WHITE = M.snow === 'white' || SNOWY.has('white');
+const onSnow = () => { const u = flight.mode === 'perched' && flight.landedOn?.userData; return !!u && !u.person && ((WHITE && u.white) || SNOWY.has(u.tag)); };
 const diver = world.diverPos ? createDiver(world.diverPos) : null; if (diver) scene.add(diver.root);      // (Mostar's diver)
 const people = createPeople(scene, world, rng(41));
 const flight = new Flight(world.colliders, bird);
@@ -156,7 +162,7 @@ const unpaint = (name) => { const t = tag(name); t.painted = false; t.uT.value =
 
 // ---------- orbs ----------
 // (how they look, and the golden lily, the landing ring, the bird's shadow and all the drops and feathers: src/fx.js)
-const effects = createEffects({ scene, camera, flight, bird, orbHere });
+const effects = createEffects({ scene, camera, flight, bird, orbHere }); effects.onSnow = onSnow;
 const orbs = world.orbs.map((def) => ({ def, id: def.id, w: WORDS[def.id], vis: effects.orb(def), alive: false, done: save.done.includes(def.id), struck: new Set(), grow: 0 }));
 // the answers stand in a new order at every visit (in many of the word lists the right one comes first)
 for (const { w: { choices: c } } of orbs) for (let i = c.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [c[i], c[j]] = [c[j], c[i]]; }
@@ -171,9 +177,13 @@ for (const o of orbs) { o.vis.position.copy(o.def.at); if (o.done) for (const t 
 const FIRST = orbs.find((o) => o.def.stage === 0);     // the one word to learn before the others appear
 const available = (o) => !o.done && (o.def.stage === 0 || (FIRST.done && (o.def.requires || []).every((r) => byId[r].done) &&
   (o.def.stage === 1 || orbs.every((x) => x.done || x.def.stage === 2))));
+// Not all in one place at once. Where words hang close together (a table with its cup, its pot and its sugar; a stall with its fruit) one of them
+// is out, and the next appears when that one has been learned: so the orbs lie evenly over the town instead of in heaps, and yet every one of them
+// comes, none is left out. (apart: no two orbs that are out are nearer to each other than this. An orb that is out stays out.)
+const APART2 = S.orb.apart ** 2, crowded = (o) => orbs.some((x) => x !== o && x.alive && !x.done && x.def.at.distanceToSquared(o.def.at) < APART2);
 function refreshOrbs(announce) {
   let n = 0;
-  for (const o of orbs) if (available(o) && !o.alive) { o.alive = true; o.vis.visible = true; o.grow = -flight.pos.distanceTo(o.def.at) / 45; n++; }      // (the nearest first, the rest in a wave out over the town)
+  for (const o of orbs) if (available(o) && !o.alive && !crowded(o)) { o.alive = true; o.vis.visible = true; o.grow = -flight.pos.distanceTo(o.def.at) / 45; n++; }      // (the nearest first, the rest in a wave out over the town)
   if (announce && n) audio.orbsAppear();
   return n;
 }
@@ -286,8 +296,30 @@ function skipToFinale() {
 cards.askTwice($('reset'), '', restartLevel, { ask: isTouch ? 'tap again' : 'click again' });
 { const b = $('mute'), show = () => { b.querySelector('.lb').textContent = audio.isMuted() ? 'Sound: off' : 'Sound: on'; b.classList.toggle('muted', audio.isMuted()); }; show();
   b.addEventListener('click', (e) => { e.stopPropagation(); audio.setMuted(!audio.isMuted()); show(); }); }
+// A short wait that the player must be able to see: a note in the middle of the page with a brush stirring a pot of paint (index.html, #busy). It is
+// there at once, turns while the wait lasts (also while the page itself is busy), and goes when the wait is over. wait(text, work): work is done
+// while it shows, after it has had two pictures' time to appear
+const busyEl = $('busy'); let waits = 0;
+async function wait(text, work) {
+  busyEl.querySelector('.lb').textContent = text; busyEl.classList.remove('off'); waits++;
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  try { return await work(); } finally { if (!--waits) busyEl.classList.add('off'); }
+}
+// Another look: its paints have to be made for the graphics chip, a handful of them, which used to hold the whole game still for as long as
+// that took (on a phone, seconds, with nothing to be seen). Now they are made beside the game where the browser can do that (compileAsync),
+// the picture stays as it was until they are ready, and the note says what is going on
+let mixing = false;
+async function chooseStyle(st) {
+  if (mixing) return; mixing = true;
+  await wait('Mixing the paints…', async () => {
+    const rest = setStyle(st, true);      // (the paints know their new look now; nothing is drawn with them until they are ready)
+    try { await Promise.race([Promise.all([renderer.compileAsync(townParts, camera, scene), renderer.compileAsync(scene, camera)]), new Promise((r) => setTimeout(r, 12000))]); } catch (e) { /* drawn as soon as may be */ }
+    rest(); mixing = false; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));      // (the first picture in the new look is on the page)
+  });
+  mixing = false;
+}
 // the art style trials (the one chosen is remembered in this browser)
-{ const NAMES = { watercolor: 'watercolour', pencil: 'coloured pencil', crayon: 'crayon', gouache: 'gouache', spray: 'spray paint', pixel: 'pixel art', cel: 'cel shading', comic: 'comic book' };
+{ const NAMES = { watercolor: 'watercolour', pencil: 'coloured pencil', crayon: 'crayon', gouache: 'gouache', spray: 'spray paint', pixel: 'pixel art', cel: 'cel shading', comic: 'comic book', sepia: 'old postcard', blueprint: 'blueprint', pastel: 'pastel', dusk: 'evening', kilim: 'kilim' };
   // the Style button opens a scrollable list of every look; choosing one switches to it at once
   const b = $('style'), list = $('stylelist'), wrap = b.parentElement;
   const open = (on, focus) => {
@@ -302,7 +334,7 @@ cards.askTwice($('reset'), '', restartLevel, { ask: isTouch ? 'tap again' : 'cli
   for (const st of STYLES) { const o = document.createElement('button'); o.type = 'button'; o.dataset.s = st; o.role = 'option'; o.innerHTML = swatch(st) + (NAMES[st] || st); list.append(o); }
   show();
   b.addEventListener('click', (e) => { e.stopPropagation(); open(!wrap.classList.contains('open'), !e.detail); });      // (opened with the keyboard: the keys go on in the list)
-  list.addEventListener('click', (e) => { e.stopPropagation(); const o = e.target.closest('button'); if (!o) return; if (o.dataset.s !== artLook.style) setStyle(o.dataset.s); show(); open(false, true); });
+  list.addEventListener('click', (e) => { e.stopPropagation(); const o = e.target.closest('button'); if (!o) return; if (o.dataset.s !== artLook.style) chooseStyle(o.dataset.s).then(show); open(false, true); });
   wrap.addEventListener('keydown', (e) => { if (e.code === 'Escape' && wrap.classList.contains('open')) { e.stopPropagation(); open(false, true); } });
   list.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
   $('pause').addEventListener('click', (e) => { if (!wrap.classList.contains('open') || wrap.contains(e.target)) return; open(false); if (!e.target.closest('button, a')) e.stopPropagation(); }, true);      // (a click beside the open list only closes it)
@@ -741,8 +773,10 @@ function finishScene() {
   const c = cut; c.won = true; state = 'cutscene';
   if (c.more) { c.late = Math.max(0, c.t + 1.5 - c.shots[0].dur); c.dur = c.length + c.late; }
   else { c.snap = c.t + Math.max(0.9, paintEnd(c.o) + 0.4 - tag(c.o.def.tags[0]).uT.value); c.dur = Math.max(c.t + 3.6, c.snap + 1.4); }
-  audio.duckMusic(true); singing = true; const tk = ++singTok; audio.song(c.o.id, c.dur - c.t - 0.6).then(() => { if (tk === singTok) singing = false; });
+  // (the word itself comes first: it is spoken while the pen writes it, src/learn.js title(). The bird's song sets in when it has been heard)
+  audio.duckMusic(true); singing = true; c.songAt = SAID;
 }
+const SAID = 1.15;      // seconds from the right answer until the song: the pen sets out after 0.2, and a word takes up to a second to say
 function leaveScene() { for (const n of cut.guests) if (!orbs.some((x) => x.done && x.def.tags.includes(n))) unpaint(n); cut = null; singing = false; document.body.classList.remove('cine'); audio.duckMusic(false); moveOver(null, 0); camera.fov = S.camera.fov; camera.updateProjectionMatrix(); camSnap = true; state = 'play'; }
 function updateCutscene(dt) {
   const c = cut, o = c.o, first = c.shots[0], asking = c.open && !c.won, P = S.cutscene.paintDelay;
@@ -759,7 +793,8 @@ function updateCutscene(dt) {
   if (!c.open && c.t >= c.ask) ask();
   if (reduced()) c.aside = +(seg === first); else c.aside = clamp(c.aside + (c.t >= c.ask - 0.2 && !c.won ? dt : -dt) / 0.7, 0, 1);      // (whoever wants less motion has the room for the question from the beginning)
   moveOver(c, smooth(c.aside)); if (!c.won) return;
-  c.since += dt; learn.title(o.w, c.since - 0.2);      // the word is written under its painting
+  c.since += dt; learn.title(o.w, c.since - 0.2);      // the word is written under its painting, and spoken
+  if (c.songAt !== undefined && c.since >= c.songAt && c.t < c.dur - 1.2) { c.songAt = undefined; const tk = ++singTok; audio.song(o.id, c.dur - c.t - 0.6).then(() => { if (tk === singTok) singing = false; }); }
   if (c.t >= c.snap && !c.snapped) { c.snapped = true; if (o.def.shot === 'combo') { /* (taken when all is over, below) */ } else if (c.aside) keepPic(o.id, snapshot(o.id)); else snapId = o.id; }
   if (c.t >= c.dur) { c.ending = true; fadeCut(() => { if (o.def.shot === 'combo') keepPic(o.id, snapshot(o.id)); leaveScene(); finishOrb(o); }); }      // (its photo while the neighbours that colour along are still in colour)
 }
@@ -877,10 +912,50 @@ function applyAlive() { paint('sky', true); paint('sun', true); for (const t of 
 const ctx = () => ({ scene, world, people, audio, fx, splashFx, time, paint, flight, camera, V, running: live, nearGain, asked: cut && !cut.won ? cut.o : null });      // (asked: the orb whose word is shown and not yet answered)
 if (save.finale) applyAlive();
 const FIN_SHOTS = FIN.shots;
+// The bird's way through the finale: a smooth line through the points its town gives, from wherever it flew into the lily. Such a line
+// swings out between its points, and the first of them is a new one every time, so it is looked along before it is flown: wherever
+// something solid stands in it (a minaret, a roof, the ground, the water), a point is added that leads round it or over it, by the
+// shortest way that is free. (mend: false only looks, also at a line that is `given`; met: what stood in the way)
+const wayRay = new THREE.Raycaster(), WING = 0.55;
+function finaleWay(from, mend = true, given = null) { return still(world.colliders, () => wayThrough(from, mend, given)); }      // (thousands of looks, and nothing moves meanwhile: the colliders are compared once for all of them)
+function wayThrough(from, mend, given) {
+  let P = given ? given.map((p) => [...p]) : [[0, from.x, from.y, from.z], ...FIN.P.map((p) => [...p])], curve = null; const met = [], a = V(0, 0, 0), b = V(0, 0, 0), tan = V(0, 0, 0), side = V(0, 0, 0), up = V(0, 0, 0), o = V(0, 0, 0);
+  const solidAt = (c) => !c.userData.person && !c.userData.swimmer && !c.userData.diver;
+  const hits = (p, q) => { const d = o.subVectors(q, p), len = d.length(); if (len < 1e-4) return null; wayRay.set(p, d.divideScalar(len)); wayRay.far = len; return nearest(wayRay, world.colliders, solidAt); };
+  // is the air free round this point, a wing's length to every side, and is it no place behind the land?
+  const free = (p) => !flight.behind(p, true) && [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [0.7, 0, 0.7], [-0.7, 0, 0.7], [0.7, 0, -0.7], [-0.7, 0, -0.7]].every(([x, y, z]) => { wayRay.set(p, o.set(x, y, z).normalize()); wayRay.far = WING + 0.5; return !nearest(wayRay, world.colliders, solidAt); });
+  for (let pass = 0; pass < 24; pass++) {
+    curve = new THREE.CatmullRomCurve3(P.map((p) => V(p[1], p[2], p[3])));
+    const n = (P.length - 1) * 20, when = (u) => { const f = u * (P.length - 1), k = Math.min(P.length - 2, Math.floor(f)); return P[k][0] + (P[k + 1][0] - P[k][0]) * (f - k); }; let bad = null;
+    for (let i = 0; i < n && !bad; i++) {
+      curve.getPoint(i / n, a); curve.getPoint((i + 1) / n, b); tan.subVectors(b, a).normalize(); side.set(tan.z, 0, -tan.x); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize(); up.crossVectors(tan, side);
+      // the line itself, and its wing tips, belly and back beside it
+      for (const [sx, sy] of [[0, 0], [WING, 0], [-WING, 0], [0, 0.3], [0, -0.3]]) {
+        const h = hits(a.clone().addScaledVector(side, sx).addScaledVector(up, sy), b.clone().addScaledVector(side, sx).addScaledVector(up, sy)); if (!h) continue;
+        const what = h.object.userData.tag || (h.object.userData.water ? 'water' : '?'), at = a.clone().lerp(b, 0.5), u = (i + 0.5) / n, said = `${what} at ${at.x.toFixed(1)}, ${at.y.toFixed(1)}, ${at.z.toFixed(1)} (${when(u).toFixed(1)} s)`;
+        if (!mend) { if (!met.some((m) => m.startsWith(what + ' at') && Math.abs(parseFloat(m.split('(')[1]) - when(u)) < 1.5)) met.push(said); break; }      // (only looking: on to the next)
+        met.push(said); bad = { u, at, side: side.clone() }; break;
+      }
+    }
+    if (!bad) return { P, curve, met };
+    // the nearest free place beside it or over it: a little way first, then further
+    let to = null;
+    search: for (const far of [1.5, 2.5, 3.5, 5, 7, 9, 12, 16, 22, 30]) for (const [x, y] of [[0, 1], [1, 0.5], [-1, 0.5], [1, 0], [-1, 0], [0.5, 1], [-0.5, 1]]) {
+      const c = bad.at.clone().addScaledVector(bad.side, x * far).setY(bad.at.y + y * far); if (free(c)) { to = c; break search; }
+    }
+    if (!to) to = bad.at.clone().setY(bad.at.y + 35);
+    // (where on the line, and when: between the two points it lies between)
+    const f = bad.u * (P.length - 1), k = Math.min(P.length - 2, Math.floor(f)), time = P[k][0] + (P[k + 1][0] - P[k][0]) * (f - k);
+    // a point that already stands right there is moved instead (or the line would knot itself)
+    const nearK = [k, k + 1].find((j) => j > 0 && V(P[j][1], P[j][2], P[j][3]).distanceTo(bad.at) < 2.5);
+    if (nearK !== undefined) { P[nearK][1] = to.x; P[nearK][2] = to.y; P[nearK][3] = to.z; } else P.splice(k + 1, 0, [time, to.x, to.y, to.z]);
+  }
+  return { P, curve, met };
+}
 function startFinale() {
   state = 'finale'; hideLearn(); learn.prepare(); toastT = 0; document.body.classList.add('cine'); audio.pickup(); audio.duckMusic(true);
-  const P = [[0, flight.pos.x, flight.pos.y, flight.pos.z], ...FIN.P];
-  fin = { t: 0, P, curve: new THREE.CatmullRomCurve3(P.map((p) => V(p[1], p[2], p[3]))), ev: new Set(), wind: 0, water: 0 };
+  const { P, curve } = finaleWay(flight.pos);
+  fin = { t: 0, P, curve, ev: new Set(), wind: 0, water: 0 };
   flight.mode = 'script'; flight.feet = null; flight.flare = 0; flight.diving = false; flight.clearL = flight.clearR = 1;
   if (diver) {
     diver.onSplash = (p) => { audio.splash(); splashFx(p, 1); audio.setMusic(0.9, true); setTimeout(() => { people.applaud(); audio.applause(8); }, 600); };
@@ -968,7 +1043,7 @@ function updateCamera(dt) {
 // ---------- the air between ----------
 // what distance does to the drawing: called once a frame, after the camera has moved
 // (in a filmed scene it only lies behind the thing being shown, src/shade.js; a cut from one shot to the next changes it at once)
-const light = createLight(renderer, scene, camera, world, people);
+const light = createLight(renderer, scene, camera, world, people), cast = createCast(renderer, bird);
 let airShot = null;
 function air(dt) {
   const shot = dbg || cut?.seg || (fin && (fin.t < 1.05 ? fleur : fin.shot)) || flight, to = dbg ? tmp.set(dbg[3], dbg[4], dbg[5]) : fin?.shot?.diver ? fin.look : look;
@@ -1046,7 +1121,7 @@ function tick(dt) {
   flight.events.length = 0; inp.dx = inp.dy = 0; inp.takeoff = false;
   if (fin) updateFinale(dt);
   M.update?.(dt, time, shared.uLife.value, ctx());      // the map's own moving parts
-  diver?.update(dt, time); people.update(dt, time, shared.uLife.value, flight);
+  diver?.update(dt, time); people.update(dt, time, shared.uLife.value, flight); enliven(time, dt, shared.uLife.value);      // (enliven: every animal breathes and stirs once the town is alive, src/fauna.js)
   audio.setTownPaused(!running && !fin);
   audio.updateTracked(flight.pos);
   if (shared.uLife.value > 0 && !fin) { // the living town is heard from where the bird is
@@ -1063,8 +1138,10 @@ function tick(dt) {
   freeSingT -= dt;
   bird.root.position.copy(flight.pos);
   bird.root.rotation.set(-flight.pitch, flight.yaw, flight.roll);
-  bird.update(dt, { walk: flight.walk / S.flight.runSpeed, hop: !!flight.hop, gap: flight.mode === 'flying' ? flight.gapBelow ?? 9 : 0, landHit: flight.landHit || 0, paddle: flight.paddle, mode: flight.mode === 'perched' || flight.mode === 'swim' ? flight.mode : 'flying', power: flight.power, diving: flight.diving, speed: flight.speed, flare: flight.flare, turn: flight.roll,
+  bird.update(dt, { cold: WINTER, snow: WINTER && onSnow(),      // (winter: it shivers, sinks into the snow a little, and carries some of it off on its beak and claws)
+    walk: flight.walk / S.flight.runSpeed, hop: !!flight.hop, gap: flight.mode === 'flying' ? flight.gapBelow ?? 9 : 0, landHit: flight.landHit || 0, paddle: flight.paddle, mode: flight.mode === 'perched' || flight.mode === 'swim' ? flight.mode : 'flying', power: flight.power, diving: flight.diving, speed: flight.speed, flare: flight.flare, turn: flight.roll,
     clearL: flight.clearL, clearR: flight.clearR, sing: singing || freeSingT > 0, feet: flight.feet, yaw: flight.yaw, camYaw: flight.camYaw, live: running });
+  if (bird.shed.length) { for (let i = 0; i < bird.shed.length; i += 3) effects.shed(bird.shed[i], bird.shed[i + 1], bird.shed[i + 2], 3); bird.shed.length = 0; }
   if (bird.downstroke) { if (running || fin) audio.flap(bird.downstroke, fin ? S.audio.finaleFlap : 1); bird.downstroke = 0; }
   audio.setRush(flight.speed, flight.mode === 'flying' && running, dt);
 
@@ -1086,6 +1163,8 @@ function tick(dt) {
   effects.update(dt);
 
   updateHint(); updateGuide(running && !cut && !fin && !save.finale); $('skip').classList.toggle('off', !((cut && !cut.ending && state === 'cutscene') || (fin && !fin.ending && fin.t < 25.5)));
+  if (mixing) return;      // (another look is being mixed: the picture stays as it is until its paints are ready)
+  cast.update(flight.pos, bird.root.visible, dt);      // (the bird's shadow, as the light sees the bird just now)
   behind = state === 'journal' ? behind + dt : 0; if (behind < 0.7 || !(++nth & 3)) brush.draw(scene, camera);      // (hardly any of the town shows beside the open journal: every fourth picture is enough)
   if (snapId) { keepPic(snapId, grabFrame()); snapId = null; }
 }
@@ -1102,7 +1181,7 @@ window.__game = { renderer, scene, stage: townParts, flight, inp, keys, mouse, b
   step(seconds, dt = 1 / 60) { for (let t = 0; t < seconds; t += dt) tick(dt); },
   // writes this save's own journal photos into assets/photos/ (dev server only); returns the ids saved
   async exportPhotos() { const ids = []; for (const [id, d] of Object.entries(pics)) if ((await fetch(photoQuery(id), { method: 'POST', body: d })).ok) ids.push(id); return ids; },
-  checkShots, shotsFor, thingOf, piecesOf, inside, blocked, people, skipScene, snapshot, showCard, skipToFinale, restartLevel, closeWords, openWords, pick, orbHere, openJournal, closeJournal, startFinale,
+  finaleWay, wakeUp: applyAlive, setStyle, chooseStyle, checkShots, shotsFor, thingOf, piecesOf, inside, blocked, people, skipScene, snapshot, showCard, skipToFinale, restartLevel, closeWords, openWords, pick, orbHere, openJournal, closeJournal, startFinale,
   finish(id) { const o = byId[id]; for (const t of o.def.tags) paint(t, true); finishOrb(o); },
   unpainted() { const used = new Set(orbs.flatMap((o) => o.def.tags)); return Object.keys(tags).filter((t) => !used.has(t) && !['bird', 'sky', 'sun'].includes(t)); },
 };

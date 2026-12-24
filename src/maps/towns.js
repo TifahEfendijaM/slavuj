@@ -16,6 +16,7 @@ const TOWNS = {
   perucica: () => import('./perucica.js'),
   bijambare: () => import('./bijambare.js'),
   trebevic: () => import('./trebevic.js'),
+  vrelobosne: () => import('./vrelobosne.js'),
   stolac: () => import('./stolac.js'),
   visoko: () => import('./visoko.js'),
   brcko: () => import('./brcko.js'),

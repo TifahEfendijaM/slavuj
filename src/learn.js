@@ -125,6 +125,7 @@ export function createLearn({ M, audio, touch, picture, onPick, onClose }) {
       const room = titleEl.clientWidth, needs = titleEl.firstChild.offsetWidth + mean.offsetWidth + 24; if (needs > room && room > 0) for (const x of [mean, titleEl]) x.style.fontSize = Math.floor((parseFloat(getComputedStyle(x).fontSize) * room) / needs) + 'px';
     }
     hand.at(reduced() ? (t < 0 ? -1 : 99) : t);
+    if (t >= 0 && !hand.said) { hand.said = true; audio.pronounce(w.word); }      // the word is heard as the pen sets out to write it: said and written at the same time (with the sound off, nothing)
     const on = t > (reduced() ? 0 : hand.seconds + 0.08), away = t > until; if (on !== !!hand.on) titleEl.firstChild.classList.toggle('on', (hand.on = on)); if (away !== !!hand.away) titleEl.classList.toggle('away', (hand.away = away));      // (a stroke of gold under it, and what it means)
   }
 
@@ -184,7 +185,7 @@ export function createLearn({ M, audio, touch, picture, onPick, onClose }) {
     if (reward && !reduced()) return celebrate();
     paintingReady().then(() => { if (painting && !journal.classList.contains('off')) setTimeout(() => painting.to(done ? 1 : p, reduced() ? 0 : 1100), reduced() ? 0 : 240); });
   }
-  function closeBook() { endCard(true); endCelebration?.(true); focusBack(journal); hide(journal, true); fresh.clear(); painting?.stop(); clearTimeout(turning); book.classList.add('turning'); turning = setTimeout(() => { book.classList.remove('turning'); for (const li of list.querySelectorAll('.new')) li.classList.remove('new'); }, 260); }
+  function closeBook() { endCard(true); endCelebration?.(true); focusBack(journal); hide(journal, true); fresh.clear(); painting?.stop(); clearTimeout(turning); book.classList.add('turning'); turning = setTimeout(() => { book.classList.remove('turning'); for (const li of list.querySelectorAll('.new')) li.classList.remove('new'); }, 460); }      // (as long as the cover takes to come over and the book to fade: index.html, l-leafout)
   // a whole town is done: its painting grows over both pages and floods with colour, then takes its place again
   let endCelebration = null;
   async function celebrate() {

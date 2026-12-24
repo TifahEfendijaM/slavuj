@@ -12,6 +12,7 @@ const ALL = [
   { id: 'sarajevo', name: 'Sarajevo', season: 'Jesen', en: 'autumn', lat: 43.859, lon: 18.431 },
   { id: 'jahorina', name: 'Jahorina', season: 'Zima', en: 'winter', lat: 43.738, lon: 18.567 },
   { id: 'trebevic', name: 'Trebević', season: 'Zima', en: 'winter', lat: 43.833, lon: 18.433 },
+  { id: 'vrelobosne', name: 'Vrelo Bosne', season: 'Jesen', en: 'autumn', lat: 43.819, lon: 18.268 },
   { id: 'visegrad', name: 'Višegrad', season: 'Jesen', en: 'autumn', lat: 43.782, lon: 19.292 },
   { id: 'perucica', name: 'Perućica', season: 'Jesen', en: 'autumn', lat: 43.300, lon: 18.720 },
   { id: 'tuzla', name: 'Tuzla', season: 'Ljeto', en: 'summer', lat: 44.538, lon: 18.676 },
@@ -47,7 +48,7 @@ function readPlan() {
 }
 export const PLAN = readPlan();
 export const MAPS = PLAN ? PLAN.towns : ALL;
-const SAVE_VER = { sarajevo: 2, jahorina: 2, jajce: 2, neum: 2, travnik: 2, banjaluka: 2, tuzla: 2, bihac: 2, visegrad: 2, trebinje: 2, livno: 2 };
+const SAVE_VER = { sarajevo: 2, jahorina: 2, jajce: 2, neum: 2, travnik: 2, banjaluka: 2, tuzla: 2, bihac: 2, visegrad: 2, trebinje: 2, livno: 2, trebevic: 2 };
 export const saveKey = (id) => `slavuj-${id}-${SAVE_VER[id] || 1}` + slot;      // (Mostar's key is the one it always had; Sarajevo uses -2 for a fresh save)
 
 export function progress(id) { try { return JSON.parse(localStorage.getItem(saveKey(id)) || '{}') || {}; } catch (e) { return {}; } }
