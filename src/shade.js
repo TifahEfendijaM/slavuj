@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import S from './settings.js';
 import { shared, tags, look, PAT } from './paper.js';
+import { tend, asleep, shadowsOf } from './still.js';
 
 const SIZE = matchMedia('(pointer: coarse)').matches ? 1024 : 2048;      // the picture's width and height (on a phone a quarter of the memory)
 const FLIGHT = { near: 18, range: 170, focus: 18 }, MOST = [0.72, 0.6];      // in flight: how far away the air begins to show (m) and how gradually it thickens; how much of it there is at most over the paper, and under a painted sky
@@ -48,15 +49,17 @@ export function createLight(renderer, scene, camera, world, people) {
     const cam = lightCamera(dir); if (!cam) return;
     const all = new THREE.Scene(); all.matrixWorldAutoUpdate = false;
     const put = (m, how) => { const p = new THREE.Mesh(m.geometry, how); p.frustumCulled = false; p.matrixAutoUpdate = p.matrixWorldAutoUpdate = false; p.matrixWorld.copy(m.matrixWorld); all.add(p); };
-    for (const t of Object.values(tags)) if (t.mesh && t.subs.some((s) => s.throws)) put(t.mesh, mat);
+    for (const t of Object.values(tags)) if (t.mesh && t.subs.some((s) => s.throws)) for (const m of t.parts || [t.mesh]) put(m, mat);      // (what is drawn of it: src/paper.js)
     // people, animals and all that will move in the living town stand still in the sketch, so there they throw a shadow too
     if (which === 'day') {
-      const not = new Set(['sky', 'sun', 'cloud', 'bird'].map((n) => tags[n]?.uT)); scene.updateMatrixWorld();
-      scene.traverseVisible((m) => {
-        const u = m.isMesh && m.material.uniforms; if (!u?.uT || not.has(u.uT) || m.geometry.attributes.aFace) return;
+      const not = new Set(['sky', 'sun', 'cloud', 'bird'].map((n) => tags[n]?.uT)); tend(scene);      // (where everybody is now, and who stands still: src/still.js)
+      const throws = (m) => {
+        const u = m.isMesh && m.material.uniforms; if (!u?.uT || not.has(u.uT) || m.geometry.attributes.aFace) return false;
         const g = m.geometry, k = m.matrixWorld.getMaxScaleOnAxis(); if (!g.boundingSphere) g.computeBoundingSphere();
-        if (g.boundingSphere.radius * k < 7 && ![PAT.water, PAT.fall].includes(g.attributes.aPar?.getY(0))) put(m, matAll);
-      });
+        return g.boundingSphere.radius * k < 7 && ![PAT.water, PAT.fall].includes(g.attributes.aPar?.getY(0));
+      };
+      scene.traverseVisible((m) => { if (throws(m) && !asleep(m)) put(m, matAll); });
+      for (const m of shadowsOf(throws)) put(m, matAll);      // (those that are drawn together while they stand still: src/still.js)
     }
     let rt = maps[which];
     if (!rt) {

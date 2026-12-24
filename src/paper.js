@@ -127,12 +127,32 @@ const PEN = /* glsl */`
 uniform vec4 uNib; uniform float uFocus;
 float nib(float w, float d){ return max(w * uNib.x * clamp(pow(uFocus * projectionMatrix[1][1] / (1.732 * max(d, 0.1)), 0.52), uNib.z, uNib.w), uNib.y); }`;
 
+// STILL: many things that stand still, drawn as one (src/still.js). Each corner is already at its place in the town, and brings what the drawing
+// takes from the thing itself: its place and direction on the thing (aOwn, aOwnN) and how the thing is turned and how big it is (aRx: its
+// right and, as w, how tall; aRz: its front). So the picture is the same to the last stroke, whether a thing is drawn alone or with the others
+const OWN = /* glsl */`
+#ifdef STILL
+attribute vec3 aOwn, aOwnN, aRz; attribute vec4 aRx;
+#define OWN_AT aOwn
+#define OWN_N aOwnN
+#define OWN_X aRx.xyz
+#define OWN_Z aRz
+#define OWN_SIZE vec3(length(aRx.xyz), aRx.w, length(aRz))
+#else
+#define OWN_AT position
+#define OWN_N normal
+#define OWN_X modelMatrix[0].xyz
+#define OWN_Z modelMatrix[2].xyz
+#define OWN_SIZE vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz))
+#endif`;
+
 const VERT = /* glsl */`
 attribute vec3 aCol, aBleed, aSeed; attribute vec4 aPar, aAni; attribute vec2 aFace;
 uniform float uT, uTime, uLife, uFlow; uniform vec3 uHand;
 varying vec3 vWorld, vN, vCol, vBleed, vSeed, vLocal, vLN, vHand; varying vec4 vPar, vUv; varying vec2 vAni;
+${OWN}
 void main(){
-  vLocal = position * vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vLN = normal;      // (the object's own: a pattern drawn with these moves with it)
+  vLocal = OWN_AT * OWN_SIZE; vLN = OWN_N;      // (the object's own: a pattern drawn with these moves with it)
   vec4 w = modelMatrix * vec4(position, 1.0);
   ${SWAY}
   vWorld = w.xyz;
@@ -140,7 +160,7 @@ void main(){
   vUv = vec4(uv, aFace * 0.01); vCol = aCol; vBleed = aBleed; vSeed = aSeed; vPar = aPar;
   vAni = vec2(clamp((uT - aAni.y) / aAni.z, 0.0, 1.0), aAni.x);
   // a thing that is turned (people, animals) has its own page's right, so that the strokes hold fast on it when it turns
-  vHand = uHand; vec3 rx = modelMatrix[0].xyz, rz = modelMatrix[2].xyz;
+  vHand = uHand; vec3 rx = OWN_X, rz = OWN_Z;
   if (rx.y != 0.0 || rx.z != 0.0) { vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]); float t = atan(dot(r, normalize(rz)), dot(r, normalize(rx)) + 1e-6) / 0.785398, i = floor(t); vHand = vec3(cos(i * 0.785398), sin(i * 0.785398), smoothstep(0.38, 0.62, t - i)); }
 #ifdef MIRROR
   // (an image in the water, laid out on it as it is seen from the place MIRROR, uv.x: where what it shows stands. It lies where whoever looks now sees it, so it is never a pattern on the river)
@@ -519,10 +539,19 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+// A list of numbers that grows. The town is built into these and not into ordinary arrays, which take eight bytes a number and twice the
+// room while they grow: a big town needed some 100 MB more while it was being built, and a phone with little memory closed the page
+class Grow {
+  constructor(Type = Float32Array) { this.a = new Type(0); this.n = 0; }
+  more(k) { if (this.n + k > this.a.length) { const b = new this.a.constructor(Math.max(1024, (this.n + k) * 2)); b.set(this.a.subarray(0, this.n)); this.a = b; } this.n += k; }
+  done() { return this.a.slice(0, this.n); }
+}
+const LISTS = { pos: 3, nor: 3, uv: 2, col: 3, bleed: 3, par: 4, sway: 1, face: 2 };      // (numbers for each corner)
+
 export const tags = {};
 export function tag(name) {
-  return tags[name] ||= { name, uT: { value: -1e4 }, pos: [], nor: [], uv: [], col: [], bleed: [], par: [], sway: [], face: [],
-    hpos: [], hnor: [], hsway: [], subs: [], source: null, mode: 'wave', waveDelay: 0.5, painted: false };
+  return tags[name] ||= { name, uT: { value: -1e4 }, pos: new Grow(), nor: new Grow(), uv: new Grow(), col: new Grow(), bleed: new Grow(), par: new Grow(), sway: new Grow(), face: new Grow(Uint16Array),
+    pieces: [], subs: [], source: null, mode: 'wave', waveDelay: 0.5, painted: false };
 }
 
 export function washMat(tagName, o = {}) {
@@ -537,16 +566,34 @@ export function washMat(tagName, o = {}) {
 
 // ---- ink ----
 // the pen: every line is as thick as nib() says at its own distance, pressed a little harder here than there, and pales into the air
+// A stroke is one long four-cornered piece with round ends (three.js draws it as three pieces, with eight corners; a town has tens of thousands of
+// strokes, and they were more than a third of all the triangles of a picture). So the shader has to know for every point how far along the stroke it
+// lies, in pixels (vAlong: the two numbers together go straight across the page, however the stroke runs into the distance), how wide the stroke is
+// at its two ends and how long it is (vEnds). The strokes three.js makes itself (src/people.js) are drawn by it just the same.
+const ROUND = /if \( abs\( vUv\.y \) > 1\.0 \) \{\s*float a = vUv\.x;\s*float b = [^;]+;\s*float len2 = a \* a \+ b \* b;\s*if \( len2 > 1\.0 \) discard;\s*\}/;
+let four = true;      // (false: this three.js draws its ends in a way not known here, so strokes keep its own eight corners)
 function pen(o) {
   const m = new LineMaterial(o); Object.assign(m.uniforms, { uNib: shared.uNib, uAir: shared.uAir, uAirCol: shared.uAirCol, uAirGlow: shared.uAirGlow, uSunDir: shared.uSunDir });
-  m.vertexShader = m.vertexShader.replace('void main() {', `attribute vec4 aPress; varying vec4 vAir;
+  four &&= ROUND.test(m.fragmentShader) && m.vertexShader.includes('gl_Position = clip;');
+  m.vertexShader = m.vertexShader.replace('void main() {', `attribute vec4 aPress; varying vec4 vAir; varying vec3 vEnds; varying vec2 vAlong;
     ${AIR}
     ${PEN}
     void main() {`)
     .replace('offset *= linewidth;', `vec3 there = ( modelMatrix * vec4( position.y < 0.5 ? instanceStart : instanceEnd, 1.0 ) ).xyz - cameraPosition; vAir = vec4( airColour( there ), airAt( there ) * 0.8 );
-      float press = 2.55 * ( position.y < 0.5 ? aPress.x : aPress.y );
-      offset *= nib( linewidth * ( press > 0.0 ? press : 1.0 ), length( position.y < 0.5 ? start.xyz : end.xyz ) );`);
-  m.fragmentShader = m.fragmentShader.replace('void main() {', 'varying vec4 vAir;\n void main() {').replace('vec4( diffuse, alpha )', 'vec4( mix( diffuse, vAir.rgb, vAir.a ), alpha )');
+      float p0 = 2.55 * aPress.x, p1 = 2.55 * aPress.y, w0 = nib( linewidth * ( p0 > 0.0 ? p0 : 1.0 ), length( start.xyz ) ), w1 = nib( linewidth * ( p1 > 0.0 ? p1 : 1.0 ), length( end.xyz ) );
+      offset *= position.y < 0.5 ? w0 : w1;
+      float run = length( ( ndcEnd.xy - ndcStart.xy ) * resolution ) * 0.5; vEnds = vec3( w0 * 0.5, w1 * 0.5, run );
+      float along = position.y < 0.0 ? 0.0 : position.y < 0.5 ? vEnds.x : position.y < 1.5 ? vEnds.x + run : vEnds.x + run + vEnds.y;`)
+    // (its depth goes on past its two ends as it runs between them: with the depth of an end at the outer corners, the stroke would lie deeper
+    // than what it is drawn on along one half, and show in dots there)
+    .replace('gl_Position = clip;', `float deeper = run > 0.5 ? ( ndcEnd.z - ndcStart.z ) / run : 0.0;
+      clip.z = clamp( ( position.y < 0.5 ? ndcStart.z : ndcEnd.z ) + deeper * ( position.y < 0.0 ? - vEnds.x : position.y > 1.0 ? vEnds.y : 0.0 ), - 1.0, 1.0 ) * clip.w;
+      gl_Position = clip; vAlong = vec2( along, 1.0 ) * clip.w;`);
+  m.fragmentShader = m.fragmentShader.replace('void main() {', 'varying vec4 vAir; varying vec3 vEnds; varying vec2 vAlong;\n void main() {').replace('vec4( diffuse, alpha )', 'vec4( mix( diffuse, vAir.rgb, vAir.a ), alpha )');
+  if (four) m.fragmentShader = m.fragmentShader.replace(ROUND, `{
+      float s = vAlong.x / vAlong.y, a = vUv.x, b = s < vEnds.x ? ( vEnds.x - s ) / vEnds.x : s > vEnds.x + vEnds.z ? ( s - vEnds.x - vEnds.z ) / vEnds.y : 0.0;
+      if ( b > 0.0 && a * a + b * b > 1.0 ) discard;
+    }`);
   return m;
 }
 export const inkMaterial = pen({ color: new THREE.Color(S.ink.color), linewidth: S.ink.lineWidth });
@@ -566,13 +613,14 @@ attribute vec3 aSeed; attribute vec4 aAni;
 uniform float uW, uTime, uLife, uFlow, uBold; uniform vec2 uRes; varying vec4 vAir;
 ${AIR}
 ${PEN}
+${OWN}
 void main(){
   vec4 w = modelMatrix * vec4(position, 1.0);
   ${SWAY}
   vec4 c = projectionMatrix * viewMatrix * w;
   vec4 cn = projectionMatrix * vec4(normalMatrix * normal, 0.0);
   vec3 there = w.xyz - cameraPosition; vAir = vec4(airColour(there), airAt(there) * 0.8);
-  float press = 0.8 + 0.2 * sin(position.x * 2.3 + position.y * 1.7) + 0.2 * sin(position.z * 2.9 - position.y * 1.1);      // (pressed harder here than there)
+  vec3 on = OWN_AT; float press = 0.8 + 0.2 * sin(on.x * 2.3 + on.y * 1.7) + 0.2 * sin(on.z * 2.9 - on.y * 1.1);      // (pressed harder here than there)
   c.xy += normalize(cn.xy + 1e-6) * (uBold > 0.0 ? uW * max(uNib.x, 0.8) : nib(uW * press, length(there))) * 2.0 / uRes * c.w;
   gl_Position = c;
 }`;
@@ -590,6 +638,17 @@ export function hullMat(width = S.ink.lineWidth) {
   });
 }
 export function addHull(mesh, width) { const h = new THREE.Mesh(mesh.geometry, hullMat(width)); mesh.add(h); return h; }
+// The same paint and the same outline for things drawn together while they stand still (STILL, above; src/still.js). They share all their
+// values with the material they stand in for, so a word colours both, and a change of the look or of the pen reaches both
+export const isWash = (m) => m.isShaderMaterial && m.vertexShader === VERT && m.fragmentShader === FRAG, isHull = (m) => m.isShaderMaterial && m.vertexShader === HULL_VERT && m.fragmentShader === HULL_FRAG;
+const stills = new Map();
+export function stillMat(m) {
+  let s = stills.get(m); if (s) return s;
+  const hull = isHull(m), defines = { ...m.userData.defines, STILL: '' };
+  s = new THREE.ShaderMaterial({ vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, side: m.side, uniforms: m.uniforms, userData: { ...m.userData, defines }, defines: hull ? defines : { ...styleDefines(), ...defines },
+    polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits });
+  if (!hull) washMats.push(s); stills.set(m, s); return s;
+}
 
 // A geometry for a moving object (bird, diver): the colour attributes are baked in as constants.
 export function paintGeo(geo, o = {}) {
@@ -610,11 +669,37 @@ export function paintGeo(geo, o = {}) {
 }
 
 // strokes of the pen, and how hard each is pressed at its beginning and at its end (in hundredths)
-function lines(ink, press) { const g = new LineSegmentsGeometry().setPositions(ink); g.setAttribute('aPress', new THREE.InstancedBufferAttribute(new Uint8Array(press), 4, true)); return g; }
+function lines(ink, press) {
+  const g = new LineSegmentsGeometry();
+  if (four) { g.setIndex([0, 2, 1, 2, 3, 1]); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 2, 0, 1, 2, 0, -1, -1, 0, 1, -1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([-1, 2, 1, 2, -1, -2, 1, -2], 2)); }      // (the four outer corners of three.js's eight)
+  g.setPositions(ink); g.setAttribute('aPress', new THREE.InstancedBufferAttribute(new Uint8Array(press), 4, true)); return g;
+}
 
 // ---- the world builder: merges everything of one tag into one mesh ----
 const COLLIDE = new THREE.MeshBasicMaterial(), COLLIDE2 = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });      // (two-sided: an open ring, solid from inside too)
 const edgeCache = new Map(), flats = new WeakMap();      // (what is worked out once for each shape; kept here and not on the shape, whose clones would bring it along)
+// Which corners of a shape are one and the same. A shape comes here as loose triangles, three corners each, and most corners are there four to six
+// times over: a box has 36 of them and only 24 that differ. rep[i] is the first corner that is like corner i in all it brings (place, direction,
+// uv, its own colours); what is drawn in the end is each of them once (parts(), below). Worked out once for each shape
+const welds = new WeakMap(), wordsOf = (a) => (a.array instanceof Float32Array ? new Uint32Array(a.array.buffer, a.array.byteOffset, a.array.length) : null);
+function weldOf(geo, g) {
+  const lists = ['position', 'normal', 'uv', 'tint', 'dark'].map((k) => g.attributes[k]).filter(Boolean).map((a) => [a.array && wordsOf(a), a.itemSize]), n = g.attributes.position.count;
+  // (a shape handed over as it is may have been changed since it was last added: a few of its numbers tell)
+  let sum = n; const w = lists[0][0]; if (w && g === geo) for (let k = 0; k < w.length; k += 7) sum = Math.imul(sum ^ w[k], 0x01000193);
+  let rep = welds.get(geo); if (rep && rep.sum === sum) return rep;
+  rep = new Uint32Array(n); rep.sum = sum; welds.set(geo, rep);
+  if (lists.some(([b]) => !b)) { for (let i = 0; i < n; i++) rep[i] = i; return rep; }      // (numbers of another kind: every corner for itself)
+  let size = 64; while (size < n * 2) size *= 2; const mask = size - 1, table = new Int32Array(size).fill(-1), L = lists.length;
+  for (let i = 0, p = 0; i < n; i++, p += 3) {      // (looked up by their place; which of those at one place are alike in all the rest is then compared)
+    let h = Math.imul(Math.imul(Math.imul(0x811c9dc5 ^ w[p], 0x01000193) ^ w[p + 1], 0x01000193) ^ w[p + 2], 0x01000193);
+    for (let q = (h ^ (h >>> 15)) & mask; ; q = (q + 1) & mask) {
+      const j = table[q]; if (j < 0) { table[q] = i; rep[i] = i; break; }
+      let same = true; for (let l = 0; same && l < L; l++) { const b = lists[l][0], s = lists[l][1]; for (let k = 0; k < s; k++) if (b[i * s + k] !== b[j * s + k]) { same = false; break; } }
+      if (same) { rep[i] = j; break; }
+    }
+  }
+  return rep;
+}
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3();
 const _nm = new THREE.Matrix3(), _c = new THREE.Color(), _jm = new THREE.Matrix4();
 // no two drawn pieces ever share a plane: each is shifted by its own hair's breadth (at most 1 cm, its collider stays put),
@@ -643,28 +728,29 @@ export class Builder {
     _nm.getNormalMatrix(W);
     const col = _c.set(o.col ?? '#fff'), cr = col.r, cg = col.g, cb = col.b;
     const bl = _c.set(o.bleed ?? o.col ?? '#fff'), br = bl.r, bg = bl.g, bb = bl.b;
-    const v0 = t.pos.length / 3, own = g.attributes.tint, low = g.attributes.dark || own;      // (a shape that brings its own colours: an animal of src/fauna.js)
+    const v0 = t.pos.n / 3, own = g.attributes.tint, low = g.attributes.dark || own;      // (a shape that brings its own colours: an animal of src/fauna.js)
+    for (const k in LISTS) t[k].more(n * LISTS[k]);
+    const tp = t.pos.a, tn = t.nor.a, tu = t.uv.a, tc = t.col.a, tb = t.bleed.a, tr = t.par.a, ts = t.sway.a, tf = t.face.a, pool = o.pool ?? 0, pat = o.pat ?? 0, hatch = o.hatch ?? 1, ps = o.ps ?? 1, bends = typeof o.sway === 'function', sway = bends ? 0 : (o.sway ?? 0);
     const faces = FACES[geo.type]?.(geo.parameters), flat = faces && n === faces.length * 6, E = W.elements, long = (a) => Math.hypot(E[a * 4], E[a * 4 + 1], E[a * 4 + 2]);
     if (!geo.boundingBox) geo.computeBoundingBox();
     geo.boundingBox.getSize(_v); const across = [_v.x * long(0), _v.y * long(1), _v.z * long(2)].sort((a, b) => b - a)[1];
     const stands = !NO_SHADOW.has(o.tag) && !(o.sway < 0) && ![PAT.water, PAT.fall, PAT.sky].includes(o.pat), throws = (o.shadow ?? (stands && across < BIG)) ? 1 : 0;
     // round shapes (given a high edge angle) have no edges to ink along their sides, so they get an outline as well
     const hull = o.hull ?? ((o.edge ?? 0) >= 40 && o.ink !== false);
-    for (let i = 0; i < n; i++) {
+    const cm = (a, l) => Math.min(32767, Math.round(l * long(a) * 50)) * 2;      // (in centimetres, even: the odd one of the first says that it throws a shadow)
+    for (let i = 0, a = v0 * 3, b = v0 * 2, c = v0 * 4; i < n; i++, a += 3, b += 2, c += 4) {
       _v.fromBufferAttribute(P, i).applyMatrix4(Wd); _n.fromBufferAttribute(Nn, i).applyMatrix3(_nm).normalize();
-      t.pos.push(_v.x, _v.y, _v.z); t.nor.push(_n.x, _n.y, _n.z);
-      t.uv.push(U ? U.getX(i) : 0, U ? U.getY(i) : 0);
-      if (own) { t.col.push(own.getX(i), own.getY(i), own.getZ(i)); t.bleed.push(low.getX(i), low.getY(i), low.getZ(i)); } else { t.col.push(cr, cg, cb); t.bleed.push(br, bg, bb); }
-      t.par.push(o.pool ?? 0, o.pat ?? 0, o.hatch ?? 1, o.ps ?? 1);
-      t.sway.push(typeof o.sway === 'function' ? o.sway(_v) : (o.sway ?? 0));
-      const f = flat && o.ink !== false ? faces[Math.floor(i / 6)] : null, cm = (a, l) => Math.min(32767, Math.round(l * long(a) * 50)) * 2;      // (in centimetres, even: the odd one of the first says that it throws a shadow)
-      t.face.push((f ? cm(f[0], f[1]) : 0) + throws, f ? cm(f[2], f[3]) : 0);
+      tp[a] = _v.x; tp[a + 1] = _v.y; tp[a + 2] = _v.z; tn[a] = _n.x; tn[a + 1] = _n.y; tn[a + 2] = _n.z;
+      if (U) { tu[b] = U.getX(i); tu[b + 1] = U.getY(i); }
+      if (own) { tc[a] = own.getX(i); tc[a + 1] = own.getY(i); tc[a + 2] = own.getZ(i); tb[a] = low.getX(i); tb[a + 1] = low.getY(i); tb[a + 2] = low.getZ(i); } else { tc[a] = cr; tc[a + 1] = cg; tc[a + 2] = cb; tb[a] = br; tb[a + 1] = bg; tb[a + 2] = bb; }
+      tr[c] = pool; tr[c + 1] = pat; tr[c + 2] = hatch; tr[c + 3] = ps;
+      ts[v0 + i] = bends ? o.sway(_v) : sway;
+      const f = flat && o.ink !== false ? faces[Math.floor(i / 6)] : null;
+      tf[b] = (f ? cm(f[0], f[1]) : 0) + throws; tf[b + 1] = f ? cm(f[2], f[3]) : 0;
       sub.box.expandByPoint(_v);
       if (throws) (sub.throws ||= new THREE.Box3()).expandByPoint(_v);
-      if (hull) { t.hpos.push(_v.x, _v.y, _v.z); t.hnor.push(_n.x, _n.y, _n.z); t.hsway.push(t.sway[t.sway.length - 1]); }
     }
-    sub.ranges.push([v0, n]);
-    if (hull) sub.hranges.push([t.hpos.length / 3 - n, n]);
+    sub.ranges.push([v0, n]); t.pieces.push({ v0, n, sub, hull, rep: weldOf(geo, g) });      // (hull: its outline is drawn from the same corners)
     if (o.ink !== false && !o.hull) {
       const key = geo.uuid + (o.edge ?? 30);
       let e = edgeCache.get(key);
@@ -704,8 +790,8 @@ export class Builder {
   finish(scene) {
     const out = {};
     for (const t of Object.values(tags)) {
-      const n = t.pos.length / 3; if (!n) continue;
-      const seed = new Float32Array(n * 3), ani = new Float32Array(n * 4), hseed = new Float32Array(t.hpos.length), hani = new Float32Array(t.hpos.length / 3 * 4);
+      const n = t.pos.n / 3; if (!n) continue;
+      const seed = new Float32Array(n * 3), ani = new Float32Array(n * 4), sway = t.sway.a;
       const all = new THREE.Box3(); for (const s of t.subs) all.union(s.box);
       const src = t.source || all.getCenter(new THREE.Vector3());
       // holdRest: the piece nearest the orb colours on its own first; everything else waits that long, then spreads from there
@@ -719,35 +805,103 @@ export class Builder {
         else { sd = c.clone().addScaledVector(_d.subVectors(src, c).normalize(), rad * 0.9); radius = rad * 2; delay = t.waveDelay + Math.min(dist, 150) / 150 * 2.5; dur = 2.0; }
         for (const [v0, cnt] of s.ranges) for (let i = v0; i < v0 + cnt; i++) {
           seed[i * 3] = sd.x; seed[i * 3 + 1] = sd.y; seed[i * 3 + 2] = sd.z;
-          ani[i * 4] = radius; ani[i * 4 + 1] = delay; ani[i * 4 + 2] = dur; ani[i * 4 + 3] = t.sway[i];
+          ani[i * 4] = radius; ani[i * 4 + 1] = delay; ani[i * 4 + 2] = dur; ani[i * 4 + 3] = sway[i];
         }
         t.end = Math.max(t.end || 0, delay + dur);      // seconds after painting starts until the last of it is coloured
-        for (const [v0, cnt] of s.hranges) for (let i = v0; i < v0 + cnt; i++) {
-          hseed[i * 3] = sd.x; hseed[i * 3 + 1] = sd.y; hseed[i * 3 + 2] = sd.z; hani[i * 4 + 3] = t.hsway[i];
-        }
       }
-      const g = new THREE.BufferGeometry(), F = (a, s) => new THREE.BufferAttribute(a instanceof Float32Array ? a : new Float32Array(a), s);
-      g.setAttribute('position', F(t.pos, 3)); g.setAttribute('normal', F(t.nor, 3)); g.setAttribute('uv', F(t.uv, 2));
-      g.setAttribute('aCol', F(t.col, 3)); g.setAttribute('aBleed', F(t.bleed, 3)); g.setAttribute('aPar', F(t.par, 4));
-      g.setAttribute('aSeed', F(seed, 3)); g.setAttribute('aAni', F(ani, 4)); g.setAttribute('aFace', new THREE.BufferAttribute(new Uint16Array(t.face), 2));
+      const g = new THREE.BufferGeometry(), F = (a, s) => new THREE.BufferAttribute(a, s);
+      g.setAttribute('position', F(t.pos.done(), 3)); g.setAttribute('normal', F(t.nor.done(), 3)); g.setAttribute('uv', F(t.uv.done(), 2));
+      g.setAttribute('aCol', F(t.col.done(), 3)); g.setAttribute('aBleed', F(t.bleed.done(), 3)); g.setAttribute('aPar', F(t.par.done(), 4));
+      g.setAttribute('aSeed', F(seed, 3)); g.setAttribute('aAni', F(ani, 4)); g.setAttribute('aFace', F(t.face.done(), 2));
       const mesh = new THREE.Mesh(g, washMat(t.name, { side: t.side ?? THREE.DoubleSide, sheer: t.sheer, mirror: t.mirror })); mesh.frustumCulled = false; scene.add(mesh); t.mesh = mesh;      // (kept for src/ground.js, which cuts the bird's shadow and the landing ring out of it. So it is never moved)
-      if (t.hpos.length) {
-        const hg = new THREE.BufferGeometry();
-        hg.setAttribute('position', F(t.hpos, 3)); hg.setAttribute('normal', F(t.hnor, 3)); hg.setAttribute('aSeed', F(hseed, 3)); hg.setAttribute('aAni', F(hani, 4));
-        const hm = new THREE.Mesh(hg, hullMat(t.hullWidth)); hm.frustumCulled = false; scene.add(hm); t.hullMesh = hm;
-      }
+      if (t.plain || t.mirror || t.name === 'sky' || t.name === 'sun') {
+        // drawn as it was built: the sky (src/shade.js makes it over), an image in the water (the drawing moves it), and whatever a town says (plain: it shows and hides the mesh itself)
+        const hx = []; for (const p of t.pieces) if (p.hull) for (let i = 0; i < p.n; i++) hx.push(p.v0 + i);
+        if (hx.length) {
+          const hg = new THREE.BufferGeometry(); for (const k of OUTLINE) hg.setAttribute(k, g.attributes[k]); hg.setIndex(hx);
+          const hm = new THREE.Mesh(hg, hullMat(t.hullWidth)); hm.frustumCulled = false; scene.add(hm); t.hullMesh = hm;
+        }
+      } else { mesh.layers.set(UNSEEN); parts(t, g, n); }
       out[t.name] = mesh;
       if (t.fink?.length) {
         const fm = pen({ color: new THREE.Color(inkFor().color), linewidth: S.ink.lineWidth * inkFor().k, transparent: true }); fadeMats.push(fm);
         t.fadeLine = new LineSegments2(lines(t.fink, t.fpress), fm); t.fadeLine.frustumCulled = false; scene.add(t.fadeLine); t.fink = t.fpress = null;
       }
-      for (const k of ['pos', 'nor', 'uv', 'col', 'bleed', 'par', 'sway', 'face', 'hpos', 'hnor', 'hsway']) t[k] = null;
+      for (const k in LISTS) t[k] = null; t.pieces = null;
     }
-    const line = new LineSegments2(lines(this.ink, this.press), inkMaterial);
-    line.frustumCulled = false; scene.add(line);
+    // the ink too by the squares of the town, smaller ones (a stroke is drawn with eight corners, and there are tens of thousands of strokes);
+    // the little there is in some of them goes together
+    const cells = new Map(), rest = { ink: [], press: [] }, ink = this.ink, press = this.press, SQ = CELL / 2;
+    for (let i = 0, k = 0; i < ink.length; i += 6, k += 4) {
+      const key = Math.floor((ink[i] + ink[i + 3]) / 2 / SQ) + ' ' + Math.floor((ink[i + 2] + ink[i + 5]) / 2 / SQ); let c = cells.get(key); if (!c) cells.set(key, c = { ink: [], press: [] });
+      c.ink.push(ink[i], ink[i + 1], ink[i + 2], ink[i + 3], ink[i + 4], ink[i + 5]); c.press.push(press[k], press[k + 1], press[k + 2], press[k + 3]);
+    }
+    for (const c of cells.values()) if (c.ink.length < 6 * 160) { for (const v of c.ink) rest.ink.push(v); for (const v of c.press) rest.press.push(v); c.ink.length = 0; }
+    for (const c of [...cells.values(), rest]) if (c.ink.length) { const line = new LineSegments2(lines(c.ink, c.press), inkMaterial); line.matrixAutoUpdate = false; line.renderOrder = 2; line.userData.reach = 0; stage.add(line); }
+    this.ink = this.press = null;
     return out;
   }
 }
+
+// ---- what is drawn ----
+// The mesh of a tag is what the game measures and looks things up in (src/ground.js, src/arrive.js, the cameras of src/main.js): loose triangles in
+// the order in which the town was built. What is drawn are parts made from it, which cost a weak phone a fraction of it:
+//  - every corner once (weldOf(), above): about a third of them are left, and the outlines are drawn from the very same corners;
+//  - by the squares of the town, CELL metres wide, so that what lies outside the picture is not sent to the graphics chip at all (in flight about
+//    a third of a town is in the picture);
+//  - the nearest first, so that what is hidden behind a house is not painted and then painted over.
+// They stand in a scene of their own, `stage`, which is drawn first (src/look.js): whoever goes through `scene` finds only the game's own things there.
+export const stage = new THREE.Scene(); stage.matrixWorldAutoUpdate = false;
+export const CELL = 64, SPLIT = 3000, UNSEEN = 31; const OUTLINE = ['position', 'normal', 'aSeed', 'aAni'];      // metres; a tag with fewer corners than SPLIT stays whole (a part costs more to send than its few corners); the layer no camera looks at; what an outline needs of a corner
+const fresh = [];      // (the times of the paint are changed in a mesh now and then, src/main.js: copied over into its parts by upToDate())
+function parts(t, g, n) {
+  const whole = n < SPLIT, c = new THREE.Vector3(), cells = new Map(), sway = t.sway.a;
+  for (const p of t.pieces) {      // (the land and the water reach over many squares: they are a part of their own)
+    let key = ''; if (!whole) { const b = p.sub.box; b.getSize(c); if (Math.max(c.x, c.z) > CELL * 1.5) key = 'wide'; else { b.getCenter(c); key = Math.floor(c.x / CELL) + ' ' + Math.floor(c.z / CELL); } }
+    let cell = cells.get(key); if (!cell) cells.set(key, cell = []); cell.push(p);
+  }
+  // map: which corner of the part a corner of the mesh has become; ix, hx: the triangles of the paint and of the outlines
+  const map = new Uint32Array(n), ix = new Uint32Array(n), hx = new Uint32Array(n), list = []; let U = 0, I = 0, H = 0;
+  for (const cell of cells.values()) {
+    const part = { at: I, hat: H, box: new THREE.Box3(), amp: 0 };
+    for (const { v0, n: k, rep, hull, sub } of cell) {
+      for (let i = 0; i < k; i++) {
+        const r = rep[i], u = map[v0 + i] = r === i ? U++ : map[v0 + r], w = sway[v0 + i]; ix[I++] = u; if (hull) hx[H++] = u;
+        if (w) part.amp = Math.max(part.amp, w >= 10 ? (w - 10) * 1.3 : w > 0 ? 0.15 : -w * 1.45);      // (how far the wind, the foam or a cloud's drift may carry it: SWAY)
+      }
+      part.box.union(sub.box);
+    }
+    part.n = I - part.at; part.hn = H - part.hat; list.push(part);
+  }
+  const A = g.attributes, own = {}, first = new Uint32Array(U); for (let v = n - 1; v >= 0; v--) first[map[v]] = v;      // (first: the corner of the mesh that a corner of the parts is taken from)
+  for (const k in A) {
+    const a = A[k], s = a.itemSize, from = a.array, to = new from.constructor(U * s);
+    if (s === 3) for (let u = 0, c = 0; u < U; u++, c += 3) { const w = first[u] * 3; to[c] = from[w]; to[c + 1] = from[w + 1]; to[c + 2] = from[w + 2]; }
+    else if (s === 4) for (let u = 0, c = 0; u < U; u++, c += 4) { const w = first[u] * 4; to[c] = from[w]; to[c + 1] = from[w + 1]; to[c + 2] = from[w + 2]; to[c + 3] = from[w + 3]; }
+    else for (let u = 0, c = 0; u < U; u++, c += 2) { const w = first[u] * 2; to[c] = from[w]; to[c + 1] = from[w + 1]; }
+    own[k] = new THREE.BufferAttribute(to, s);
+  }
+  const index = (a, len) => new THREE.BufferAttribute(U > 65535 ? a.slice(0, len) : Uint16Array.from(a.subarray(0, len)), 1);
+  const make = (attrs, ix, at, count, part, mat, order) => {
+    const pg = new THREE.BufferGeometry(); for (const k in attrs) pg.setAttribute(k, attrs[k]); pg.setIndex(ix); pg.setDrawRange(at, count);
+    pg.boundingBox = part.box; pg.boundingSphere = part.box.getBoundingSphere(new THREE.Sphere()); pg.boundingSphere.radius += part.amp + 0.3;      // (0.3: an outline is drawn a little outside its shape)
+    const m = new THREE.Mesh(pg, mat); m.matrixAutoUpdate = false; m.renderOrder = order; m.userData.reach = pg.boundingSphere.radius; stage.add(m); return m;
+  };
+  const wash = index(ix, I), line = H ? index(hx, H) : null, edge = {}; for (const k of OUTLINE) edge[k] = own[k];
+  t.parts = list.map((p) => make(own, wash, p.at, p.n, p, t.mesh.material, 0));
+  t.hulls = list.filter((p) => p.hn).map((p) => make(edge, line, p.hat, p.hn, p, hullMat(t.hullWidth), 1));      // (after the paint: most of an outline lies hidden behind its own shape)
+  fresh.push({ from: A.aAni, to: own.aAni, map, seen: A.aAni.version });
+}
+// before a picture is drawn: what has been changed in a mesh since goes into its parts
+export function upToDate() {
+  for (const f of fresh) if (f.from.version !== f.seen) {
+    f.seen = f.from.version; const a = f.from.array, b = f.to.array, map = f.map;
+    for (let v = 0, n = map.length; v < n; v++) { const u = map[v] * 4, w = v * 4; b[u] = a[w]; b[u + 1] = a[w + 1]; b[u + 2] = a[w + 2]; b[u + 3] = a[w + 3]; }
+    f.to.needsUpdate = true;
+  }
+}
+// the order of the parts in a picture: paint, outlines, ink, and of each the nearest first (reach: the far side counts, so the land, which lies under everything, comes last)
+export const nearFirst = (a, b) => (a.renderOrder - b.renderOrder) || ((a.z + a.object.userData.reach) - (b.z + b.object.userData.reach)) || (a.id - b.id);
 
 // the pen follows the height of the picture (its usual width is meant for one 860 pixels high), so a phone gets as fine a drawing as a big screen
 export function setResolution(w, h, px, pixels) {
